@@ -20,8 +20,9 @@ const shutdownTimeout = 5 * time.Second
 
 // Server serves the API on the loopback interface.
 type Server struct {
-	addr string
-	http *http.Server
+	addr   string
+	http   *http.Server
+	unused unusedConns
 }
 
 // New builds a server around the route handler.
@@ -31,7 +32,7 @@ func New(routes http.Handler, cfg config.Config) *Server {
 		middleware.Logging,
 		middleware.Recoverer,
 	)
-	return &Server{
+	s := &Server{
 		// Loopback only: the API has no authentication.
 		addr: net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Port)),
 		http: &http.Server{
@@ -39,6 +40,8 @@ func New(routes http.Handler, cfg config.Config) *Server {
 			ReadHeaderTimeout: 10 * time.Second,
 		},
 	}
+	s.http.ConnState = s.unused.track
+	return s
 }
 
 // Run serves until ctx is done, then lets requests in progress finish.
@@ -62,6 +65,7 @@ func (s *Server) Run(ctx context.Context) error {
 	slog.Info("shutting down")
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
+	s.unused.close()
 	if err := s.http.Shutdown(stopCtx); err != nil {
 		_ = s.http.Close()
 		return err
