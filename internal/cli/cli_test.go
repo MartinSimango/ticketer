@@ -29,7 +29,9 @@ type result struct {
 // onTerminal runs a command as if a person ran it in a terminal and typed input.
 func onTerminal(input string, args ...string) result {
 	var out, errOut bytes.Buffer
-	a := &app{version: "test", in: strings.NewReader(input), out: &out, errOut: &errOut, outTerminal: true, interactive: true}
+	in := strings.NewReader(input)
+	a := &app{version: "test", in: in, out: &out, errOut: &errOut, outTerminal: true, interactive: true,
+		readHidden: func() (string, error) { return readLine(in) }}
 	return result{a.run(args), out.String(), errOut.String()}
 }
 

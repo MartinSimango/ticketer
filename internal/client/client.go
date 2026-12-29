@@ -215,6 +215,55 @@ func (c *Client) ListLabels(ctx context.Context, params api.ListLabelsParams) ([
 	return decode[[]api.LabelCount](c, res, err)
 }
 
+// ListWebhooks returns every webhook, oldest first.
+func (c *Client) ListWebhooks(ctx context.Context) ([]api.Webhook, error) {
+	res, err := c.gen.ListWebhooks(ctx)
+	return decode[[]api.Webhook](c, res, err)
+}
+
+// CreateWebhook creates a webhook.
+func (c *Client) CreateWebhook(ctx context.Context, in api.WebhookCreate) (api.Webhook, error) {
+	res, err := c.gen.CreateWebhook(ctx, in)
+	return decode[api.Webhook](c, res, err)
+}
+
+// GetWebhook returns a webhook.
+func (c *Client) GetWebhook(ctx context.Context, id string) (api.Webhook, error) {
+	res, err := c.gen.GetWebhook(ctx, id)
+	return decode[api.Webhook](c, res, err)
+}
+
+// UpdateWebhook changes the fields that are set in in.
+func (c *Client) UpdateWebhook(ctx context.Context, id string, in api.WebhookUpdate) (api.Webhook, error) {
+	res, err := c.gen.UpdateWebhook(ctx, id, in)
+	return decode[api.Webhook](c, res, err)
+}
+
+// DeleteWebhook deletes a webhook and its deliveries.
+func (c *Client) DeleteWebhook(ctx context.Context, id string) error {
+	res, err := c.gen.DeleteWebhook(ctx, id)
+	return c.deleted(res, err)
+}
+
+// TestWebhook sends a sample event now. That the receiver failed is not an
+// error: see the delivery's status.
+func (c *Client) TestWebhook(ctx context.Context, id string) (api.WebhookDelivery, error) {
+	res, err := c.gen.TestWebhook(ctx, id)
+	return decode[api.WebhookDelivery](c, res, err)
+}
+
+// ListWebhookDeliveries returns a webhook's deliveries, newest first.
+func (c *Client) ListWebhookDeliveries(ctx context.Context, id string, params api.ListWebhookDeliveriesParams) ([]api.WebhookDelivery, error) {
+	res, err := c.gen.ListWebhookDeliveries(ctx, id, &params)
+	return decode[[]api.WebhookDelivery](c, res, err)
+}
+
+// RedeliverWebhookDelivery queues a delivery again, and returns the new one.
+func (c *Client) RedeliverWebhookDelivery(ctx context.Context, id, delivery string) (api.WebhookDelivery, error) {
+	res, err := c.gen.RedeliverWebhookDelivery(ctx, id, delivery)
+	return decode[api.WebhookDelivery](c, res, err)
+}
+
 // decode reads the result of a request.
 func decode[T any](c *Client, res *http.Response, err error) (T, error) {
 	var out T

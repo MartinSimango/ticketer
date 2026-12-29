@@ -90,6 +90,11 @@ done          yes       Done
 	assert.Equal(t, want, i.ok("column", "move", "WEB", "in_review", "1"))
 	assert.Equal(t, want, i.ok("column", "list", "WEB"))
 
+	assert.Equal(t, "Column in_review is off the board\n", i.ok("column", "hide", "WEB", "in_review"))
+	assert.Contains(t, i.ok("column", "list", "WEB"), "in_review     no ")
+	assert.Equal(t, "Column in_review is on the board\n", i.ok("column", "show", "WEB", "in_review"))
+	assert.Equal(t, want, i.ok("column", "list", "WEB"))
+
 	assert.Equal(t, "Created WEB-001 in backlog: One\n", i.ok("ticket", "create", "WEB", "One"))
 	assert.Equal(t, "Created WEB-002 in todo: Two\n", i.ok("ticket", "create", "WEB", "Two", "--status", "todo",
 		"--type", "bug", "--priority", "high", "--assignee", "Ada", "--label", "auth", "--label", "ui,api", "--description", "a\nb"))
@@ -138,6 +143,10 @@ func TestCLI_JSON(t *testing.T) {
 	assert.JSONEq(t, `{"slug":"ideas","name":"Ideas","position":5,"on_board":false}`, out)
 	i.json(&one, "column", "rename", "WEB", "ideas", "Later")
 	assert.Equal(t, "Later", one["name"])
+	i.json(&one, "column", "show", "WEB", "ideas")
+	assert.Equal(t, true, one["on_board"])
+	i.json(&one, "column", "hide", "WEB", "ideas")
+	assert.Equal(t, false, one["on_board"])
 	out = i.json(&list, "column", "move", "WEB", "ideas", "99")
 	assert.Equal(t, i.api("/projects/WEB/columns"), out)
 	assert.Equal(t, i.api("/projects/WEB/columns"), i.json(&list, "column", "list", "WEB"))
@@ -219,6 +228,15 @@ func TestCLI_Errors(t *testing.T) {
 		{"ticket list --project NOPE", 3, "not_found", "Project not found: NOPE"},
 		{"project show NOPE", 3, "not_found", "Project not found: NOPE"},
 		{"column rename WEB nope x", 3, "not_found", "Column not found in WEB: nope"},
+		{"column hide WEB nope", 3, "not_found", "Column not found in WEB: nope"},
+		{"webhook show 9", 3, "not_found", "Webhook not found: 9"},
+		{"webhook create http://localhost:1", 1, "validation_failed", "event_types needs at least one event type"},
+		{"webhook update 1", 2, "usage", "nothing to change"},
+		{"webhook update 1 --ask-secret", 2, "usage", "there is no terminal to ask on"},
+		{"webhook update 1 --ask-header X-A", 2, "usage", "there is no terminal to ask on"},
+		{"webhook update 1 --generate-secret --no-secret", 2, "usage", "--generate-secret and --no-secret can't be used together"},
+		{"webhook update 1 --secret-file - --header-file -", 2, "usage", "can't both read stdin"},
+		{"webhook delete 1", 2, "usage", "Use --yes"},
 		{"column move WEB nope 0", 3, "not_found", "Column not found in WEB: nope"},
 		{"column delete WEB nope --yes", 3, "not_found", "Column not found in WEB: nope"},
 		{"ticket move WEB-001 nope", 1, "validation_failed", `Invalid status: "nope" (use one of: backlog, todo, in_progress, under_review, done)`},

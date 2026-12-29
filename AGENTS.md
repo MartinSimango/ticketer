@@ -107,11 +107,11 @@ Every change writes its event in the same transaction, so there is never one wit
 - Commands get their client from `app.client` and call its typed methods. A new endpoint needs a method in `internal/client/client.go`; the generated client has it after `make generate`.
 - A client command never starts the daemon and never opens the database. If there is no daemon it exits with 4 and says how to start it.
 - Print through `app.table`, `details`, `say` or `print`. They give `--json` the API's answer byte for byte, and take control characters out of everything else. Anything that isn't the result goes to stderr.
-- Return errors, don't print them: `report` prints them and picks the exit code. 1 is an error, 2 a wrong command line (`usageError`), 3 `not_found`, 4 no daemon. Scripts rely on these.
+- Return errors, don't print them: `report` prints them and picks the exit code. 1 is an error, 2 a wrong command line (`usageError`), 3 `not_found`, 4 no daemon. `webhook test` prints its result and also returns an error if the receiver failed. Scripts rely on these.
 - Commands that delete something use `addYes`, `confirmed` and `confirm`, so that they never wait for an answer without a terminal.
 - Give each command `Args: arguments(...)` and a `ValidArgsFunction`. Completion must stay quick and silent when the daemon is stopped or hangs.
 - `ticketer mcp` may only write protocol messages to stdout.
-- Never take a secret as a flag's value: other users can see it in the process list.
+- Never take a secret as a flag's value: other users can see it in the process list. `secret.go` reads them from a hidden prompt, a file, stdin or an environment variable. Errors about a secret don't quote what was given, and an empty one is an error, not "no secret".
 
 ## Commands
 

@@ -370,8 +370,9 @@ ticketer ticket list --project WEB --json | jq -r '.[].title'
 | `ticket move <ticket> <column>`                  | Move to a column, or `--position` in it             |
 | `ticket delete <ticket>`                         | Delete it                                           |
 | `project list`, `create <key> <name>`, `show <project>`, `rename <project> <name>`, `delete <project>` | Projects |
-| `column list <project>`, `create <project> <name>`, `rename <project> <column> <name>`, `move <project> <column> <position>`, `delete <project> <column>` | A project's columns; `delete --move-to` keeps the tickets |
+| `column list <project>`, `create <project> <name>`, `rename <project> <column> <name>`, `move <project> <column> <position>`, `show` or `hide <project> <column>`, `delete <project> <column>` | A project's columns; `hide` keeps one off the board, and `delete --move-to` keeps the tickets |
 | `label list`                                     | Labels with their ticket counts                     |
+| `webhook list`, `show`, `create`, `update`, `delete`, `test`, `deliveries`, `redeliver` | See [Webhooks](#webhooks) |
 | `open`                                           | Open the web UI in the browser                      |
 
 `ticketer help <command>` lists the flags.
@@ -419,6 +420,33 @@ A webhook sends events to a URL of yours as they happen: tickets created,
 updated, moved or deleted, and changes to projects and columns.
 
 ```bash
+ticketer webhook create http://localhost:8080/hooks/ticketer --event ticket.moved \
+  --project WEB --to-column done --generate-secret       # prints the secret once
+ticketer webhook test 1                                  # send a sample event now
+ticketer webhook deliveries 1                            # what was sent, and the answers
+ticketer webhook redeliver 1 1                           # webhook 1, delivery 1
+ticketer webhook update 1 --enabled=false                # pause it
+```
+
+`--event '*'` sends everything. `--project` and `--to-column` are optional;
+`--to-column` picks the tickets that come into that column from another. While a
+webhook is paused, its unsent deliveries are kept for later, and new events are
+not sent. `test` exits with 1 if the receiver doesn't take the event.
+
+The secret signs the requests. It and the values of extra headers are never
+given as the value of a flag, where other users could see them:
+
+| Secret              | Header                                | Where it comes from                      |
+|---------------------|---------------------------------------|------------------------------------------|
+| `--generate-secret` |                                       | A new one, printed once on stderr        |
+| `--ask-secret`      | `--ask-header Authorization`          | You type it, and it isn't shown          |
+| `--secret-file f`   | `--header-file f`, with `Name: value` lines | A file, or stdin for `-`           |
+| `--secret-env NAME` | `--header-env Authorization=NAME`     | The environment variable `NAME`          |
+
+`webhook update` also has `--no-secret` and `--remove-header <name>`; headers you
+don't name stay. The API does the same:
+
+```bash
 curl http://127.0.0.1:7331/api/v1/webhooks -H 'Content-Type: application/json' -d '{
   "url": "http://localhost:8080/hooks/ticketer",
   "event_types": ["ticket.moved"],
@@ -427,16 +455,7 @@ curl http://127.0.0.1:7331/api/v1/webhooks -H 'Content-Type: application/json' -
   "headers": {"Authorization": "Bearer abc123"},
   "secret": "change-me"
 }'
-curl -X POST http://127.0.0.1:7331/api/v1/webhooks/1/test       # send a sample event now
-curl http://127.0.0.1:7331/api/v1/webhooks/1/deliveries         # what was sent, and the answers
-curl -X POST http://127.0.0.1:7331/api/v1/webhooks/1/deliveries/1/redeliver
 ```
-
-`event_types` can be `["*"]` for everything. `project` and `to_column` are
-optional; `to_column` picks the tickets that come into that column from
-another. Change or pause a webhook with
-`PATCH /api/v1/webhooks/{id}`; `"enabled": false` keeps its unsent deliveries
-for later, and new events are not sent.
 
 Each event is a `POST` whose body is the event as `GET /api/v1/events` shows it:
 

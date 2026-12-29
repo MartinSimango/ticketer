@@ -61,6 +61,20 @@ func (a *app) columnCommand() *cobra.Command {
 			RunE:              a.renameColumn,
 		},
 		&cobra.Command{
+			Use:               "show <project> <column>",
+			Short:             "Show a column on the board",
+			Args:              arguments("project", "column"),
+			ValidArgsFunction: completeArgs(a.completeProject, completeSlug),
+			RunE:              func(cmd *cobra.Command, args []string) error { return a.setOnBoard(cmd, args, true) },
+		},
+		&cobra.Command{
+			Use:               "hide <project> <column>",
+			Short:             "Keep a column off the board, like the backlog",
+			Args:              arguments("project", "column"),
+			ValidArgsFunction: completeArgs(a.completeProject, completeSlug),
+			RunE:              func(cmd *cobra.Command, args []string) error { return a.setOnBoard(cmd, args, false) },
+		},
+		&cobra.Command{
 			Use:               "move <project> <column> <position>",
 			Short:             "Move a column to a place, counted from 0",
 			Args:              arguments("project", "column", "position"),
@@ -87,11 +101,7 @@ func (a *app) listColumns(cmd *cobra.Command, args []string) error {
 func (a *app) printColumns(columns []api.Column) error {
 	rows := make([][]string, len(columns))
 	for i, c := range columns {
-		board := "no"
-		if c.OnBoard {
-			board = "yes"
-		}
-		rows[i] = []string{c.Slug, board, c.Name}
+		rows[i] = []string{c.Slug, yesNo(c.OnBoard), c.Name}
 	}
 	return a.table("columns", []string{"COLUMN", "ON BOARD", "NAME"}, rows)
 }
@@ -122,6 +132,21 @@ func (a *app) renameColumn(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	return a.say("Renamed column %s: %s", col.Slug, col.Name)
+}
+
+func (a *app) setOnBoard(cmd *cobra.Command, args []string, onBoard bool) error {
+	c, err := a.client(cmd)
+	if err != nil {
+		return err
+	}
+	col, err := c.UpdateColumn(cmd.Context(), args[0], args[1], api.ColumnUpdate{OnBoard: &onBoard})
+	if err != nil {
+		return err
+	}
+	if col.OnBoard {
+		return a.say("Column %s is on the board", col.Slug)
+	}
+	return a.say("Column %s is off the board", col.Slug)
 }
 
 func (a *app) moveColumn(cmd *cobra.Command, args []string) error {
