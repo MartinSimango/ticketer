@@ -54,7 +54,8 @@ test("shows the backlog and moves tickets to the board", async ({
   await expect(page.getByText("1 tickets")).toBeVisible();
   await page.getByRole("link", { name: "Board" }).click();
   await expect(cards(page, "Todo")).toHaveText(["First", "Later"]);
-  expect(await project.titles("todo")).toEqual(["First", "Later"]);
+  // The board shows a move before it is saved.
+  await expect.poll(() => project.titles("todo")).toEqual(["First", "Later"]);
 
   await failRequests(page, /\/move$/, "POST");
   await page.getByRole("link", { name: "Backlog" }).click();
