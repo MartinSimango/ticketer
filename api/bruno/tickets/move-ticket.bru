@@ -1,0 +1,18 @@
+meta {
+  name: Move Ticket
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tickets/DEMO-001/move
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "status": "in_progress",
+    "position": 0
+  }
+}

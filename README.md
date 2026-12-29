@@ -253,7 +253,7 @@ curl -X POST localhost:3000/api/tickets \
 
 Ticketer is moving to a single Go daemon that every interface talks to. It lives
 next to the current app, uses its own port, and doesn't touch the current
-app's data. So far it only answers health checks and serves its API spec.
+app's data. So far it has the HTTP API for projects, columns and tickets.
 
 ```bash
 make run                                # needs Go 1.27; listens on 127.0.0.1:7331

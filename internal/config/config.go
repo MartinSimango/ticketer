@@ -24,6 +24,10 @@ type Config struct {
 	LogLevel slog.Level
 }
 
+// DatabasePath is the daemon's database. It isn't the TypeScript app's
+// tickets.db, which only the importer reads.
+func (c Config) DatabasePath() string { return filepath.Join(c.DataDir, "ticketer.db") }
+
 // Load reads the configuration from the environment and checks it.
 func Load() (*Config, error) {
 	cfg := Config{Port: DefaultPort, DataDir: os.Getenv("TICKETER_DATA_DIR")}

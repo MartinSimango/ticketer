@@ -1,0 +1,15 @@
+meta {
+  name: List Labels
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/labels?project=DEMO
+  body: none
+  auth: none
+}
+
+params:query {
+  project: DEMO
+}

@@ -1,0 +1,16 @@
+meta {
+  name: List Tickets
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tickets?project=DEMO&status=todo
+  body: none
+  auth: none
+}
+
+params:query {
+  project: DEMO
+  status: todo
+}

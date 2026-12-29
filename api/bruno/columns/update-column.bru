@@ -1,0 +1,17 @@
+meta {
+  name: Update Column
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/projects/DEMO/columns/blocked
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "On hold"
+  }
+}

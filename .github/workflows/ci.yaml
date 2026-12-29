@@ -26,7 +26,7 @@ jobs:
 
       - name: gofmt
         run: |
-          unformatted="$(gofmt -l api cmd internal)"
+          unformatted="$(gofmt -l api cmd db internal)"
           if [ -n "$unformatted" ]; then
             echo "These files need gofmt:"
             echo "$unformatted"

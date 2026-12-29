@@ -1,0 +1,18 @@
+meta {
+  name: Create Column
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/projects/DEMO/columns
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Blocked",
+    "on_board": true
+  }
+}

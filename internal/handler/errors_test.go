@@ -38,7 +38,7 @@ func TestHandler_Fail(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			NewHandler().fail(t.Context(), rec, tc.err)
+			NewHandler(Services{}, nil).fail(t.Context(), rec, tc.err)
 			assert.Equal(t, tc.status, rec.Code)
 			assert.JSONEq(t, tc.body, rec.Body.String())
 		})

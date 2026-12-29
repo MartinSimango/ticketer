@@ -17,6 +17,12 @@ tags:
     description: Service health
   - name: meta
     description: The API's own description
+  - name: projects
+    description: Projects. Each project is one board
+  - name: columns
+    description: A project's columns, in board order
+  - name: tickets
+    description: Tickets and their labels
 
 paths:
   /health:
@@ -49,8 +55,457 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v1/projects:
+    get:
+      operationId: list-projects
+      tags: [projects]
+      summary: List projects
+      responses:
+        "200":
+          description: Every project, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: create-project
+      tags: [projects]
+      summary: Create a project
+      description: >
+        The project starts with the columns backlog (not on the board), todo,
+        in_progress, under_review and done.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectCreate"
+      responses:
+        "201":
+          description: The new project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/projects/{project}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectRef"
+    get:
+      operationId: get-project
+      tags: [projects]
+      summary: Get a project
+      responses:
+        "200":
+          description: The project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: update-project
+      tags: [projects]
+      summary: Rename a project
+      description: >
+        The key can't change, since ticket ids are built from it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectUpdate"
+      responses:
+        "200":
+          description: The updated project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: delete-project
+      tags: [projects]
+      summary: Delete a project with its columns and tickets
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/projects/{project}/columns:
+    parameters:
+      - $ref: "#/components/parameters/ProjectRef"
+    get:
+      operationId: list-columns
+      tags: [columns]
+      summary: List a project's columns
+      responses:
+        "200":
+          description: The columns in order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Column"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: create-column
+      tags: [columns]
+      summary: Add a column at the end
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ColumnCreate"
+      responses:
+        "201":
+          description: The new column
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Column"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/projects/{project}/columns/order:
+    parameters:
+      - $ref: "#/components/parameters/ProjectRef"
+    put:
+      operationId: reorder-columns
+      tags: [columns]
+      summary: Set the order of a project's columns
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ColumnOrder"
+      responses:
+        "200":
+          description: The columns in their new order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Column"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/projects/{project}/columns/{slug}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectRef"
+      - $ref: "#/components/parameters/ColumnSlug"
+    patch:
+      operationId: update-column
+      tags: [columns]
+      summary: Rename a column, or show or hide it on the board
+      description: >
+        The slug stays the same, so scripts that use it keep working.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ColumnUpdate"
+      responses:
+        "200":
+          description: The updated column
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Column"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: delete-column
+      tags: [columns]
+      summary: Delete a column
+      description: >
+        A column that has tickets needs move_to. A project's last column can't be
+        deleted.
+      parameters:
+        - name: move_to
+          in: query
+          required: false
+          description: Slug of the column that takes this one's tickets, at its end
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/tickets:
+    get:
+      operationId: list-tickets
+      tags: [tickets]
+      summary: List or search tickets
+      description: >
+        Tickets that match every filter given, by status, then position.
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: Project key or id
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          description: Column slug
+          schema:
+            type: string
+        - name: label
+          in: query
+          required: false
+          description: A label the ticket has, in any case
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Text to find in the id, title, description or labels, in any case
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Matching tickets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ticket"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: create-ticket
+      tags: [tickets]
+      summary: Create a ticket at the end of its column
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketCreate"
+      responses:
+        "201":
+          description: The new ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/tickets/{id}:
+    parameters:
+      - $ref: "#/components/parameters/TicketID"
+    get:
+      operationId: get-ticket
+      tags: [tickets]
+      summary: Get a ticket
+      responses:
+        "200":
+          description: The ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: update-ticket
+      tags: [tickets]
+      summary: Update a ticket
+      description: >
+        Fields left out stay as they are. Changing status puts the ticket at the
+        end of the new column; use the move endpoint to choose the place.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketUpdate"
+      responses:
+        "200":
+          description: The updated ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: delete-ticket
+      tags: [tickets]
+      summary: Delete a ticket
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/tickets/{id}/move:
+    parameters:
+      - $ref: "#/components/parameters/TicketID"
+    post:
+      operationId: move-ticket
+      tags: [tickets]
+      summary: Move a ticket within or between columns
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketMove"
+      responses:
+        "200":
+          description: The moved ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/labels:
+    get:
+      operationId: list-labels
+      tags: [tickets]
+      summary: List labels with their ticket counts
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: Project key or id
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Labels, most used first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LabelCount"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
+  parameters:
+    ProjectRef:
+      name: project
+      in: path
+      required: true
+      description: Project key (in any case) or id
+      schema:
+        type: string
+        example: WEB
+    ColumnSlug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        example: in_progress
+    TicketID:
+      name: id
+      in: path
+      required: true
+      description: Ticket id, in any case
+      schema:
+        type: string
+        example: WEB-001
+
   responses:
+    BadRequest:
+      description: The request is invalid; for validation_failed, fields names what to fix
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Something the request names doesn't exist
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: The request clashes with the current state
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     Error:
       description: The request failed
       content:
@@ -103,3 +558,205 @@ components:
         message:
           type: string
           example: title is required
+
+    Timestamp:
+      type: string
+      format: date-time
+      description: UTC, with milliseconds
+      example: "2026-12-29T18:57:21.714Z"
+      x-go-type: string
+
+    Project:
+      type: object
+      required: [id, key, name, created_at]
+      properties:
+        id:
+          type: string
+          example: PROJ-1
+        key:
+          type: string
+          description: Prefix of the project's ticket ids
+          example: WEB
+        name:
+          type: string
+          example: Web App
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+
+    ProjectCreate:
+      type: object
+      required: [key, name]
+      properties:
+        key:
+          type: string
+          description: 2 to 10 letters and digits, starting with a letter. Stored in upper case
+          example: WEB
+        name:
+          type: string
+          example: Web App
+
+    ProjectUpdate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+
+    Column:
+      type: object
+      required: [slug, name, position, on_board]
+      properties:
+        slug:
+          type: string
+          description: The status of the tickets in this column
+          example: in_progress
+        name:
+          type: string
+          example: In Progress
+        position:
+          type: integer
+        on_board:
+          type: boolean
+          description: Whether the board shows it. Columns off the board, like the backlog, have their own page
+
+    ColumnCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: The slug is made from it, e.g. "In Review" becomes in_review
+          example: In Review
+        on_board:
+          type: boolean
+          default: true
+
+    ColumnUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        on_board:
+          type: boolean
+
+    ColumnOrder:
+      type: object
+      required: [slugs]
+      properties:
+        slugs:
+          type: array
+          description: Every column of the project, once each, in the new order
+          items:
+            type: string
+
+    TicketType:
+      type: string
+      enum: [story, task, bug, epic]
+
+    TicketPriority:
+      type: string
+      enum: [low, medium, high, urgent]
+
+    Ticket:
+      type: object
+      required: [id, project_id, title, description, type, status, priority, assignee, labels, position, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          description: Never reused, even after the ticket is deleted
+          example: WEB-001
+        project_id:
+          type: string
+          example: PROJ-1
+        title:
+          type: string
+        description:
+          type: string
+        type:
+          $ref: "#/components/schemas/TicketType"
+        status:
+          type: string
+          description: Slug of the ticket's column
+          example: in_progress
+        priority:
+          $ref: "#/components/schemas/TicketPriority"
+        assignee:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+        position:
+          type: integer
+          description: Order within the column. Not always consecutive
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        updated_at:
+          $ref: "#/components/schemas/Timestamp"
+
+    TicketCreate:
+      type: object
+      required: [project, title]
+      properties:
+        project:
+          type: string
+          description: Project key or id
+        title:
+          type: string
+        description:
+          type: string
+        type:
+          $ref: "#/components/schemas/TicketType"
+        status:
+          type: string
+          description: Column slug. Defaults to backlog, or the first column if there is no backlog
+        priority:
+          $ref: "#/components/schemas/TicketPriority"
+        assignee:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+
+    TicketUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        type:
+          $ref: "#/components/schemas/TicketType"
+        status:
+          type: string
+        priority:
+          $ref: "#/components/schemas/TicketPriority"
+        assignee:
+          type: string
+        labels:
+          type: array
+          description: Replaces the ticket's labels
+          items:
+            type: string
+
+    TicketMove:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: Slug of the column to move to; may be the current one
+        position:
+          type: integer
+          minimum: 0
+          description: Place in the column, from 0. The end if left out or too high
+
+    LabelCount:
+      type: object
+      required: [label, count]
+      properties:
+        label:
+          type: string
+        count:
+          type: integer

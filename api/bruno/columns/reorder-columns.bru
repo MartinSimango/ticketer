@@ -1,0 +1,17 @@
+meta {
+  name: Reorder Columns
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/api/v1/projects/DEMO/columns/order
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "slugs": ["backlog", "todo", "blocked", "in_progress", "under_review", "done"]
+  }
+}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -103,6 +104,42 @@ func TestServe(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestServe_KeepsItsDataAndIgnoresTheOldDatabase(t *testing.T) {
+	dir := t.TempDir()
+	old := []byte("not a database: opening this would fail")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "tickets.db"), old, 0o600))
+
+	for i := range 2 {
+		port := freePort(t)
+		base := fmt.Sprintf("http://127.0.0.1:%d", port)
+		cmd, out := command(t, port, "serve")
+		cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+dir)
+		require.NoError(t, cmd.Start())
+		t.Cleanup(func() { _ = cmd.Process.Kill() })
+		require.Eventually(t, func() bool {
+			res, err := http.Get(base + "/health")
+			if err == nil {
+				res.Body.Close()
+			}
+			return err == nil
+		}, 10*time.Second, 20*time.Millisecond)
+		if i == 0 {
+			res, err := http.Post(base+"/api/v1/projects", "application/json", strings.NewReader(`{"key":"WEB","name":"Web"}`))
+			require.NoError(t, err)
+			res.Body.Close()
+			require.Equal(t, http.StatusCreated, res.StatusCode)
+		} else {
+			_, projects := get(t, base+"/api/v1/projects")
+			assert.Contains(t, projects, `"key":"WEB"`)
+		}
+		require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+		require.NoError(t, cmd.Wait(), "output:\n%s", out)
+	}
+	after, err := os.ReadFile(filepath.Join(dir, "tickets.db"))
+	require.NoError(t, err)
+	assert.Equal(t, old, after)
 }
 
 func TestServe_LoopbackOnly(t *testing.T) {

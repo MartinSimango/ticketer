@@ -8,6 +8,8 @@ package api
 import (
 	"fmt"
 	"net/http"
+
+	"github.com/oapi-codegen/runtime"
 )
 
 // Defines values for HealthStatus.
@@ -15,6 +17,53 @@ const (
 	Degraded HealthStatus = "degraded"
 	Ok       HealthStatus = "ok"
 )
+
+// Defines values for TicketPriority.
+const (
+	High   TicketPriority = "high"
+	Low    TicketPriority = "low"
+	Medium TicketPriority = "medium"
+	Urgent TicketPriority = "urgent"
+)
+
+// Defines values for TicketType.
+const (
+	Bug   TicketType = "bug"
+	Epic  TicketType = "epic"
+	Story TicketType = "story"
+	Task  TicketType = "task"
+)
+
+// Column defines model for Column.
+type Column struct {
+	Name string `json:"name"`
+
+	// OnBoard Whether the board shows it. Columns off the board, like the backlog, have their own page
+	OnBoard  bool `json:"on_board"`
+	Position int  `json:"position"`
+
+	// Slug The status of the tickets in this column
+	Slug string `json:"slug"`
+}
+
+// ColumnCreate defines model for ColumnCreate.
+type ColumnCreate struct {
+	// Name The slug is made from it, e.g. "In Review" becomes in_review
+	Name    string `json:"name"`
+	OnBoard *bool  `json:"on_board,omitempty"`
+}
+
+// ColumnOrder defines model for ColumnOrder.
+type ColumnOrder struct {
+	// Slugs Every column of the project, once each, in the new order
+	Slugs []string `json:"slugs"`
+}
+
+// ColumnUpdate defines model for ColumnUpdate.
+type ColumnUpdate struct {
+	Name    *string `json:"name,omitempty"`
+	OnBoard *bool   `json:"on_board,omitempty"`
+}
 
 // Error defines model for Error.
 type Error struct {
@@ -44,8 +93,230 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// LabelCount defines model for LabelCount.
+type LabelCount struct {
+	Count int    `json:"count"`
+	Label string `json:"label"`
+}
+
+// Project defines model for Project.
+type Project struct {
+	// CreatedAt UTC, with milliseconds
+	CreatedAt Timestamp `json:"created_at"`
+	Id        string    `json:"id"`
+
+	// Key Prefix of the project's ticket ids
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+// ProjectCreate defines model for ProjectCreate.
+type ProjectCreate struct {
+	// Key 2 to 10 letters and digits, starting with a letter. Stored in upper case
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+// ProjectUpdate defines model for ProjectUpdate.
+type ProjectUpdate struct {
+	Name string `json:"name"`
+}
+
+// Ticket defines model for Ticket.
+type Ticket struct {
+	Assignee string `json:"assignee"`
+
+	// CreatedAt UTC, with milliseconds
+	CreatedAt   Timestamp `json:"created_at"`
+	Description string    `json:"description"`
+
+	// Id Never reused, even after the ticket is deleted
+	Id     string   `json:"id"`
+	Labels []string `json:"labels"`
+
+	// Position Order within the column. Not always consecutive
+	Position  int            `json:"position"`
+	Priority  TicketPriority `json:"priority"`
+	ProjectId string         `json:"project_id"`
+
+	// Status Slug of the ticket's column
+	Status string     `json:"status"`
+	Title  string     `json:"title"`
+	Type   TicketType `json:"type"`
+
+	// UpdatedAt UTC, with milliseconds
+	UpdatedAt Timestamp `json:"updated_at"`
+}
+
+// TicketCreate defines model for TicketCreate.
+type TicketCreate struct {
+	Assignee    *string         `json:"assignee,omitempty"`
+	Description *string         `json:"description,omitempty"`
+	Labels      *[]string       `json:"labels,omitempty"`
+	Priority    *TicketPriority `json:"priority,omitempty"`
+
+	// Project Project key or id
+	Project string `json:"project"`
+
+	// Status Column slug. Defaults to backlog, or the first column if there is no backlog
+	Status *string     `json:"status,omitempty"`
+	Title  string      `json:"title"`
+	Type   *TicketType `json:"type,omitempty"`
+}
+
+// TicketMove defines model for TicketMove.
+type TicketMove struct {
+	// Position Place in the column, from 0. The end if left out or too high
+	Position *int `json:"position,omitempty"`
+
+	// Status Slug of the column to move to; may be the current one
+	Status string `json:"status"`
+}
+
+// TicketPriority defines model for TicketPriority.
+type TicketPriority string
+
+// TicketType defines model for TicketType.
+type TicketType string
+
+// TicketUpdate defines model for TicketUpdate.
+type TicketUpdate struct {
+	Assignee    *string `json:"assignee,omitempty"`
+	Description *string `json:"description,omitempty"`
+
+	// Labels Replaces the ticket's labels
+	Labels   *[]string       `json:"labels,omitempty"`
+	Priority *TicketPriority `json:"priority,omitempty"`
+	Status   *string         `json:"status,omitempty"`
+	Title    *string         `json:"title,omitempty"`
+	Type     *TicketType     `json:"type,omitempty"`
+}
+
+// Timestamp UTC, with milliseconds
+type Timestamp = string
+
+// ColumnSlug defines model for ColumnSlug.
+type ColumnSlug = string
+
+// ProjectRef defines model for ProjectRef.
+type ProjectRef = string
+
+// TicketID defines model for TicketID.
+type TicketID = string
+
+// BadRequest defines model for BadRequest.
+type BadRequest = Error
+
+// Conflict defines model for Conflict.
+type Conflict = Error
+
+// NotFound defines model for NotFound.
+type NotFound = Error
+
+// ListLabelsParams defines parameters for ListLabels.
+type ListLabelsParams struct {
+	// Project Project key or id
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+}
+
+// DeleteColumnParams defines parameters for DeleteColumn.
+type DeleteColumnParams struct {
+	// MoveTo Slug of the column that takes this one's tickets, at its end
+	MoveTo *string `form:"move_to,omitempty" json:"move_to,omitempty"`
+}
+
+// ListTicketsParams defines parameters for ListTickets.
+type ListTicketsParams struct {
+	// Project Project key or id
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// Status Column slug
+	Status *string `form:"status,omitempty" json:"status,omitempty"`
+
+	// Label A label the ticket has, in any case
+	Label *string `form:"label,omitempty" json:"label,omitempty"`
+
+	// Q Text to find in the id, title, description or labels, in any case
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
+type CreateProjectJSONRequestBody = ProjectCreate
+
+// UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
+type UpdateProjectJSONRequestBody = ProjectUpdate
+
+// CreateColumnJSONRequestBody defines body for CreateColumn for application/json ContentType.
+type CreateColumnJSONRequestBody = ColumnCreate
+
+// ReorderColumnsJSONRequestBody defines body for ReorderColumns for application/json ContentType.
+type ReorderColumnsJSONRequestBody = ColumnOrder
+
+// UpdateColumnJSONRequestBody defines body for UpdateColumn for application/json ContentType.
+type UpdateColumnJSONRequestBody = ColumnUpdate
+
+// CreateTicketJSONRequestBody defines body for CreateTicket for application/json ContentType.
+type CreateTicketJSONRequestBody = TicketCreate
+
+// UpdateTicketJSONRequestBody defines body for UpdateTicket for application/json ContentType.
+type UpdateTicketJSONRequestBody = TicketUpdate
+
+// MoveTicketJSONRequestBody defines body for MoveTicket for application/json ContentType.
+type MoveTicketJSONRequestBody = TicketMove
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// List labels with their ticket counts
+	// (GET /api/v1/labels)
+	ListLabels(w http.ResponseWriter, r *http.Request, params ListLabelsParams)
+	// List projects
+	// (GET /api/v1/projects)
+	ListProjects(w http.ResponseWriter, r *http.Request)
+	// Create a project
+	// (POST /api/v1/projects)
+	CreateProject(w http.ResponseWriter, r *http.Request)
+	// Delete a project with its columns and tickets
+	// (DELETE /api/v1/projects/{project})
+	DeleteProject(w http.ResponseWriter, r *http.Request, project ProjectRef)
+	// Get a project
+	// (GET /api/v1/projects/{project})
+	GetProject(w http.ResponseWriter, r *http.Request, project ProjectRef)
+	// Rename a project
+	// (PATCH /api/v1/projects/{project})
+	UpdateProject(w http.ResponseWriter, r *http.Request, project ProjectRef)
+	// List a project's columns
+	// (GET /api/v1/projects/{project}/columns)
+	ListColumns(w http.ResponseWriter, r *http.Request, project ProjectRef)
+	// Add a column at the end
+	// (POST /api/v1/projects/{project}/columns)
+	CreateColumn(w http.ResponseWriter, r *http.Request, project ProjectRef)
+	// Set the order of a project's columns
+	// (PUT /api/v1/projects/{project}/columns/order)
+	ReorderColumns(w http.ResponseWriter, r *http.Request, project ProjectRef)
+	// Delete a column
+	// (DELETE /api/v1/projects/{project}/columns/{slug})
+	DeleteColumn(w http.ResponseWriter, r *http.Request, project ProjectRef, slug ColumnSlug, params DeleteColumnParams)
+	// Rename a column, or show or hide it on the board
+	// (PATCH /api/v1/projects/{project}/columns/{slug})
+	UpdateColumn(w http.ResponseWriter, r *http.Request, project ProjectRef, slug ColumnSlug)
+	// List or search tickets
+	// (GET /api/v1/tickets)
+	ListTickets(w http.ResponseWriter, r *http.Request, params ListTicketsParams)
+	// Create a ticket at the end of its column
+	// (POST /api/v1/tickets)
+	CreateTicket(w http.ResponseWriter, r *http.Request)
+	// Delete a ticket
+	// (DELETE /api/v1/tickets/{id})
+	DeleteTicket(w http.ResponseWriter, r *http.Request, id TicketID)
+	// Get a ticket
+	// (GET /api/v1/tickets/{id})
+	GetTicket(w http.ResponseWriter, r *http.Request, id TicketID)
+	// Update a ticket
+	// (PATCH /api/v1/tickets/{id})
+	UpdateTicket(w http.ResponseWriter, r *http.Request, id TicketID)
+	// Move a ticket within or between columns
+	// (POST /api/v1/tickets/{id}/move)
+	MoveTicket(w http.ResponseWriter, r *http.Request, id TicketID)
 	// Health check
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -62,6 +333,455 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListLabels operation middleware
+func (siw *ServerInterfaceWrapper) ListLabels(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListLabelsParams
+
+	// ------------- Optional query parameter "project" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "project", r.URL.Query(), &params.Project)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLabels(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListProjects operation middleware
+func (siw *ServerInterfaceWrapper) ListProjects(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjects(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateProject operation middleware
+func (siw *ServerInterfaceWrapper) CreateProject(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateProject(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteProject operation middleware
+func (siw *ServerInterfaceWrapper) DeleteProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteProject(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProject operation middleware
+func (siw *ServerInterfaceWrapper) GetProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProject(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateProject operation middleware
+func (siw *ServerInterfaceWrapper) UpdateProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateProject(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListColumns operation middleware
+func (siw *ServerInterfaceWrapper) ListColumns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListColumns(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateColumn operation middleware
+func (siw *ServerInterfaceWrapper) CreateColumn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateColumn(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReorderColumns operation middleware
+func (siw *ServerInterfaceWrapper) ReorderColumns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReorderColumns(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteColumn operation middleware
+func (siw *ServerInterfaceWrapper) DeleteColumn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slug" -------------
+	var slug ColumnSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteColumnParams
+
+	// ------------- Optional query parameter "move_to" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "move_to", r.URL.Query(), &params.MoveTo)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "move_to", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteColumn(w, r, project, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateColumn operation middleware
+func (siw *ServerInterfaceWrapper) UpdateColumn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slug" -------------
+	var slug ColumnSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateColumn(w, r, project, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTickets operation middleware
+func (siw *ServerInterfaceWrapper) ListTickets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTicketsParams
+
+	// ------------- Optional query parameter "project" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "project", r.URL.Query(), &params.Project)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "status", r.URL.Query(), &params.Status)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "label" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "label", r.URL.Query(), &params.Label)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "q", r.URL.Query(), &params.Q)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTickets(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTicket operation middleware
+func (siw *ServerInterfaceWrapper) CreateTicket(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTicket(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTicket operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id TicketID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTicket(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTicket operation middleware
+func (siw *ServerInterfaceWrapper) GetTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id TicketID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTicket(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateTicket operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id TicketID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTicket(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MoveTicket operation middleware
+func (siw *ServerInterfaceWrapper) MoveTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id TicketID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveTicket(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
@@ -211,6 +931,23 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/labels", wrapper.ListLabels)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/projects", wrapper.ListProjects)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/projects", wrapper.CreateProject)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/projects/{project}", wrapper.DeleteProject)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/projects/{project}", wrapper.GetProject)
+	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/projects/{project}", wrapper.UpdateProject)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/projects/{project}/columns", wrapper.ListColumns)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/projects/{project}/columns", wrapper.CreateColumn)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/projects/{project}/columns/order", wrapper.ReorderColumns)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/projects/{project}/columns/{slug}", wrapper.DeleteColumn)
+	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/projects/{project}/columns/{slug}", wrapper.UpdateColumn)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/tickets", wrapper.ListTickets)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/tickets", wrapper.CreateTicket)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/tickets/{id}", wrapper.DeleteTicket)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/tickets/{id}", wrapper.GetTicket)
+	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/tickets/{id}", wrapper.UpdateTicket)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/tickets/{id}/move", wrapper.MoveTicket)
 	m.HandleFunc("GET "+options.BaseURL+"/health", wrapper.GetHealth)
 	m.HandleFunc("GET "+options.BaseURL+"/openapi.yaml", wrapper.GetOpenapiSpec)
 

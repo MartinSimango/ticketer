@@ -1,0 +1,17 @@
+meta {
+  name: Update Ticket
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/tickets/DEMO-001
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "description": "Now with a description"
+  }
+}

@@ -3,7 +3,9 @@
 package handler_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -16,9 +18,14 @@ import (
 	"github.com/MartinSimango/ticketer/internal/server/api"
 )
 
+// pinger is a database that answers with err.
+type pinger struct{ err error }
+
+func (p pinger) Ping(context.Context) error { return p.err }
+
 func serve(method, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	handler.NewHandler().Routes().ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	handler.NewHandler(handler.Services{}, pinger{}).Routes().ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
 }
 
@@ -27,6 +34,14 @@ func TestHandler_GetHealth(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
 	assert.JSONEq(t, `{"status":"ok","service":"ticketer"}`, rec.Body.String())
+}
+
+func TestHandler_GetHealth_DatabaseDown(t *testing.T) {
+	rec := httptest.NewRecorder()
+	handler.NewHandler(handler.Services{}, pinger{errors.New("disk on fire")}).Routes().
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `{"status":"degraded","service":"ticketer"}`, rec.Body.String())
 }
 
 func TestHandler_GetOpenapiSpec(t *testing.T) {

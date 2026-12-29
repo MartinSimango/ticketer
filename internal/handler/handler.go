@@ -6,22 +6,38 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/server/middleware"
 	"github.com/MartinSimango/ticketer/internal/service"
 )
 
-// Handler holds the services. It gains one field per domain as endpoints are
-// added.
-type Handler struct{}
+// Services are what the handlers call. Each new domain adds one.
+type Services struct {
+	Projects *service.ProjectService
+	Columns  *service.ColumnService
+	Tickets  *service.TicketService
+}
+
+// Pinger reports whether the database answers.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// Handler answers the API's requests.
+type Handler struct {
+	svc Services
+	db  Pinger
+}
 
 var _ api.ServerInterface = (*Handler)(nil)
 
 // NewHandler builds the Handler.
-func NewHandler() *Handler { return &Handler{} }
+func NewHandler(svc Services, db Pinger) *Handler { return &Handler{svc: svc, db: db} }
 
 // Routes mounts the generated OpenAPI routes.
 func (h *Handler) Routes() http.Handler {
@@ -64,6 +80,34 @@ type headerRecorder struct {
 func (r *headerRecorder) Header() http.Header         { return r.header }
 func (r *headerRecorder) WriteHeader(status int)      { r.status = status }
 func (r *headerRecorder) Write(b []byte) (int, error) { return len(b), nil }
+
+// decode reads a JSON body into data. Unknown fields are errors, so a typo
+// isn't silently ignored.
+func decode(r *http.Request, data any) error {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(data); err != nil {
+		return service.NewError(service.CodeBadRequest, decodeMessage(err), err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return service.NewError(service.CodeBadRequest, "request body must be a single JSON value", err)
+	}
+	return nil
+}
+
+// decodeMessage explains a JSON decoding failure to the caller.
+func decodeMessage(err error) string {
+	var typeErr *json.UnmarshalTypeError
+	switch {
+	case errors.Is(err, io.EOF):
+		return "request body is empty"
+	case errors.As(err, &typeErr) && typeErr.Field != "":
+		return "field " + typeErr.Field + " has the wrong type"
+	case strings.HasPrefix(err.Error(), "json: unknown field "):
+		return "unknown field " + strings.TrimPrefix(err.Error(), "json: unknown field ")
+	}
+	return "request body is not valid JSON"
+}
 
 func (h *Handler) write(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")

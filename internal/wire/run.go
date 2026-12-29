@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/storage"
 )
 
 // Run loads the configuration and serves until SIGINT or SIGTERM. It returns
@@ -24,7 +25,14 @@ func Run(version string) int {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})))
 	slog.Info("ticketer starting", "version", version, "dataDir", cfg.DataDir)
 
-	if err := Wire(*cfg).Server.Run(ctx); err != nil {
+	store, err := storage.Open(ctx, cfg.DatabasePath())
+	if err != nil {
+		slog.Error("can't use the database", "error", err)
+		return 1
+	}
+	defer func() { _ = store.Close() }()
+
+	if err := Wire(*cfg, store).Server.Run(ctx); err != nil {
 		slog.Error("server failed", "error", err)
 		return 1
 	}

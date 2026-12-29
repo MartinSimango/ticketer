@@ -1,0 +1,124 @@
+//go:build integration
+
+package storage_test
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/MartinSimango/ticketer/internal/db"
+	"github.com/MartinSimango/ticketer/internal/storage"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
+)
+
+func TestMigrations_RoundTrip(t *testing.T) {
+	conn, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "m.db"))
+	require.NoError(t, err)
+	defer conn.Close()
+	schema := func() (n int) {
+		require.NoError(t, conn.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name NOT LIKE 'goose%' AND name NOT LIKE 'sqlite%'").Scan(&n))
+		return n
+	}
+
+	m, err := storage.NewMigrator(conn)
+	require.NoError(t, err)
+	_, err = m.Up(t.Context())
+	require.NoError(t, err)
+	full := schema()
+	assert.Positive(t, full)
+	_, err = m.DownTo(t.Context(), 0)
+	require.NoError(t, err)
+	assert.Zero(t, schema(), "down migrations leave nothing behind")
+	_, err = m.Up(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, full, schema())
+}
+
+func TestOpen(t *testing.T) {
+	// A path that needs escaping in a database URL.
+	dir := filepath.Join(t.TempDir(), "Application Support", "100% #1?")
+	path := filepath.Join(dir, "ticketer.db")
+
+	s, err := storage.Open(t.Context(), path)
+	require.NoError(t, err)
+	p, err := s.CreateProject(t.Context(), db.CreateProjectParams{ID: "PROJ-1", Key: "WEB", Name: "Web", CreatedAt: storage.Now()})
+	require.NoError(t, err)
+	require.NoError(t, s.Close())
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	s, err = storage.Open(t.Context(), path)
+	require.NoError(t, err, "opening it again changes nothing")
+	defer s.Close()
+	got, err := s.GetProject(t.Context(), "web")
+	require.NoError(t, err)
+	assert.Equal(t, p, got)
+}
+
+func TestForeignKeysAreEnforced(t *testing.T) {
+	s := testsupport.NewStore(t)
+	for i, key := range []string{"AAA", "BBB"} {
+		_, err := s.CreateProject(t.Context(), db.CreateProjectParams{ID: fmt.Sprintf("PROJ-%d", i+1), Key: key, Name: key, CreatedAt: storage.Now()})
+		require.NoError(t, err)
+	}
+	col, err := s.CreateColumn(t.Context(), db.CreateColumnParams{ProjectID: "PROJ-1", Slug: "todo", Name: "Todo"})
+	require.NoError(t, err)
+
+	ticket := db.CreateTicketParams{ID: "BBB-001", ProjectID: "PROJ-2", Number: 1, ColumnID: col.ID, Title: "x", Type: "task", Priority: "low"}
+	assert.ErrorContains(t, s.CreateTicket(t.Context(), ticket), "FOREIGN KEY", "a column of another project")
+	ticket.ID, ticket.ProjectID = "AAA-001", "PROJ-1"
+	require.NoError(t, s.CreateTicket(t.Context(), ticket))
+	_, err = s.DeleteColumn(t.Context(), col.ID)
+	assert.ErrorContains(t, err, "FOREIGN KEY", "a column that has tickets")
+}
+
+func TestTx_RollsBack(t *testing.T) {
+	s := testsupport.NewStore(t)
+	boom := errors.New("boom")
+	create := func(q *storage.Queries) {
+		_, err := q.CreateProject(t.Context(), db.CreateProjectParams{ID: "PROJ-1", Key: "WEB", Name: "Web", CreatedAt: storage.Now()})
+		require.NoError(t, err)
+	}
+	require.ErrorIs(t, s.Tx(t.Context(), func(q *storage.Queries) error { create(q); return boom }), boom)
+	assert.Panics(t, func() {
+		_ = s.Tx(t.Context(), func(q *storage.Queries) error { create(q); panic("boom") })
+	})
+	projects, err := s.ListProjects(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, projects)
+}
+
+func TestTx_ConcurrentWriters(t *testing.T) {
+	s := testsupport.NewStore(t)
+	const writers, each = 16, 10
+	var wg sync.WaitGroup
+	for range writers {
+		wg.Go(func() {
+			for range each {
+				// Reads before it writes, which is what breaks without an
+				// immediate transaction.
+				assert.NoError(t, s.Tx(t.Context(), func(q *storage.Queries) error {
+					if _, err := q.ListProjects(t.Context()); err != nil {
+						return err
+					}
+					_, err := q.NextProjectNumber(t.Context())
+					return err
+				}))
+			}
+		})
+	}
+	wg.Wait()
+	n, err := s.NextProjectNumber(t.Context())
+	require.NoError(t, err)
+	assert.EqualValues(t, writers*each+1, n)
+}

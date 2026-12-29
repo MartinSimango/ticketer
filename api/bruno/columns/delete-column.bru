@@ -1,0 +1,15 @@
+meta {
+  name: Delete Column
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/projects/DEMO/columns/blocked?move_to=todo
+  body: none
+  auth: none
+}
+
+params:query {
+  move_to: todo
+}
