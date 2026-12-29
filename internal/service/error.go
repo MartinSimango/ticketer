@@ -2,15 +2,20 @@
 // scripts) goes through it.
 package service
 
+import "fmt"
+
 // Code is a stable, machine-readable error classification.
 type Code string
 
 const (
-	CodeInternal         Code = "internal"
-	CodeNotFound         Code = "not_found"
-	CodeConflict         Code = "conflict"
-	CodeBadRequest       Code = "bad_request"
-	CodeValidationFailed Code = "validation_failed"
+	CodeInternal             Code = "internal"
+	CodeNotFound             Code = "not_found"
+	CodeConflict             Code = "conflict"
+	CodeBadRequest           Code = "bad_request"
+	CodeValidationFailed     Code = "validation_failed"
+	CodeForbidden            Code = "forbidden"
+	CodePayloadTooLarge      Code = "payload_too_large"
+	CodeUnsupportedMediaType Code = "unsupported_media_type"
 )
 
 // FieldError names an input field at fault.
@@ -45,6 +50,11 @@ func (e *Error) Unwrap() error { return e.Err }
 // NewError builds a typed service error.
 func NewError(code Code, message string, err error) *Error {
 	return &Error{Code: code, Message: message, Err: err}
+}
+
+// NewTooLargeError reports a request body over limit bytes.
+func NewTooLargeError(limit int64, err error) *Error {
+	return NewError(CodePayloadTooLarge, fmt.Sprintf("request body is larger than %.3g MiB", float64(limit)/(1<<20)), err)
 }
 
 // NewValidationError reports invalid input. The first field's message is also

@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+
+	"github.com/MartinSimango/ticketer/internal/service"
 )
 
 // Recoverer turns a panic into a logged JSON 500, so one bad request can't
@@ -28,9 +30,7 @@ func Recoverer(next http.Handler) http.Handler {
 			if sw.status != 0 {
 				return // too late to change the response
 			}
-			sw.Header().Set("Content-Type", "application/json")
-			sw.WriteHeader(http.StatusInternalServerError)
-			_, _ = sw.Write([]byte(`{"code":"internal","message":"internal server error"}`))
+			writeError(sw, http.StatusInternalServerError, service.CodeInternal, "internal server error")
 		}()
 		next.ServeHTTP(sw, r)
 	})

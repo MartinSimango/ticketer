@@ -18,6 +18,9 @@ import (
 
 const shutdownTimeout = 5 * time.Second
 
+// maxBody is ample for a ticket with a long description.
+const maxBody = 5 << 20
+
 // Server serves the API on the loopback interface.
 type Server struct {
 	addr   string
@@ -31,6 +34,8 @@ func New(routes http.Handler, cfg config.Config) *Server {
 		middleware.RequestID,
 		middleware.Logging,
 		middleware.Recoverer,
+		middleware.Guard(cfg.Port, cfg.AllowedOrigins),
+		middleware.Body(maxBody),
 	)
 	s := &Server{
 		// Loopback only: the API has no authentication.

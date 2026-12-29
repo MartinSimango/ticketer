@@ -21,6 +21,7 @@ func Wire(cfg config.Config, store *storage.Store) *App {
 		Projects: service.NewProjectService(store),
 		Columns:  service.NewColumnService(store),
 		Tickets:  service.NewTicketService(store),
+		Settings: service.NewSettingsService(cfg),
 	}, store)
 	return &App{Server: server.New(h.Routes(), cfg)}
 }

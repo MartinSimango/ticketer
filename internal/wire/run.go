@@ -8,7 +8,14 @@ import (
 	"syscall"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/logfile"
 	"github.com/MartinSimango/ticketer/internal/storage"
+)
+
+// The log takes up at most 40 MiB.
+const (
+	maxLogSize = 10 << 20
+	oldLogs    = 3
 )
 
 // Run loads the configuration and serves until SIGINT or SIGTERM. It returns
@@ -22,8 +29,18 @@ func Run(version string) int {
 		slog.Error("invalid configuration", "error", err)
 		return 1
 	}
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})))
-	slog.Info("ticketer starting", "version", version, "dataDir", cfg.DataDir)
+	logs, err := logfile.Open(cfg.LogPath(), maxLogSize, oldLogs)
+	if err != nil {
+		slog.Error("can't write logs", "error", err)
+		return 1
+	}
+	defer func() { _ = logs.Close() }()
+	opts := &slog.HandlerOptions{Level: cfg.LogLevel}
+	slog.SetDefault(slog.New(slog.NewMultiHandler(
+		slog.NewJSONHandler(os.Stdout, opts),
+		slog.NewJSONHandler(logs, opts),
+	)))
+	slog.Info("ticketer starting", "version", version, "dataDir", cfg.DataDir, "database", cfg.DatabasePath())
 
 	store, err := storage.Open(ctx, cfg.DatabasePath())
 	if err != nil {

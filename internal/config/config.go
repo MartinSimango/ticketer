@@ -1,4 +1,5 @@
-// Package config loads the daemon's configuration from the environment.
+// Package config loads the daemon's configuration: from the environment, then
+// the settings file, then the defaults.
 package config
 
 import (
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 )
 
 // DefaultPort is deliberately not the TypeScript app's 5164, so both can run.
@@ -20,25 +22,33 @@ type Config struct {
 	// DataDir holds everything the daemon stores (TICKETER_DATA_DIR). Always
 	// absolute.
 	DataDir string
+	// Database is the database's path (TICKETER_DATABASE), or "" for the
+	// default. Read it with DatabasePath.
+	Database string
+	// AllowedOrigins are the web origins, besides the daemon's own, that may
+	// use the API (TICKETER_ALLOWED_ORIGINS, separated by commas).
+	AllowedOrigins []string
 	// LogLevel is debug, info, warn or error (TICKETER_LOG_LEVEL).
 	LogLevel slog.Level
+	// Env holds the settings the environment fixes.
+	Env Settings
 }
 
-// DatabasePath is the daemon's database. It isn't the TypeScript app's
+// DatabasePath is the daemon's database. It is never the TypeScript app's
 // tickets.db, which only the importer reads.
-func (c Config) DatabasePath() string { return filepath.Join(c.DataDir, "ticketer.db") }
-
-// Load reads the configuration from the environment and checks it.
-func Load() (*Config, error) {
-	cfg := Config{Port: DefaultPort, DataDir: os.Getenv("TICKETER_DATA_DIR")}
-
-	if raw := os.Getenv("TICKETER_PORT"); raw != "" {
-		port, err := strconv.Atoi(raw)
-		if err != nil || port < 1024 || port > 65535 {
-			return nil, fmt.Errorf("TICKETER_PORT must be a number between 1024 and 65535, got %q", raw)
-		}
-		cfg.Port = port
+func (c Config) DatabasePath() string {
+	if c.Database != "" {
+		return c.Database
 	}
+	return filepath.Join(c.DataDir, "ticketer.db")
+}
+
+// LogPath is the daemon's log file.
+func (c Config) LogPath() string { return filepath.Join(c.DataDir, "logs", "ticketer.log") }
+
+// Load reads the configuration and checks it.
+func Load() (*Config, error) {
+	cfg := Config{DataDir: os.Getenv("TICKETER_DATA_DIR")}
 
 	if raw := os.Getenv("TICKETER_LOG_LEVEL"); raw != "" {
 		if err := cfg.LogLevel.UnmarshalText([]byte(raw)); err != nil {
@@ -58,7 +68,74 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("resolving TICKETER_DATA_DIR: %w", err)
 	}
 	cfg.DataDir = dir
+
+	if cfg.Env, err = envSettings(); err != nil {
+		return nil, err
+	}
+	cfg, err = cfg.Reload()
+	if err != nil {
+		return nil, err
+	}
 	return &cfg, nil
+}
+
+// Reload returns the configuration as a daemon started now would have it: the
+// settings file is read again, and the rest stays.
+func (c Config) Reload() (Config, error) {
+	file, err := c.ReadSettings()
+	if err != nil {
+		return Config{}, err
+	}
+	c.Port, c.Database, c.AllowedOrigins = DefaultPort, "", nil
+	for _, s := range []Settings{file, c.Env} { // the last one wins
+		if s.Port != nil {
+			c.Port = *s.Port
+		}
+		if s.DatabasePath != nil {
+			c.Database = *s.DatabasePath
+		}
+		if s.AllowedOrigins != nil {
+			c.AllowedOrigins = *s.AllowedOrigins
+		}
+	}
+	return c, nil
+}
+
+// EnvVar is the environment variable that sets a settings field.
+func EnvVar(field string) string {
+	return map[string]string{
+		FieldPort:           "TICKETER_PORT",
+		FieldDatabasePath:   "TICKETER_DATABASE",
+		FieldAllowedOrigins: "TICKETER_ALLOWED_ORIGINS",
+	}[field]
+}
+
+// envSettings reads the settings that the environment fixes.
+func envSettings() (Settings, error) {
+	var s Settings
+	if raw := os.Getenv(EnvVar(FieldPort)); raw != "" {
+		port, err := strconv.Atoi(raw)
+		if err != nil {
+			return s, fmt.Errorf("%s must be a number between %d and %d, got %q", EnvVar(FieldPort), minPort, maxPort, raw)
+		}
+		s.Port = &port
+	}
+	if raw := os.Getenv(EnvVar(FieldDatabasePath)); raw != "" {
+		path, err := filepath.Abs(raw)
+		if err != nil {
+			return s, fmt.Errorf("resolving %s: %w", EnvVar(FieldDatabasePath), err)
+		}
+		s.DatabasePath = &path
+	}
+	if raw := os.Getenv(EnvVar(FieldAllowedOrigins)); raw != "" {
+		origins := strings.Split(raw, ",")
+		s.AllowedOrigins = &origins
+	}
+	s, invalid := s.Normalize()
+	if len(invalid) > 0 {
+		return s, fmt.Errorf("%s: %s", EnvVar(invalid[0].Field), invalid[0].Message)
+	}
+	return s, nil
 }
 
 // defaultDataDir is ~/Library/Application Support/Ticketer on macOS, and

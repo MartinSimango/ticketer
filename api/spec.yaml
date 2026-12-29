@@ -6,7 +6,9 @@ info:
     HTTP API of the Ticketer daemon, a local-first, programmable Kanban board.
     This file is the source of truth: `make generate` produces the Go server
     interface and models from it, and clients can be generated from it too. A
-    running daemon serves it at `/openapi.yaml`.
+    running daemon serves it at `/openapi.yaml`. Any endpoint can also answer
+    403 to a request whose Host isn't this server or whose Origin isn't allowed,
+    413 to a body over 5 MiB, and 415 to one that isn't JSON.
 
 servers:
   - url: http://127.0.0.1:7331
@@ -23,6 +25,8 @@ tags:
     description: A project's columns, in board order
   - name: tickets
     description: Tickets and their labels
+  - name: settings
+    description: The daemon's settings
 
 paths:
   /health:
@@ -461,6 +465,53 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v1/settings:
+    get:
+      operationId: get-settings
+      tags: [settings]
+      summary: Get the settings
+      description: >
+        The values the daemon uses the next time it starts. Each comes from the
+        environment, then the settings file, then the default.
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+        "409":
+          $ref: "#/components/responses/SettingsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: update-settings
+      tags: [settings]
+      summary: Change the settings
+      description: >
+        Fields left out stay as they are. Changes are saved at once and used
+        after a restart. A new database_path is opened first, and created if
+        needed, so one that can't be used is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsUpdate"
+      responses:
+        "200":
+          description: The updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/SettingsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   parameters:
     ProjectRef:
@@ -506,6 +557,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    SettingsFileInvalid:
+      description: The settings file was edited by hand and isn't valid any more
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     Error:
       description: The request failed
       content:
@@ -536,7 +593,8 @@ components:
           description: >
             Stable, machine-readable classification for clients to branch on:
             bad_request, validation_failed, not_found, method_not_allowed,
-            conflict or internal.
+            conflict, forbidden, payload_too_large, unsupported_media_type or
+            internal.
           example: not_found
         message:
           type: string
@@ -760,3 +818,48 @@ components:
           type: string
         count:
           type: integer
+
+    Settings:
+      type: object
+      required: [port, database_path, allowed_origins, fixed_by_env, restart_required]
+      properties:
+        port:
+          type: integer
+          description: Port on 127.0.0.1
+          example: 7331
+        database_path:
+          type: string
+          description: Absolute path of the SQLite database
+          example: /Users/ada/Library/Application Support/Ticketer/ticketer.db
+        allowed_origins:
+          type: array
+          description: Web origins, besides the daemon's own, whose pages may use the API
+          items:
+            type: string
+            example: http://localhost:5173
+        fixed_by_env:
+          type: array
+          description: Names of the fields above that an environment variable sets, so they can't be changed here
+          items:
+            type: string
+            example: port
+        restart_required:
+          type: boolean
+          description: Whether the running daemon still uses other values than these
+
+    SettingsUpdate:
+      type: object
+      properties:
+        port:
+          type: integer
+          description: From 1024 to 65535
+          example: 7331
+        database_path:
+          type: string
+          description: Absolute path. Can't be the database of the old Ticketer app
+        allowed_origins:
+          type: array
+          description: Replaces the list. Each is a scheme, host and optional port
+          items:
+            type: string
+            example: http://localhost:5173

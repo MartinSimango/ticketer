@@ -272,7 +272,21 @@ https://raw.githubusercontent.com/MartinSimango/ticketer/main/api/spec.yaml
 |-----------------------|------------------------------------------|--------------------------------|
 | `TICKETER_PORT`       | `7331`                                   | Port, always on 127.0.0.1      |
 | `TICKETER_DATA_DIR`   | `~/Library/Application Support/Ticketer` | Data directory (macOS default) |
+| `TICKETER_DATABASE`   | `ticketer.db` in the data directory      | Database file                  |
+| `TICKETER_ALLOWED_ORIGINS` | none                                | Other web origins that may use the API, separated by commas |
 | `TICKETER_LOG_LEVEL`  | `info`                                   | `debug`, `info`, `warn`, `error` |
+
+The port, database and allowed origins can also be set with
+`PATCH /api/v1/settings`, which saves them in `config/settings.json` in the data
+directory. The environment wins over that file, and changes need a restart. The
+daemon refuses to use the current app's `tickets.db`.
+
+Logs go to stdout and to `logs/ticketer.log` in the data directory. They never
+hold ticket contents.
+
+The API has no authentication, so it only answers requests addressed to
+`localhost`, `127.0.0.1` or `[::1]`, and web pages can use it only from its own
+origin or an allowed one. Request bodies must be `application/json`, up to 5 MiB.
 
 See [AGENTS.md](AGENTS.md) for the architecture and development commands.
 

@@ -65,6 +65,29 @@ func TestOpen(t *testing.T) {
 	assert.Equal(t, p, got)
 }
 
+func TestOpen_RefusesOtherFiles(t *testing.T) {
+	old := filepath.Join(t.TempDir(), "renamed.db")
+	conn, err := sql.Open("sqlite", old)
+	require.NoError(t, err)
+	_, err = conn.Exec("CREATE TABLE projects (id TEXT PRIMARY KEY); CREATE TABLE meta (key TEXT PRIMARY KEY)")
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+	text := filepath.Join(t.TempDir(), "notes.txt")
+	require.NoError(t, os.WriteFile(text, []byte("not a database, but long enough to look at"), 0o600))
+
+	for path, want := range map[string]string{
+		old:         "old Ticketer app",
+		text:        "not a database",
+		t.TempDir(): "is a directory",
+	} {
+		before, _ := os.ReadFile(path)
+		_, err := storage.Open(t.Context(), path)
+		assert.ErrorContains(t, err, want)
+		after, _ := os.ReadFile(path)
+		assert.Equal(t, before, after, "the file is unchanged")
+	}
+}
+
 func TestForeignKeysAreEnforced(t *testing.T) {
 	s := testsupport.NewStore(t)
 	for i, key := range []string{"AAA", "BBB"} {

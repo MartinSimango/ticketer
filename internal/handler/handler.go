@@ -21,6 +21,7 @@ type Services struct {
 	Projects *service.ProjectService
 	Columns  *service.ColumnService
 	Tickets  *service.TicketService
+	Settings *service.SettingsService
 }
 
 // Pinger reports whether the database answers.
@@ -86,10 +87,18 @@ func (r *headerRecorder) Write(b []byte) (int, error) { return len(b), nil }
 func decode(r *http.Request, data any) error {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(data); err != nil {
-		return service.NewError(service.CodeBadRequest, decodeMessage(err), err)
+	err := dec.Decode(data)
+	decoded := err == nil
+	if decoded {
+		_, err = dec.Token() // the end of the body, if all is well
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		return service.NewTooLargeError(tooLarge.Limit, err)
+	case !decoded:
+		return service.NewError(service.CodeBadRequest, decodeMessage(err), err)
+	case !errors.Is(err, io.EOF):
 		return service.NewError(service.CodeBadRequest, "request body must be a single JSON value", err)
 	}
 	return nil
@@ -133,6 +142,12 @@ func (h *Handler) fail(ctx context.Context, w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	case service.CodeConflict:
 		status = http.StatusConflict
+	case service.CodeForbidden:
+		status = http.StatusForbidden
+	case service.CodePayloadTooLarge:
+		status = http.StatusRequestEntityTooLarge
+	case service.CodeUnsupportedMediaType:
+		status = http.StatusUnsupportedMediaType
 	default:
 		slog.ErrorContext(ctx, "request failed", "requestId", middleware.GetRequestID(ctx), "error", err)
 		h.write(w, http.StatusInternalServerError,

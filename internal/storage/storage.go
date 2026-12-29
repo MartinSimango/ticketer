@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -37,6 +38,9 @@ type Queries struct {
 // Open opens the database at path, creating it if needed, and brings its
 // schema up to date.
 func Open(ctx context.Context, path string) (*Store, error) {
+	if err := checkOurs(ctx, path); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("creating the data directory: %w", err)
 	}
@@ -68,6 +72,37 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, fmt.Errorf("updating the database schema of %s: %w", path, err)
 	}
 	return &Store{Queries: &Queries{db.New(conn)}, sql: conn}, nil
+}
+
+// checkOurs refuses a file that isn't this daemon's database, such as the
+// TypeScript app's under another name, before anything is written to it.
+func checkOurs(ctx context.Context, path string) error {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("opening the database: %w", err)
+	}
+	if info.IsDir() {
+		return fmt.Errorf("%s is a directory", path)
+	}
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&_pragma=busy_timeout(10000)"}
+	conn, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return fmt.Errorf("opening the database: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	var tables, ours int
+	if err := conn.QueryRowContext(ctx,
+		"SELECT COUNT(*), COUNT(CASE name WHEN 'goose_db_version' THEN 1 END) FROM sqlite_master WHERE type = 'table'",
+	).Scan(&tables, &ours); err != nil {
+		return fmt.Errorf("reading the database %s: %w", path, err)
+	}
+	if tables > 0 && ours == 0 {
+		return fmt.Errorf("%s is the database of the old Ticketer app or of another program", path)
+	}
+	return nil
 }
 
 func migrate(ctx context.Context, conn *sql.DB) error {

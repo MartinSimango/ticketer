@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MartinSimango/ticketer/internal/config"
 	"github.com/MartinSimango/ticketer/internal/handler"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/testsupport"
@@ -19,10 +20,13 @@ import (
 
 func routes(t *testing.T) http.Handler {
 	s := testsupport.NewStore(t)
+	cfg, err := config.Config{DataDir: t.TempDir()}.Reload()
+	require.NoError(t, err)
 	return handler.NewHandler(handler.Services{
 		Projects: service.NewProjectService(s),
 		Columns:  service.NewColumnService(s),
 		Tickets:  service.NewTicketService(s),
+		Settings: service.NewSettingsService(cfg),
 	}, s).Routes()
 }
 
@@ -31,6 +35,7 @@ func routes(t *testing.T) http.Handler {
 func TestEndpoints(t *testing.T) {
 	h := routes(t)
 	const P, C, T = "/api/v1/projects", "/api/v1/projects/WEB/columns", "/api/v1/tickets"
+	const S = "/api/v1/settings"
 	for _, tc := range []struct {
 		method, path, body string
 		status             int
@@ -80,6 +85,12 @@ func TestEndpoints(t *testing.T) {
 		{"POST", T + "/WEB-009/move", `{"status":"todo"}`, 404, `{"code":"not_found"}`},
 		{"GET", "/api/v1/labels?project=WEB", "", 200, `[{"label":"a","count":1}]`},
 		{"GET", "/api/v1/labels?project=NOPE", "", 404, `{"code":"not_found"}`},
+
+		{"GET", S, "", 200, `{"port":7331,"allowed_origins":[],"fixed_by_env":[],"restart_required":false}`},
+		{"PATCH", S, `{"port":8001,"allowed_origins":["http://localhost:5173"]}`, 200, `{"port":8001,"allowed_origins":["http://localhost:5173"],"restart_required":true}`},
+		{"PATCH", S, `{"port":80,"database_path":"x"}`, 400, `{"code":"validation_failed","fields":[{"field":"port"},{"field":"database_path"}]}`},
+		{"PATCH", S, `{"dbPath":"/x"}`, 400, `{"code":"bad_request","message":"unknown field \"dbPath\""}`},
+		{"GET", S, "", 200, `{"port":8001}`},
 
 		{"DELETE", C + "/blocked", "", 409, `{"code":"conflict"}`},
 		{"DELETE", C + "/blocked?move_to=nope", "", 400, `{"fields":[{"field":"move_to"}]}`},

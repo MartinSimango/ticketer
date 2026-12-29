@@ -203,3 +203,63 @@ func TestCommands(t *testing.T) {
 		})
 	}
 }
+
+func TestServe_LogsToAFileWithoutPrivateData(t *testing.T) {
+	dir, port := t.TempDir(), freePort(t)
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	cmd, out := command(t, port, "serve")
+	cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+dir)
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	require.Eventually(t, func() bool {
+		res, err := http.Get(base + "/health")
+		if err == nil {
+			res.Body.Close()
+		}
+		return err == nil
+	}, 10*time.Second, 20*time.Millisecond)
+
+	for _, body := range []string{`{"key":"WEB","name":"secret-name"}`, `{"key":"WEB","secret-field":1}`} {
+		req, err := http.NewRequest("POST", base+"/api/v1/projects", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Test", "secret-header")
+		res, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		res.Body.Close()
+	}
+	get(t, base+"/api/v1/tickets?q=secret-query")
+	get(t, base+"/secret-path")
+	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+	require.NoError(t, cmd.Wait(), "output:\n%s", out)
+
+	path := filepath.Join(dir, "logs", "ticketer.log")
+	logs, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, out.String(), string(logs), "the file has what stdout has")
+	assert.Contains(t, string(logs), `"route":"GET /api/v1/tickets"`)
+	assert.NotContains(t, string(logs), "secret-")
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}
+
+func TestServe_RefusesBadConfiguration(t *testing.T) {
+	for name, tc := range map[string]struct{ file, env, want string }{
+		"malformed settings file": {file: `{"port":`, want: "settings.json"},
+		"old database":            {env: "TICKETER_DATABASE=/x/tickets.db", want: "old Ticketer app"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			cmd, out := command(t, freePort(t), "serve")
+			cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+dir, tc.env)
+			if tc.file != "" {
+				require.NoError(t, os.Mkdir(filepath.Join(dir, "config"), 0o700))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "config", "settings.json"), []byte(tc.file), 0o600))
+			}
+			require.Error(t, cmd.Run())
+			assert.Equal(t, 1, cmd.ProcessState.ExitCode())
+			assert.Contains(t, out.String(), tc.want)
+		})
+	}
+}

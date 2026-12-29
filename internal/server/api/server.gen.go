@@ -67,7 +67,7 @@ type ColumnUpdate struct {
 
 // Error defines model for Error.
 type Error struct {
-	// Code Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict or internal.
+	// Code Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict, forbidden, payload_too_large, unsupported_media_type or internal.
 	Code string `json:"code"`
 
 	// Fields The input fields at fault, for validation_failed
@@ -120,6 +120,36 @@ type ProjectCreate struct {
 // ProjectUpdate defines model for ProjectUpdate.
 type ProjectUpdate struct {
 	Name string `json:"name"`
+}
+
+// Settings defines model for Settings.
+type Settings struct {
+	// AllowedOrigins Web origins, besides the daemon's own, whose pages may use the API
+	AllowedOrigins []string `json:"allowed_origins"`
+
+	// DatabasePath Absolute path of the SQLite database
+	DatabasePath string `json:"database_path"`
+
+	// FixedByEnv Names of the fields above that an environment variable sets, so they can't be changed here
+	FixedByEnv []string `json:"fixed_by_env"`
+
+	// Port Port on 127.0.0.1
+	Port int `json:"port"`
+
+	// RestartRequired Whether the running daemon still uses other values than these
+	RestartRequired bool `json:"restart_required"`
+}
+
+// SettingsUpdate defines model for SettingsUpdate.
+type SettingsUpdate struct {
+	// AllowedOrigins Replaces the list. Each is a scheme, host and optional port
+	AllowedOrigins *[]string `json:"allowed_origins,omitempty"`
+
+	// DatabasePath Absolute path. Can't be the database of the old Ticketer app
+	DatabasePath *string `json:"database_path,omitempty"`
+
+	// Port From 1024 to 65535
+	Port *int `json:"port,omitempty"`
 }
 
 // Ticket defines model for Ticket.
@@ -213,6 +243,9 @@ type Conflict = Error
 // NotFound defines model for NotFound.
 type NotFound = Error
 
+// SettingsFileInvalid defines model for SettingsFileInvalid.
+type SettingsFileInvalid = Error
+
 // ListLabelsParams defines parameters for ListLabels.
 type ListLabelsParams struct {
 	// Project Project key or id
@@ -254,6 +287,9 @@ type ReorderColumnsJSONRequestBody = ColumnOrder
 
 // UpdateColumnJSONRequestBody defines body for UpdateColumn for application/json ContentType.
 type UpdateColumnJSONRequestBody = ColumnUpdate
+
+// UpdateSettingsJSONRequestBody defines body for UpdateSettings for application/json ContentType.
+type UpdateSettingsJSONRequestBody = SettingsUpdate
 
 // CreateTicketJSONRequestBody defines body for CreateTicket for application/json ContentType.
 type CreateTicketJSONRequestBody = TicketCreate
@@ -299,6 +335,12 @@ type ServerInterface interface {
 	// Rename a column, or show or hide it on the board
 	// (PATCH /api/v1/projects/{project}/columns/{slug})
 	UpdateColumn(w http.ResponseWriter, r *http.Request, project ProjectRef, slug ColumnSlug)
+	// Get the settings
+	// (GET /api/v1/settings)
+	GetSettings(w http.ResponseWriter, r *http.Request)
+	// Change the settings
+	// (PATCH /api/v1/settings)
+	UpdateSettings(w http.ResponseWriter, r *http.Request)
 	// List or search tickets
 	// (GET /api/v1/tickets)
 	ListTickets(w http.ResponseWriter, r *http.Request, params ListTicketsParams)
@@ -609,6 +651,34 @@ func (siw *ServerInterfaceWrapper) UpdateColumn(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateColumn(w, r, project, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSettings(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -942,6 +1012,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/projects/{project}/columns/order", wrapper.ReorderColumns)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/projects/{project}/columns/{slug}", wrapper.DeleteColumn)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/projects/{project}/columns/{slug}", wrapper.UpdateColumn)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/settings", wrapper.GetSettings)
+	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/settings", wrapper.UpdateSettings)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/tickets", wrapper.ListTickets)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/tickets", wrapper.CreateTicket)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/tickets/{id}", wrapper.DeleteTicket)
