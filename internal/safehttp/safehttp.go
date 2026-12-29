@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -103,19 +104,33 @@ func New(o Options) *Client {
 // CheckURL reports why a request to raw would be refused, as far as that can
 // be told without looking up its host.
 func (c *Client) CheckURL(raw string) error {
-	u, err := parse(raw)
+	host, port, err := HostPort(raw)
 	if err != nil {
 		return err
 	}
-	addr, err := netip.ParseAddr(u.Hostname())
+	addr, err := netip.ParseAddr(host)
 	if err != nil {
 		return nil // a name
 	}
-	port, err := net.LookupPort("tcp", u.Port())
-	if u.Port() == "" || err != nil {
-		port = map[string]int{"http": 80, "https": 443}[u.Scheme]
-	}
 	return c.check(addr, port)
+}
+
+// HostPort returns where a request to raw goes: the host as it is written
+// there, but without the brackets of an IPv6 address, and the port.
+func HostPort(raw string) (host string, port int, err error) {
+	u, err := parse(raw)
+	if err != nil {
+		return "", 0, err
+	}
+	port = map[string]int{"http": 80, "https": 443}[u.Scheme]
+	if u.Port() != "" {
+		n, err := strconv.ParseUint(u.Port(), 10, 16)
+		if err != nil || n == 0 {
+			return "", 0, errors.New("the URL's port is not valid")
+		}
+		port = int(n)
+	}
+	return u.Hostname(), port, nil
 }
 
 // parse never puts the URL in its errors, since it may hold a password.

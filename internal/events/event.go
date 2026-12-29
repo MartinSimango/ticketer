@@ -25,14 +25,26 @@ var Types = []api.EventType{
 	api.ColumnCreated, api.ColumnUpdated, api.ColumnReordered, api.ColumnDeleted,
 }
 
+// MaxDepth is how long a chain of reactions to a change can get: a reaction to
+// it, a reaction to that, and so on. A plugin that reacts to its own changes, or several
+// that react to each other's, would otherwise go on forever.
+const MaxDepth = 5
+
+// ErrTooDeep means that a change was refused because of MaxDepth.
+var ErrTooDeep = fmt.Errorf("the change was refused: it is number %d in a chain of changes that plugins made in reaction to their own or each other's, and %d is the most", MaxDepth+1, MaxDepth)
+
 // Record adds an event to the transaction of q. project is a key, and data is
-// the api type the spec names for the event type.
+// the api type the spec names for the event type. It fails with ErrTooDeep if
+// the change is one reaction too many, and so must the transaction.
 func Record(ctx context.Context, q *storage.Queries, typ api.EventType, project, entityID string, data any) error {
 	b, err := json.Marshal(data)
 	if err != nil {
 		return fmt.Errorf("encoding a %s event: %w", typ, err)
 	}
 	c := causeFrom(ctx)
+	if c.depth > MaxDepth {
+		return ErrTooDeep
+	}
 	return q.AddEvent(ctx, db.InsertEventParams{
 		Type: string(typ), Project: &project, EntityID: entityID, Version: version,
 		Origin: c.origin, Depth: int64(c.depth), CreatedAt: storage.Now(), Data: string(b),
@@ -66,11 +78,17 @@ type cause struct {
 type causeKey struct{}
 
 // WithOrigin makes the events recorded with the returned context name origin,
-// such as "plugin:triage", as who caused them. depth is 0 for a change of its
-// own accord, and the event's depth plus one for a reaction to an event.
-// Without it, events have origin "api" and depth 0.
+// such as "plugin:triage", as who caused them. depth is 0 for a change by a
+// person or agent, and one more than that of the change it reacts to for any
+// other. Without it, events have origin "api" and depth 0.
 func WithOrigin(ctx context.Context, origin string, depth int) context.Context {
 	return context.WithValue(ctx, causeKey{}, cause{origin, depth})
+}
+
+// Reacting is WithOrigin for whoever reacts to what ctx stands for: the depth
+// is one more than that of ctx.
+func Reacting(ctx context.Context, origin string) context.Context {
+	return WithOrigin(ctx, origin, causeFrom(ctx).depth+1)
 }
 
 func causeFrom(ctx context.Context) cause {

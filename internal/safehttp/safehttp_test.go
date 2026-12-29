@@ -96,6 +96,26 @@ func TestURLs(t *testing.T) {
 	}
 }
 
+func TestHostPort(t *testing.T) {
+	for raw, want := range map[string]string{
+		"http://example.com":            "example.com 80",
+		"HTTPS://Example.com/x?y=:1":    "Example.com 443",
+		"http://example.com:/":          "example.com 80",
+		"https://example.com:08443":     "example.com 8443",
+		"http://[::1]:7331":             "::1 7331",
+		"http://[fe80::1%25en0]":        "fe80::1%en0 80",
+		"http://example.com:80#@x.test": "example.com 80",
+	} {
+		host, port, err := safehttp.HostPort(raw)
+		require.NoError(t, err, raw)
+		assert.Equal(t, want, host+" "+strconv.Itoa(port), raw)
+	}
+	for _, raw := range []string{"http://example.com:0", "http://example.com:65536", "http://example.com:x", "http://a@example.com", "example.com:80"} {
+		_, _, err := safehttp.HostPort(raw)
+		assert.Error(t, err, raw)
+	}
+}
+
 // dns answers every query for an A record with ip, and other queries with
 // nothing, as a resolver.
 func dns(t *testing.T, ip string) *net.Resolver {

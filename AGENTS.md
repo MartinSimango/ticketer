@@ -33,6 +33,7 @@ internal/
   mcp/              MCP tools at /mcp, and the stdio bridge (`ticketer mcp`)
   webhooks/         queues events for webhooks, sends and retries them, keeps the log
   scripting/        Lua plugins: files, permissions, loading, reloading, limits
+  scripting/luaapi/ what plugins can call: events, tickets, projects, columns, timers, HTTP
   scripting/luavm/  the sandbox; the only package that imports the Lua engine
   safehttp/         HTTP client for addresses that users and scripts choose
   importer/         `ticketer import`: copies the old tickets.db, read-only
@@ -88,7 +89,8 @@ src-tauri/          the desktop app: a window for the daemon's page, with `ticke
 Every change writes its event in the same transaction, so there is never one without the other. `api/spec.yaml` (`EventType` and the `...Data` schemas) says which operation gives which event and what is in it. Only `ticketer import` writes none, since it fills an empty database.
 
 - **Emitting:** `events.Record(ctx, q, type, projectKey, entityID, data)`, with `data` one of the generated `...Data` types, holding all a consumer needs. If nothing changed, write nothing: no event, and `updated_at` stays. A new type goes in the spec's enum and in `events.Types`. If the shape of `data` changes in a way that breaks consumers, raise its version.
-- **Origin:** events say `api` at depth 0, or `mcp` for changes made with the MCP tools. Code that isn't a person or agent passes `events.WithOrigin(ctx, "plugin:<name>", depth)` to the services, with the depth of the event it reacts to plus one.
+- **Origin:** events say `api` at depth 0, or `mcp` for changes made with the MCP tools. Code that isn't a person or agent has an origin of its own, and one more than the depth of what it reacts to; for plugins, `scripting` sees to that.
+- **Loops:** `events.Record` refuses a change deeper than `events.MaxDepth` with `ErrTooDeep`, so the whole change is undone. That is the only place that checks.
 - **A consumer that must see every event** (webhooks, scripts) implements `events.Consumer` and is given to `events.NewDispatcher` in `internal/wire/wire.go`. Its name is its place in the event log, so never change it. Delivery is at least once: skip ids already handled. A failed event is retried about 10 times over 3 hours while later events go ahead, so an old event can arrive after a newer one. Return `events.Permanent(err)` if a retry can't help. Each consumer has its own goroutine and gets one event at a time.
 - **A consumer that comes and goes** (a plugin) uses `Dispatcher.Add` and `Remove`. Its place in the event log stays, but old events are kept for it only while it is there. It must not remove itself while it handles an event.
 - **Live updates** use `Dispatcher.Subscribe`: best effort, and dropped when the buffer is full. To catch up, list the events after the last id seen.
@@ -121,7 +123,10 @@ Every change writes its event in the same transaction, so there is never one wit
 `docs/lua.md` says what plugins can do and which limits they have; keep it true. `scripting.Manager` finds, loads, reloads and stops them, and keeps what the user granted in `config/plugins.json`.
 
 - **A new function** for plugins is a `scripting.Function` from an `API`, given to `NewManager` in `internal/wire/wire.go`. An `API` is called once for each loaded version, so state belongs in its closure. Set `Permission`, or check with `Plugin.Require` or `RequireNetwork`. Return an error for an ordinary failure (the script gets `nil, message`) and `Raise(err)` for a mistake in the script. `Call` must return soon after its `ctx` ends: otherwise the plugin is given up.
-- **Whatever calls a plugin** (events, timers) starts and stops with `Plugin.WhileRunning`, never directly: a version that fails to load must leave nothing behind. Call the script with `Callback.Call`; pass `events.WithOrigin` in its `ctx`.
+- **Whatever calls a plugin** (events, timers) starts and stops with `Plugin.WhileRunning`, never directly: a version that fails to load must leave nothing behind. Call the script with `Callback.Call`. What the script changes has the plugin as its origin, and the depth of `ctx` plus one: for a call because of an event, pass `events.WithOrigin(ctx, e.Origin, e.Depth)`; for a request by a person, nothing.
+- `Callback.Retry` is for calling again after a failure. It doesn't count towards the failures in a row that stop a plugin, or one bad event would.
+- **`luaapi` only translates.** Arguments are decoded into the generated `api` types, so fields are the API's. A result or event must not tell a plugin what it may not read: see `written` and `eventPermissions`, which needs an entry for each new event type.
+- The scripts in `docs/lua.md` and `docs/plugins/` run in the tests. A new function needs a row in the table of functions and an example.
 - An event consumer that gets `ErrStopped` waits for its `ctx` to end and returns that error: the plugin is about to be removed, and the event then counts as not delivered instead of failed.
 - An error of `Callback.Call` can hold ticket contents. Don't store it as a consumer's error; the plugin's status has it.
 - **Nothing of a plugin runs before the user enabled it.** `luavm.Declaration` reads the name and permissions from the syntax tree. `Enable` takes the exact permissions the user saw.

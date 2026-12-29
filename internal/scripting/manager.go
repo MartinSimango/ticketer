@@ -519,7 +519,7 @@ func (m *Manager) loadVersion(f found, settings map[string]any) (*Plugin, error)
 		},
 	}
 	p := newPlugin(f.name, f.permissions, m.opts.Limits, opts, m.opts.APIs, m.failed(f.file))
-	if _, err := p.do(m.ctx, func(ctx context.Context) ([]any, error) {
+	if _, err := p.do(m.ctx, false, func(ctx context.Context) ([]any, error) {
 		return nil, p.state.Run(ctx, f.file, f.src)
 	}); err != nil {
 		p.cancel()
@@ -618,7 +618,7 @@ func (m *Manager) loadConfig() (map[string]map[string]any, error) {
 	p := newPlugin(configFile, nil, m.opts.Limits, luavm.Options{}, nil, func(*Plugin, string, bool) {})
 	defer p.stop()
 	defer p.cancel()
-	results, err := p.do(m.ctx, func(ctx context.Context) ([]any, error) { return p.state.Eval(ctx, configFile, src) })
+	results, err := p.do(m.ctx, false, func(ctx context.Context) ([]any, error) { return p.state.Eval(ctx, configFile, src) })
 	if err != nil {
 		return nil, err
 	}

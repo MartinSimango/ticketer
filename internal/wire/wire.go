@@ -12,6 +12,7 @@ import (
 	"github.com/MartinSimango/ticketer/internal/mcp"
 	"github.com/MartinSimango/ticketer/internal/safehttp"
 	"github.com/MartinSimango/ticketer/internal/scripting"
+	"github.com/MartinSimango/ticketer/internal/scripting/luaapi"
 	"github.com/MartinSimango/ticketer/internal/server"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/storage"
@@ -49,10 +50,14 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 	agents := mcp.NewHandler(mcp.Services{
 		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: svc.Events,
 	}, instance.Version)
+	lua := luaapi.New(luaapi.Services{
+		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: dispatcher,
+		HTTP: safehttp.New(safehttp.Options{OwnPort: cfg.Port, Timeout: luaapi.HTTPTimeout}), UserAgent: "Ticketer/" + instance.Version,
+	})
 	return &App{
 		Server:   server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
 		Events:   dispatcher,
 		Webhooks: hooks,
-		Plugins:  scripting.NewManager(scripting.Options{Dir: cfg.ConfigDir, GrantsPath: cfg.PluginsPath()}),
+		Plugins:  scripting.NewManager(scripting.Options{Dir: cfg.ConfigDir, GrantsPath: cfg.PluginsPath(), APIs: []scripting.API{lua}}),
 	}
 }

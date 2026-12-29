@@ -31,16 +31,23 @@ func newScriptLog(plugin string) *scriptLog {
 }
 
 func (l *scriptLog) write(level slog.Level, message string) {
+	if l.allow() {
+		slog.Log(context.Background(), level, "plugin: "+luavm.Truncate(message, maxLogMessage), "plugin", l.plugin)
+	}
+}
+
+// allow reports whether there may be one more message now.
+func (l *scriptLog) allow() bool {
 	now := time.Now()
 	l.tokens = min(logBurst, l.tokens+float64(now.Sub(l.updated))/float64(logEvery))
 	l.updated = now
 	if l.tokens < 1 {
 		l.dropped++
-		return
+		return false
 	}
 	l.tokens--
 	l.flush()
-	slog.Log(context.Background(), level, "plugin: "+luavm.Truncate(message, maxLogMessage), "plugin", l.plugin)
+	return true
 }
 
 // flush says how much was left out since the last message.

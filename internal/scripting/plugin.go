@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"maps"
 	"runtime/metrics"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/scripting/luavm"
 )
 
@@ -67,7 +69,8 @@ var (
 // and a message in the script, or is thrown if it comes from Raise.
 //
 // ctx has the values of the context given to Callback.Call, and ends with the
-// call. Call must return soon after that.
+// call. Call must return soon after that. Changes made with ctx have the plugin
+// as their origin; see Callback.Call about their depth.
 type Function struct {
 	Name string
 	// Permission is needed to call it. Empty means none is, or that Call
@@ -120,6 +123,7 @@ type hook struct {
 type call struct {
 	ctx    context.Context
 	run    func(ctx context.Context) ([]any, error)
+	again  bool        // it failed before
 	taken  atomic.Bool // by the goroutine to run it, or by the caller to skip it
 	done   chan struct{}
 	result []any
@@ -190,10 +194,22 @@ func (p *Plugin) RequireNetwork(host string, port int) error {
 	if allowsNetwork(p.permissions, host, port) {
 		return nil
 	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]" // as a permission has it
+	}
 	if port == 80 || port == 443 {
 		return p.missing(networkPrefix + host)
 	}
 	return p.missing(fmt.Sprintf("%s%s:%d", networkPrefix, host, port))
+}
+
+// Report puts a problem in the plugin's status and in the log, without counting
+// it as a failure. message must not hold ticket contents. Only a Function may
+// use it, during a call.
+func (p *Plugin) Report(message string) {
+	if p.log.allow() {
+		p.failed(p, message, false)
+	}
 }
 
 func (p *Plugin) missing(permission string) error {
@@ -229,20 +245,36 @@ type Callback struct {
 // wrong in the script. That last one is the plugin author's text, which may
 // hold ticket contents: the plugin's status has it, so don't store or log it
 // elsewhere.
+//
+// What the plugin changes during the call is a reaction to what ctx stands for,
+// and gets a depth of one more. For a call because of an event, pass
+// events.WithOrigin with the origin and depth of the event. Without that, ctx
+// stands for a person or agent.
 func (c *Callback) Call(ctx context.Context, args ...any) ([]any, error) {
-	return c.plugin.do(ctx, func(ctx context.Context) ([]any, error) {
+	return c.call(ctx, false, args)
+}
+
+// Retry is Call for something that has failed before. If it fails again, that
+// doesn't count as one more of the failures in a row that stop the plugin.
+func (c *Callback) Retry(ctx context.Context, args ...any) ([]any, error) {
+	return c.call(ctx, true, args)
+}
+
+func (c *Callback) call(ctx context.Context, again bool, args []any) ([]any, error) {
+	return c.plugin.do(ctx, again, func(ctx context.Context) ([]any, error) {
 		return c.plugin.state.Call(ctx, c.fn, args...)
 	})
 }
 
 type insideKey struct{ *Plugin }
 
-// do has the plugin's goroutine run fn, and waits for the result.
-func (p *Plugin) do(ctx context.Context, fn func(context.Context) ([]any, error)) ([]any, error) {
+// do has the plugin's goroutine run fn, and waits for the result. again says
+// that it failed before.
+func (p *Plugin) do(ctx context.Context, again bool, fn func(context.Context) ([]any, error)) ([]any, error) {
 	if ctx.Value(insideKey{p}) != nil {
 		return nil, errors.New("a plugin can't wait for a call to itself")
 	}
-	c := &call{ctx: ctx, run: fn, done: make(chan struct{})}
+	c := &call{ctx: ctx, run: fn, again: again, done: make(chan struct{})}
 	select {
 	case <-p.retired:
 		return nil, ErrStopped
@@ -305,7 +337,7 @@ func (p *Plugin) run() {
 // execute runs one call under the limits.
 func (p *Plugin) execute(c *call) {
 	defer close(c.done)
-	ctx, cancel := context.WithCancelCause(context.WithValue(c.ctx, insideKey{p}, true))
+	ctx, cancel := context.WithCancelCause(events.Reacting(context.WithValue(c.ctx, insideKey{p}, true), "plugin:"+p.name))
 	defer cancel(nil)
 	defer context.AfterFunc(p.ctx, func() { cancel(ErrStopped) })()
 
@@ -338,7 +370,9 @@ func (p *Plugin) execute(c *call) {
 		c.err = cause
 	}
 	c.result = nil
-	p.failures++
+	if !c.again {
+		p.failures++
+	}
 	fatal := !p.loading && (errors.Is(cause, errMemory) || p.failures >= p.limits.Failures)
 	if fatal {
 		p.retire()

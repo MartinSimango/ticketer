@@ -3,9 +3,10 @@
 Ticketer can run your own Lua scripts, called plugins. The daemon runs them,
 each in a sandbox of its own.
 
-This is the base: loading, permissions and limits. What a plugin can do with
-tickets, events and other services comes with later versions, and so do the
-commands to enable, disable and reload one.
+A plugin can react to changes, work on tickets by itself every now and then, and
+tell other programs. [Functions](#functions) lists all it can do. Complete
+plugins to start from are in [plugins/](plugins). The commands to enable, disable
+and reload a plugin come with a later version.
 
 ## Files
 
@@ -33,7 +34,12 @@ ticketer.plugin{
   permissions = { "tickets:read", "network:hooks.example.com" },
 }
 
-ticketer.log.info("posting to " .. (ticketer.config.channel or "nowhere"))
+ticketer.on("ticket.created", function(event)
+  assert(ticketer.webhook.post("https://hooks.example.com/tickets", {
+    channel = ticketer.config.channel,
+    text = "New: " .. event.data.ticket.title,
+  }))
+end)
 ```
 
 `ticketer.plugin{...}` has to be the first statement. It is optional: without
@@ -52,7 +58,8 @@ use the same name, the one you enabled keeps it.
 The log is `logs/ticketer.log` in the data directory. A message is cut off after
 2 KiB. A plugin can write 50 at once and 5 a second after that; the log says how
 many were dropped. Ticketer itself keeps ticket contents out of its log, and
-what you log is up to you.
+what you log is up to you. The message of an error that your script throws is
+logged too, so don't put a ticket's text or a secret address in it.
 
 ## Settings
 
@@ -95,13 +102,275 @@ that asks for nothing has to be enabled too. What you decided is in
 A function that needs a permission the plugin doesn't have throws an error that
 names it.
 
+## Functions
+
+| Function | Permission |
+| --- | --- |
+| [`ticketer.on(event, callback)`](#events) | `tickets:read` for `ticket.*`, `projects:read` for `project.*` and `column.*` |
+| [`ticketer.ticket.get(id)`](#tickets) | `tickets:read` |
+| [`ticketer.ticket.list(filter)`](#tickets) | `tickets:read` |
+| [`ticketer.ticket.create(fields)`](#tickets) | `tickets:write` |
+| [`ticketer.ticket.update(id, fields)`](#tickets) | `tickets:write` |
+| [`ticketer.ticket.move(id, place)`](#tickets) | `tickets:write` |
+| [`ticketer.project.get(project)`](#projects-and-columns) | `projects:read` |
+| [`ticketer.project.list()`](#projects-and-columns) | `projects:read` |
+| [`ticketer.column.list(project)`](#projects-and-columns) | `projects:read` |
+| [`ticketer.timer.every(seconds, callback)`](#timers) | none |
+| [`ticketer.webhook.post(url, payload)`](#http) | `network:<host>` |
+
+They do what the HTTP API does, by the same rules. Tickets, projects, columns and
+events are plain tables with the API's fields, which `/openapi.yaml` describes.
+Changing such a table changes nothing else.
+
+**Errors.** When something fails, such as looking for a ticket that doesn't
+exist, a function returns `nil` and a message. A mistake in the script throws an
+error: a missing permission, a wrong type of argument, or a field that doesn't
+exist. `assert` turns the first kind into the second:
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read" } }
+
+local ticket, err = ticketer.ticket.get("NONE-1")
+if not ticket then
+  ticketer.log.warn(err) -- Ticket not found: NONE-1
+end
+```
+
+### Events
+
+`ticketer.on(event, callback)` calls the function after each change of that kind,
+whoever made it. There can be several functions for one event. Use it while the
+plugin loads, not later inside a function.
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read" } }
+
+ticketer.on("ticket.moved", function(event)
+  local from, to = event.data.from, event.data.to
+  if from ~= to then
+    ticketer.log.info(event.entity_id .. " went from " .. from .. " to " .. to)
+  end
+end)
+```
+
+| Event | `event.data` |
+| --- | --- |
+| `ticket.created`, `ticket.deleted` | `ticket` |
+| `ticket.updated` | `ticket`, and `previous` with the old values of what changed |
+| `ticket.moved` | `ticket`, `from`, `to`, `from_position`, `to_position`. Also for a move inside a column |
+| `project.created` | `project`, `columns` |
+| `project.updated` | `project`, `previous` |
+| `project.deleted` | `project`. Its columns and tickets get no events of their own |
+| `column.created`, `column.deleted` | `column` |
+| `column.updated` | `column`, `previous` |
+| `column.reordered` | `columns` |
+
+Besides `data`, an event has `id`, `type`, `timestamp`, `project` (its key),
+`entity_id`, `version`, and:
+
+- `origin`: who made the change. `api` and `mcp` for people and agents,
+  `plugin:<name>` for a plugin.
+- `depth`: 0 for people and agents, more for plugins. See [Loops](#loops).
+
+**If the function fails** by throwing an error or taking too long, it is called
+again with the same event: after about a second, then after longer and longer
+breaks, 10 times in all over about 3 hours. Later events and other plugins don't
+wait for it. So:
+
+- It must not matter if a function is called twice for one event. That can also
+  happen when the daemon stops in the middle. What a function did before it failed
+  stays done.
+- An event can come after a newer one. `event.data` is how things were right
+  after the change. Use `ticketer.ticket.get` for how they are now.
+
+Nothing is missed while the plugin or the daemon isn't running: those events come
+when it is back, unless they are older than the time events are kept for. That is
+also so after you disabled a plugin for a while. A plugin gets no events from
+before the first time it ran with `ticketer.on`.
+
+### Tickets
+
+`ticketer.ticket.get(id)` returns a ticket. `ticketer.ticket.list(filter)`
+returns a list of them. The filter can have `project`, `status`, `label` and `q`,
+a text to look for; without one you get every ticket.
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read" } }
+
+for _, ticket in ipairs(ticketer.ticket.list{ status = "todo", label = "docs" } or {}) do
+  ticketer.log.info(ticket.id .. " has priority " .. ticket.priority)
+end
+```
+
+`ticketer.ticket.create(fields)` needs `project` and `title`, and takes
+`description`, `type`, `status`, `priority`, `assignee` and `labels`.
+
+```lua
+ticketer.plugin{ permissions = { "projects:read", "tickets:write" } }
+
+ticketer.on("project.created", function(event)
+  assert(ticketer.ticket.create{
+    project = event.project,
+    title = "Write a README",
+    type = "task",
+    labels = { "docs" },
+  })
+end)
+```
+
+`ticketer.ticket.update(id, fields)` changes the fields you give it, except
+`project`. `labels` replaces all labels, and `""` empties a text.
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read", "tickets:write" } }
+
+ticketer.on("ticket.created", function(event)
+  local ticket = event.data.ticket
+  if ticket.type == "bug" and ticket.title:lower():find("crash", 1, true) then
+    assert(ticketer.ticket.update(ticket.id, { priority = "urgent" }))
+  end
+end)
+```
+
+`ticketer.ticket.move(id, place)` puts a ticket in the column `status`. `position`
+is the place in the column, **counted from 0** as in the API. Without it, the
+ticket goes to the end.
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read", "tickets:write" } }
+
+ticketer.on("ticket.updated", function(event)
+  local ticket, before = event.data.ticket, event.data.previous
+  if before.assignee == "" and ticket.status == "backlog" then
+    assert(ticketer.ticket.move(ticket.id, { status = "todo", position = 0 }))
+  end
+end)
+```
+
+All three return the ticket. A plugin without `tickets:read` only gets a table
+with its `id`.
+
+### Projects and columns
+
+`ticketer.project.get(project)` and `ticketer.column.list(project)` take a
+project's key or id. The columns come in board order. A column's `slug` is the
+`status` of the tickets in it.
+
+```lua
+ticketer.plugin{ permissions = { "projects:read" } }
+
+for _, project in ipairs(assert(ticketer.project.list())) do
+  local slugs = {}
+  for _, column in ipairs(assert(ticketer.column.list(project.key))) do
+    table.insert(slugs, column.slug)
+  end
+  ticketer.log.info(project.name .. ": " .. table.concat(slugs, ", "))
+end
+```
+
+```lua
+ticketer.plugin{ permissions = { "projects:read" } }
+
+ticketer.on("column.created", function(event)
+  local project = ticketer.project.get(event.project)
+  if project then
+    ticketer.log.info(project.name .. " has a new column, " .. event.data.column.name)
+  end
+end)
+```
+
+Plugins can't change projects and columns yet, so `projects:write` gives nothing.
+
+### Timers
+
+`ticketer.timer.every(seconds, callback)` calls the function again and again, the
+first time after that many seconds. Use it while the plugin loads.
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read" } }
+
+ticketer.timer.every(10 * 60, function()
+  local waiting = assert(ticketer.ticket.list{ status = "under_review" })
+  if #waiting > 0 then
+    ticketer.log.info(#waiting .. " tickets are waiting for a review")
+  end
+end)
+```
+
+- From 5 seconds to 30 days, and up to 16 timers for each plugin.
+- Runs of a timer never overlap. If one takes longer than the interval, the next
+  ones are left out.
+- Time starts again when the plugin is reloaded or the daemon starts. So a timer
+  of a day may never run on a computer that is turned off every night: use a
+  shorter one, and look at the clock with `os.date`.
+- A run that fails isn't repeated; the next one comes at its time.
+
+### HTTP
+
+`ticketer.webhook.post(url, payload)` sends a table as JSON. If the answer has a
+status from 200 to 299, it returns a table with `status` and `body`, a text.
+Anything else is a failure: `nil` and a message.
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read", "network:hooks.example.com" } }
+
+ticketer.on("ticket.deleted", function(event)
+  local answer, err = ticketer.webhook.post("https://hooks.example.com/deleted", {
+    id = event.entity_id,
+  })
+  if not answer then
+    error("can't tell about a deleted ticket: " .. err) -- try again later
+  end
+end)
+```
+
+- The host needs the permission `network:<host>`, whatever its address. Redirects
+  are not followed, since they could lead to another host.
+- Also with the permission, there are no requests to Ticketer itself, to
+  link-local and cloud metadata addresses, and to multicast addresses.
+- A request may take 4 seconds, and its payload may have 5 MiB as JSON. `body` is
+  cut off after 64 KiB.
+- An empty table is sent as `{}`, never as `[]`.
+
+Don't write a secret address into the plugin: put it in `config.lua`.
+
+### Loops
+
+A plugin gets events about its own changes too, and two plugins can react to
+each other. Ticketer counts: a change by a person or agent has depth 0, a
+plugin's reaction to it depth 1, a reaction to that depth 2, and so on. **5 is
+the most.** The next change is refused: the function returns `nil` and a message,
+and the error is in the log and in the plugin's status. The plugin goes on, and
+still gets every event.
+
+What a plugin does on a timer or while it loads has depth 1.
+
+The limit is a safety net, and it can't catch everything. It ends a chain, but
+doesn't count how many changes each step makes. It also can't see that a timer
+finishes what an event started, or that another program answers a request by
+changing something. So look at `event.origin` or `event.depth` yourself:
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read", "tickets:write" } }
+
+ticketer.on("ticket.updated", function(event)
+  if event.depth > 0 then
+    return -- only react to people and agents
+  end
+  local ticket = event.data.ticket
+  local title = ticket.title:gsub("%s+", " ")
+  assert(ticketer.ticket.update(ticket.id, { title = title }))
+end)
+```
+
 ## Reloading
 
 Ticketer doesn't watch the files: changes are used after a reload, or a restart
 of the daemon. The new version is loaded completely, then the old one is stopped
 and the new one takes over. If the new version has an error, the old one keeps
 running and the plugin's status says what is wrong. A plugin whose file is gone
-is stopped.
+is stopped. A function that is running may finish first, unless you disable the
+plugin.
 
 Global variables start empty after a reload.
 
@@ -133,7 +402,11 @@ can't reach each other.
 | | |
 | --- | --- |
 | Time | 5 seconds for each call, loading included. `pcall` can't catch it |
-| Failures | After 5 calls in a row that fail, the plugin is stopped until it is reloaded |
+| Failures | After 5 calls in a row that fail, the plugin is stopped until it is reloaded. Another try with the same event doesn't count |
+| Chain of reactions | 5; see [Loops](#loops) |
+| Timers | 16, each from 5 seconds to 30 days |
+| A request | 4 seconds, 5 MiB; 64 KiB of the answer |
+| A table given to a function | 5 MiB as JSON, 100,000 items, 32 tables inside each other |
 | Waiting calls | 32; more are refused |
 | Call depth | 200, and 50 coroutines inside each other |
 | Blocks and expressions inside each other | 200 |
