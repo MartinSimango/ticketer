@@ -19,13 +19,15 @@ import (
 )
 
 // follow reads one stream, and returns what it told the caller.
-func follow(t *testing.T, ctx context.Context, last string, h http.HandlerFunc) (id string, got []string, err error) {
+func follow(t *testing.T, ctx context.Context, last string, h http.HandlerFunc, change ...func(*Client)) (id string, got []string, err error) {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 	c, err := New(srv.URL)
 	require.NoError(t, err)
-	c.maxSilence = 100 * time.Millisecond
+	for _, f := range change {
+		f(c)
+	}
 	id, err = c.StreamEvents(ctx, last, func() { got = append(got, "connected") },
 		func(e api.Event) { got = append(got, e.Id+" "+string(e.Type)) })
 	return id, got, err
@@ -67,15 +69,15 @@ func TestStreamEvents(t *testing.T) {
 func TestStreamEvents_Silence(t *testing.T) {
 	_, got, err := follow(t, t.Context(), "", func(w http.ResponseWriter, r *http.Request) {
 		streams("")(w, r)
-		for range 4 {
+		for range 6 { // longer than the silence in all
 			_, _ = io.WriteString(w, ": heartbeat\n\n")
 			w.(http.Flusher).Flush()
-			time.Sleep(50 * time.Millisecond)
+			time.Sleep(300 * time.Millisecond)
 		}
 		_, _ = fmt.Fprint(w, "id: 1\ndata: {\"id\":\"1\",\"type\":\"ticket.moved\"}\n\n")
 		w.(http.Flusher).Flush()
 		<-r.Context().Done()
-	})
+	}, func(c *Client) { c.maxSilence = 1500 * time.Millisecond })
 	assert.ErrorContains(t, err, "silent")
 	assert.Equal(t, []string{"connected", "1 ticket.moved"}, got, "heartbeats keep it open")
 }
