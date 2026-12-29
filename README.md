@@ -382,7 +382,6 @@ Ticketer keeps its **settings** and **database** in
 `~/Library/Application Support/Ticketer/` on macOS (override the whole directory
 with `TICKETER_DATA_DIR`). The self-contained app writes here too, so your tickets
 persist independently of the app bundle.
-
 ### Settings page
 
 Open **Settings** from the sidebar to change:
