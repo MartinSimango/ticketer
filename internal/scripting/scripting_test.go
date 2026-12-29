@@ -16,6 +16,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -676,6 +677,7 @@ func TestCallback_CancelledAndBusy(t *testing.T) {
 	cancel()
 	assert.ErrorIs(t, <-looping, context.Canceled)
 	calls.Wait()
+	require.Eventually(t, func() bool { return len(cb.plugin.calls) == 0 }, 10*time.Second, time.Millisecond, "they leave the queue")
 
 	_, err = cb.Call(t.Context(), false)
 	require.NoError(t, err)
@@ -735,6 +737,7 @@ func TestManager_StopLeavesAStuckCallBehind(t *testing.T) {
 	f := newFixture(t, func(o *Options) { o.Limits.Timeout = time.Minute })
 	defer close(f.release)
 	f.Start(t.Context())
+	f.background.Wait() // or it might load the plugin a second time
 	f.enable("a", `ticketer.handle(function() ticketer.note(1); ticketer.hang() end)`)
 	go func() { _, _ = f.call("a") }()
 	require.Eventually(t, func() bool { return len(f.taken()) == 1 }, 10*time.Second, time.Millisecond)
@@ -810,22 +813,27 @@ func TestManager_AtTheSameTime(t *testing.T) {
 	<-f.changing
 }
 
+// It has virtual time, so that however slow the computer is, none passes.
 func TestScriptLog(t *testing.T) {
-	var out bytes.Buffer
-	before := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
-	defer slog.SetDefault(before)
-	l := newScriptLog("noisy")
-	for i := range 200 {
-		l.write(slog.LevelInfo, fmt.Sprintf("message %d %s", i, strings.Repeat("x", 100_000)))
-	}
-	l.flush()
-	assert.Less(t, out.Len(), 60*3000)
-	assert.Contains(t, out.String(), "level=INFO msg=\"plugin: message 0 x")
-	assert.Contains(t, out.String(), "plugin=noisy")
-	assert.Regexp(t, `some messages were dropped" plugin=noisy count=1[45]\d`, out.String())
-	out.Reset()
-	l.updated = l.updated.Add(-2 * logEvery)
-	l.write(slog.LevelError, "a\nb")
-	assert.Contains(t, out.String(), `level=ERROR msg="plugin: a\nb"`)
+	synctest.Test(t, func(t *testing.T) {
+		var out bytes.Buffer
+		before := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+		defer slog.SetDefault(before)
+		l := newScriptLog("noisy")
+		for i := range 200 {
+			l.write(slog.LevelInfo, fmt.Sprintf("message %d %s", i, strings.Repeat("x", 100_000)))
+		}
+		l.flush()
+		assert.Less(t, out.Len(), 60*3000)
+		assert.Contains(t, out.String(), "level=INFO msg=\"plugin: message 0 x")
+		assert.Contains(t, out.String(), "plugin=noisy")
+		assert.Contains(t, out.String(), `some messages were dropped" plugin=noisy count=150`)
+		out.Reset()
+		l.write(slog.LevelError, "too early")
+		time.Sleep(logEvery)
+		l.write(slog.LevelError, "a\nb")
+		assert.NotContains(t, out.String(), "too early")
+		assert.Contains(t, out.String(), `level=ERROR msg="plugin: a\nb"`)
+	})
 }
