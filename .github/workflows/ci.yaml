@@ -85,3 +85,52 @@ jobs:
           go-version-file: go.mod
 
       - run: make test-integration
+
+  web:
+    name: Web UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generated types are up to date
+        run: |
+          pnpm generate
+          git diff --exit-code . || { echo "Run pnpm generate in apps/web, and commit the result"; exit 1; }
+
+      - run: pnpm typecheck
+
+      - run: pnpm lint
+
+      - run: pnpm build
+
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - run: pnpm e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: apps/web/e2e/.state/results
+          include-hidden-files: true
+          if-no-files-found: ignore

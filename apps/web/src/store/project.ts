@@ -1,0 +1,180 @@
+import { request, errorMessage } from "@/api/client";
+import type { components } from "@/api/schema.gen";
+import { inColumn, placeTicket } from "@/lib/tickets";
+import type { Column, Project, Ticket } from "@/lib/types";
+import { ServerStore } from "./server-store";
+
+type Schemas = components["schemas"];
+
+export interface ProjectData {
+  project: Project;
+  /** In board order. */
+  columns: Column[];
+  tickets: Ticket[];
+}
+
+/** A project with its columns and tickets, shared by all of its pages. */
+export class ProjectStore extends ServerStore<ProjectData> {
+  private readonly ref: string;
+
+  constructor(ref: string) {
+    super();
+    this.ref = ref;
+  }
+
+  protected async load(): Promise<ProjectData> {
+    const path = { project: this.ref };
+    const [project, columns, tickets] = await Promise.all([
+      request("get", "/api/v1/projects/{project}", { path }),
+      request("get", "/api/v1/projects/{project}/columns", { path }),
+      request("get", "/api/v1/tickets", { query: path }),
+    ]);
+    return { project, columns, tickets };
+  }
+
+  createTicket(ticket: Omit<Schemas["TicketCreate"], "project">) {
+    return this.write(
+      () =>
+        request("post", "/api/v1/tickets", {
+          body: { ...ticket, project: this.ref },
+        }),
+      (data, created) => ({ ...data, tickets: [...data.tickets, created] })
+    );
+  }
+
+  updateTicket(id: string, changes: Schemas["TicketUpdate"]) {
+    return this.write(
+      () =>
+        request("patch", "/api/v1/tickets/{id}", {
+          path: { id },
+          body: changes,
+        }),
+      (data, updated) =>
+        withTicket(
+          updated.status === data.tickets.find((t) => t.id === id)?.status
+            ? data
+            : { ...data, tickets: placeTicket(data.tickets, id, updated.status) },
+          updated
+        )
+    );
+  }
+
+  deleteTicket(id: string) {
+    return this.write(
+      () => request("delete", "/api/v1/tickets/{id}", { path: { id } }),
+      (data) => ({ ...data, tickets: data.tickets.filter((t) => t.id !== id) })
+    );
+  }
+
+  /**
+   * Moves a ticket to a place in a column, or to its end. The move shows at
+   * once; if it fails it is undone and the notice says why.
+   */
+  async moveTicket(id: string, status: string, position?: number) {
+    const move = (data: ProjectData): ProjectData => ({
+      ...data,
+      tickets: placeTicket(data.tickets, id, status, position),
+    });
+    try {
+      await this.write(
+        () =>
+          request("post", "/api/v1/tickets/{id}/move", {
+            path: { id },
+            body: { status, position },
+          }),
+        (data, moved) => withTicket(move(data), moved),
+        move
+      );
+    } catch (err) {
+      this.reportSaveError(`Couldn't move ${id}. ${errorMessage(err)}`);
+    }
+  }
+
+  createColumn(name: string) {
+    return this.write(
+      () =>
+        request("post", "/api/v1/projects/{project}/columns", {
+          path: { project: this.ref },
+          body: { name },
+        }),
+      (data, created) => ({ ...data, columns: [...data.columns, created] })
+    );
+  }
+
+  updateColumn(slug: string, changes: Schemas["ColumnUpdate"]) {
+    return this.write(
+      () =>
+        request("patch", "/api/v1/projects/{project}/columns/{slug}", {
+          path: { project: this.ref, slug },
+          body: changes,
+        }),
+      (data, updated) => ({
+        ...data,
+        columns: data.columns.map((c) => (c.slug === slug ? updated : c)),
+      })
+    );
+  }
+
+  reorderColumns(slugs: string[]) {
+    return this.write(
+      () =>
+        request("put", "/api/v1/projects/{project}/columns/order", {
+          path: { project: this.ref },
+          body: { slugs },
+        }),
+      (data, columns) => ({ ...data, columns }),
+      (data) => ({
+        ...data,
+        columns: data.columns.toSorted(
+          (a, b) => slugs.indexOf(a.slug) - slugs.indexOf(b.slug)
+        ),
+      })
+    );
+  }
+
+  /** Deletes a column. moveTo takes its tickets, and is needed if it has any. */
+  deleteColumn(slug: string, moveTo?: string) {
+    return this.write(
+      () =>
+        request("delete", "/api/v1/projects/{project}/columns/{slug}", {
+          path: { project: this.ref, slug },
+          query: { move_to: moveTo },
+        }),
+      (data) => ({
+        ...data,
+        columns: data.columns.filter((c) => c.slug !== slug),
+        tickets: moveTo
+          ? inColumn(data.tickets, slug).reduce(
+              (tickets, t) => placeTicket(tickets, t.id, moveTo),
+              data.tickets
+            )
+          : data.tickets,
+      })
+    );
+  }
+}
+
+function withTicket(data: ProjectData, ticket: Ticket): ProjectData {
+  return {
+    ...data,
+    tickets: data.tickets.map((t) => (t.id === ticket.id ? ticket : t)),
+  };
+}
+
+const stores = new Map<string, ProjectStore>();
+
+/** The store of the project with this key. It outlives the pages that use it. */
+export function getProjectStore(key: string): ProjectStore {
+  const ref = key.toUpperCase();
+  let store = stores.get(ref);
+  if (!store) {
+    store = new ProjectStore(ref);
+    stores.set(ref, store);
+  }
+  return store;
+}
+
+/** Drops a deleted project's store, so a new one with its key starts clean. */
+export function forgetProjectStore(key: string) {
+  stores.delete(key.toUpperCase());
+}

@@ -5,7 +5,7 @@ Ticketer is a local-first, programmable Kanban board. It is moving from a Next.j
 ## Rules
 
 - **Never write to the live database.** `~/Library/Application Support/Ticketer/tickets.db` holds real work and is in use by the installed app and its MCP servers. The Go code uses its own `ticketer.db`; run it with `TICKETER_DATA_DIR=./.data` (`make run` does). Only `ticketer import` reads the old file, read-only.
-- **Spec first.** Change `api/spec.yaml`, run `make generate`, write the tests, then the code. Update `api/bruno/` in the same change.
+- **Spec first.** Change `api/spec.yaml`, run `make generate` (and `pnpm generate` in `apps/web`), write the tests, then the code. Update `api/bruno/` in the same change.
 - **Rules live in services.** Handlers, MCP tools, CLI commands and scripts translate; they don't decide.
 - **Leave the TypeScript app working** (`app/`, `components/`, `lib/`, `mcp/`, `tui/`, `bin/`, `src-tauri/`) until TKT-017 removes it.
 - **Test services against a real database** (`testsupport.NewStore`), not mocks. It is fast and covers the SQL.
@@ -34,6 +34,10 @@ internal/
   logfile/          the rotating log file
   wire/             dependency wiring and the run loop
   testsupport/      test helpers: NewStore opens a fresh database
+apps/web/           the web UI: Vite, React Router, Tailwind; its own pnpm project
+  src/api/          typed fetch client; schema.gen.ts is generated from the spec, don't edit
+  src/store/        server state: one store per project, plus the project list
+  e2e/              Playwright tests against a real daemon
 ```
 
 ## Conventions
@@ -49,6 +53,8 @@ internal/
 - Settings are in `<data dir>/config/settings.json` and are used after a restart. `<data dir>/settings.json` and `TICKETER_DB` belong to the old app: never read or write them.
 - Middleware answers errors with `writeError`, in the same shape as `h.fail`.
 - Log with `log/slog`, to stdout and `<data dir>/logs/ticketer.log`. Log route patterns, not paths, and never ticket contents, header values or query strings.
+- The web UI keeps server state only in its stores (`ServerStore`), never in component state. Requests go through a store's methods; a save that fails must show its error and keep what the user typed.
+- The web UI must work under `script-src 'self'; style-src 'self'`: no inline scripts, `<style>` tags or external requests. `vite preview` and the Playwright tests apply that policy.
 - Middleware between `Logging` and the router must not replace the request, or the route is lost from the log.
 
 ## Events
@@ -71,6 +77,17 @@ make generate           # regenerate code after a spec change
 make lint-spec          # spectral
 make test               # unit tests        (//go:build unit)
 make test-integration   # integration tests (//go:build integration)
+```
+
+In `apps/web`:
+
+```bash
+pnpm install            # first time, then: pnpm exec playwright install chromium
+pnpm dev                # http://127.0.0.1:7332, using the daemon from make run (or TICKETER_API_URL)
+pnpm generate           # regenerate the API types after a spec change
+pnpm typecheck && pnpm lint && pnpm build
+pnpm e2e                # starts its own daemon and UI on free ports
+E2E_BASE_URL=http://127.0.0.1:7399 pnpm e2e   # against a running throwaway server
 ```
 
 Every test file needs a build tag; plain `go test ./...` runs nothing. Tests use their own data directory and a free port.

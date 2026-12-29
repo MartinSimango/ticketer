@@ -299,6 +299,14 @@ go run ./cmd/ticketer import            # --from <path> for another database
 The old database is only read, and the current app can stay open. If a row
 doesn't fit, the import names it and writes nothing.
 
+The daemon's web UI is in [`apps/web`](apps/web). It looks like the current one,
+and also lets each project add, rename, reorder, hide and delete columns. Until
+the daemon serves it, run it next to `make run`:
+
+```bash
+cd apps/web && pnpm install && pnpm dev   # http://127.0.0.1:7332
+```
+
 See [AGENTS.md](AGENTS.md) for the architecture and development commands.
 
 ---

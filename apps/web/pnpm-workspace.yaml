@@ -1,0 +1,2 @@
+# Marks this folder as its own pnpm project, apart from the one at the root.
+packages: ["."]
