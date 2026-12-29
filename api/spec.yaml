@@ -29,6 +29,8 @@ tags:
     description: The daemon's settings
   - name: events
     description: What changed, whichever client changed it
+  - name: webhooks
+    description: Sending events to other programs, as they happen
 
 paths:
   /health:
@@ -571,6 +573,223 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v1/webhooks:
+    get:
+      operationId: list-webhooks
+      tags: [webhooks]
+      summary: List webhooks
+      responses:
+        "200":
+          description: Every webhook, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Webhook"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: create-webhook
+      tags: [webhooks]
+      summary: Create a webhook
+      description: >
+        From now on, each event that matches is sent to the URL as a POST with
+        the Event as its JSON body and these headers: X-Ticketer-Event (its
+        type), X-Ticketer-Event-Id, X-Ticketer-Delivery (the delivery's id, the
+        same when it is retried), X-Ticketer-Timestamp (when it was sent, in
+        Unix seconds) and, if there is a secret, X-Ticketer-Signature:
+        `sha256=` and the hex HMAC-SHA256, keyed with the secret, of the
+        timestamp, a dot and the body.
+
+
+        Any 2xx answer is a success. Network errors, timeouts, 408, 429 and 5xx
+        are retried with growing waits, up to retry_limit times. Everything
+        else fails for good, also redirects, which are not followed. A webhook
+        gets one request at a time, oldest event first, but one waiting for a
+        retry doesn't hold up the next ones. An event can arrive more than
+        once.
+
+
+        Changes to webhooks make no events.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookCreate"
+      responses:
+        "201":
+          description: The new webhook
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/webhooks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+    get:
+      operationId: get-webhook
+      tags: [webhooks]
+      summary: Get a webhook
+      responses:
+        "200":
+          description: The webhook
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: update-webhook
+      tags: [webhooks]
+      summary: Update a webhook
+      description: >
+        Fields left out stay as they are. Deliveries still to be sent use the
+        new values. While a webhook is disabled it gets no new deliveries, and
+        those it has wait until it is enabled again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookUpdate"
+      responses:
+        "200":
+          description: The updated webhook
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: delete-webhook
+      tags: [webhooks]
+      summary: Delete a webhook and its deliveries
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/webhooks/{id}/test:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+    post:
+      operationId: test-webhook
+      tags: [webhooks]
+      summary: Send a sample event now
+      description: >
+        Sends an event of type `webhook.test` with id 0, whatever the webhook's
+        filters and also if it is disabled. It is tried once. The answer is 200
+        whether or not the receiver took it; see the delivery's status.
+      responses:
+        "200":
+          description: The finished delivery
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDelivery"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/webhooks/{id}/deliveries:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+    get:
+      operationId: list-webhook-deliveries
+      tags: [webhooks]
+      summary: List a webhook's deliveries
+      description: >
+        Newest first. To read on, pass the last delivery's id as before. The
+        last 500 finished deliveries are kept, for as long as events are (30
+        days by default). Deliveries of that age are deleted even if they were
+        never sent.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/WebhookDeliveryStatus"
+        - name: before
+          in: query
+          required: false
+          description: Only deliveries before the one with this id
+          schema:
+            type: string
+            example: "17"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Matching deliveries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WebhookDelivery"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/webhooks/{id}/deliveries/{delivery}/redeliver:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+      - name: delivery
+        in: path
+        required: true
+        description: Id of the delivery to repeat
+        schema:
+          type: string
+          example: "17"
+    post:
+      operationId: redeliver-webhook-delivery
+      tags: [webhooks]
+      summary: Send a delivery again
+      description: >
+        Queues a new delivery with the same body, sent and retried like any
+        other. The old one stays as it is.
+      responses:
+        "202":
+          description: The new delivery, not sent yet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDelivery"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/WebhookDisabled"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   parameters:
     ProjectRef:
@@ -596,6 +815,14 @@ components:
       schema:
         type: string
         example: WEB-001
+    WebhookID:
+      name: id
+      in: path
+      required: true
+      description: Webhook id
+      schema:
+        type: string
+        example: "1"
 
   responses:
     BadRequest:
@@ -618,6 +845,12 @@ components:
             $ref: "#/components/schemas/Error"
     SettingsFileInvalid:
       description: The settings file was edited by hand and isn't valid any more
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    WebhookDisabled:
+      description: The webhook is disabled, so it sends nothing
       content:
         application/json:
           schema:
@@ -1173,3 +1406,196 @@ components:
           description: Every column of the project, in the new order
           items:
             $ref: "#/components/schemas/Column"
+
+    Webhook:
+      type: object
+      required: [id, url, event_types, header_names, has_secret, enabled, retry_limit, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          example: "1"
+        url:
+          type: string
+          example: http://localhost:8080/hooks/ticketer
+        event_types:
+          type: array
+          description: The event types it sends, or just `*` for all of them
+          items:
+            type: string
+            example: ticket.moved
+        project:
+          type: string
+          description: Key of the only project whose events it sends. Absent for all
+          example: WEB
+        to_column:
+          type: string
+          description: Slug of the only column that ticket.moved events are sent for. Absent for all
+          example: done
+        header_names:
+          type: array
+          description: Names of the extra request headers. Their values are never shown
+          items:
+            type: string
+            example: Authorization
+        has_secret:
+          type: boolean
+          description: Whether requests are signed. The secret is never shown
+        enabled:
+          type: boolean
+        retry_limit:
+          type: integer
+          example: 8
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        updated_at:
+          $ref: "#/components/schemas/Timestamp"
+
+    WebhookCreate:
+      type: object
+      required: [url, event_types]
+      properties:
+        url:
+          type: string
+          description: >
+            An http or https URL without a username or password. Local
+            addresses are fine, but link-local and cloud metadata addresses and
+            this daemon itself are refused, also when a name resolves to them
+          example: http://localhost:8080/hooks/ticketer
+        event_types:
+          type: array
+          description: Event types to send, or `*` for all of them. At least one
+          items:
+            type: string
+            example: ticket.moved
+        project:
+          type: string
+          description: Project key or id. Only its events are sent
+          example: WEB
+        to_column:
+          type: string
+          description: >
+            Column slug. Of the ticket.moved events, only those of tickets that
+            came into this column from another are sent. Other event types are
+            not affected
+          example: done
+        headers:
+          type: object
+          description: >
+            Extra request headers. Write-only: only the names can be read back.
+            Host, Content-Type, Content-Length, User-Agent, X-Ticketer-* and
+            headers about the connection can't be set
+          additionalProperties:
+            type: string
+          example:
+            Authorization: Bearer abc123
+        secret:
+          type: string
+          description: Key to sign requests with. Write-only
+        enabled:
+          type: boolean
+          default: true
+        retry_limit:
+          type: integer
+          minimum: 0
+          maximum: 20
+          default: 8
+          description: >
+            How often to retry a delivery that failed. The waits grow from a
+            second to an hour, so 8 retries take one to two and a half hours
+
+    WebhookUpdate:
+      type: object
+      properties:
+        url:
+          type: string
+        event_types:
+          type: array
+          description: Event types to send, or `*` for all of them. At least one
+          items:
+            type: string
+            example: ticket.moved
+        project:
+          type: string
+          description: Empty for all projects
+        to_column:
+          type: string
+          description: Empty for all columns
+        headers:
+          type: object
+          description: Headers to add or change. null removes one, and the others stay
+          additionalProperties:
+            type: string
+            nullable: true
+          example:
+            Authorization: Bearer def456
+            X-Old: null
+        secret:
+          type: string
+          description: Empty to stop signing
+        enabled:
+          type: boolean
+        retry_limit:
+          type: integer
+          minimum: 0
+          maximum: 20
+
+    WebhookDeliveryStatus:
+      type: string
+      description: A delivery that failed but will be retried is still pending
+      enum: [pending, succeeded, failed]
+      x-enum-varnames: [DeliveryPending, DeliverySucceeded, DeliveryFailed]
+
+    WebhookDelivery:
+      type: object
+      required: [id, webhook_id, event_id, event_type, reason, status, attempts, created_at]
+      properties:
+        id:
+          type: string
+          description: Sent as X-Ticketer-Delivery
+          example: "17"
+        webhook_id:
+          type: string
+          example: "1"
+        event_id:
+          type: string
+          example: "42"
+        event_type:
+          type: string
+          description: An EventType, or `webhook.test`
+          example: ticket.moved
+        reason:
+          type: string
+          description: Why it was sent
+          enum: [event, redelivery, test]
+          x-enum-varnames: [DeliveryForEvent, DeliveryRepeated, DeliveryForTest]
+        status:
+          $ref: "#/components/schemas/WebhookDeliveryStatus"
+        attempts:
+          type: integer
+          description: How often it was sent so far
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        next_attempt_at:
+          description: When it is sent next, if it is pending and the webhook enabled
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+        last_attempt_at:
+          description: When it was last sent. This and the fields below are absent before the first attempt
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+        duration_ms:
+          type: integer
+          description: How long the last attempt took
+        status_code:
+          type: integer
+          description: The HTTP status of the last attempt. Absent if no answer came
+          example: 200
+        error:
+          type: string
+          description: Why the last attempt failed
+          example: the receiver answered 500
+        response_body:
+          type: string
+          description: >
+            Start of the last answer's body, at most 1 KiB. The secret and
+            header values are taken out if the receiver repeats them

@@ -70,10 +70,17 @@ func serve(ctx context.Context, cfg config.Config, instance daemon.Instance) err
 		return fmt.Errorf("can't use the database: %w", err)
 	}
 	defer func() { _ = store.Close() }()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	app := Wire(cfg, store, instance)
 	if err := app.Events.Start(ctx); err != nil {
 		return fmt.Errorf("can't deliver events: %w", err)
 	}
 	defer app.Events.Stop()
+	if err := app.Webhooks.Start(ctx); err != nil {
+		return fmt.Errorf("can't send webhooks: %w", err)
+	}
+	defer app.Webhooks.Stop()
+	defer cancel() // both stop at the same time, also when the server failed
 	return app.Server.Run(ctx)
 }

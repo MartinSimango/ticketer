@@ -277,7 +277,7 @@ func (w *worker) settle(ctx context.Context, row db.Event, attempt int, failure 
 		log := slog.With("consumer", name, "eventId", row.ID, "type", row.Type, "attempt", attempt, "error", failure)
 		var next *string
 		if attempt < maxAttempts && !isPermanent(failure) {
-			delay := retryDelay(attempt)
+			delay := RetryDelay(attempt)
 			at := storage.FormatTime(time.Now().Add(delay))
 			next = &at
 			log.Warn("event not handled, will retry", "in", delay.Round(time.Millisecond).String())
@@ -290,10 +290,10 @@ func (w *worker) settle(ctx context.Context, row db.Event, attempt int, failure 
 	})
 }
 
-// retryDelay is how long to wait after a failed attempt, counted from 1: about
+// RetryDelay is how long to wait after a failed attempt, counted from 1: about
 // 1s, 4s, 16s and so on up to an hour. The random part keeps events that
 // failed together from being retried together.
-func retryDelay(attempt int) time.Duration {
+func RetryDelay(attempt int) time.Duration {
 	delay := firstDelay
 	for range attempt - 1 {
 		delay = min(delay*4, maxDelay)

@@ -1,0 +1,22 @@
+meta {
+  name: Create Webhook
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/webhooks
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "url": "http://localhost:8080/hooks/ticketer",
+    "event_types": ["ticket.moved"],
+    "project": "DEMO",
+    "to_column": "done",
+    "headers": { "Authorization": "Bearer abc123" },
+    "secret": "change-me"
+  }
+}

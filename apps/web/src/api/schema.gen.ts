@@ -280,6 +280,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List webhooks */
+        get: operations["list-webhooks"];
+        put?: never;
+        /**
+         * Create a webhook
+         * @description From now on, each event that matches is sent to the URL as a POST with the Event as its JSON body and these headers: X-Ticketer-Event (its type), X-Ticketer-Event-Id, X-Ticketer-Delivery (the delivery's id, the same when it is retried), X-Ticketer-Timestamp (when it was sent, in Unix seconds) and, if there is a secret, X-Ticketer-Signature: `sha256=` and the hex HMAC-SHA256, keyed with the secret, of the timestamp, a dot and the body.
+         *
+         *     Any 2xx answer is a success. Network errors, timeouts, 408, 429 and 5xx are retried with growing waits, up to retry_limit times. Everything else fails for good, also redirects, which are not followed. A webhook gets one request at a time, oldest event first, but one waiting for a retry doesn't hold up the next ones. An event can arrive more than once.
+         *
+         *     Changes to webhooks make no events.
+         */
+        post: operations["create-webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+            };
+            cookie?: never;
+        };
+        /** Get a webhook */
+        get: operations["get-webhook"];
+        put?: never;
+        post?: never;
+        /** Delete a webhook and its deliveries */
+        delete: operations["delete-webhook"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a webhook
+         * @description Fields left out stay as they are. Deliveries still to be sent use the new values. While a webhook is disabled it gets no new deliveries, and those it has wait until it is enabled again.
+         */
+        patch: operations["update-webhook"];
+        trace?: never;
+    };
+    "/api/v1/webhooks/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a sample event now
+         * @description Sends an event of type `webhook.test` with id 0, whatever the webhook's filters and also if it is disabled. It is tried once. The answer is 200 whether or not the receiver took it; see the delivery's status.
+         */
+        post: operations["test-webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a webhook's deliveries
+         * @description Newest first. To read on, pass the last delivery's id as before. The last 500 finished deliveries are kept, for as long as events are (30 days by default). Deliveries of that age are deleted even if they were never sent.
+         */
+        get: operations["list-webhook-deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/{id}/deliveries/{delivery}/redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+                /** @description Id of the delivery to repeat */
+                delivery: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a delivery again
+         * @description Queues a new delivery with the same body, sent and retried like any other. The old one stays as it is.
+         */
+        post: operations["redeliver-webhook-delivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -609,6 +730,141 @@ export interface components {
             /** @description Every column of the project, in the new order */
             columns: components["schemas"]["Column"][];
         };
+        Webhook: {
+            /** @example 1 */
+            id: string;
+            /** @example http://localhost:8080/hooks/ticketer */
+            url: string;
+            /** @description The event types it sends, or just `*` for all of them */
+            event_types: string[];
+            /**
+             * @description Key of the only project whose events it sends. Absent for all
+             * @example WEB
+             */
+            project?: string;
+            /**
+             * @description Slug of the only column that ticket.moved events are sent for. Absent for all
+             * @example done
+             */
+            to_column?: string;
+            /** @description Names of the extra request headers. Their values are never shown */
+            header_names: string[];
+            /** @description Whether requests are signed. The secret is never shown */
+            has_secret: boolean;
+            enabled: boolean;
+            /** @example 8 */
+            retry_limit: number;
+            created_at: components["schemas"]["Timestamp"];
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        WebhookCreate: {
+            /**
+             * @description An http or https URL without a username or password. Local addresses are fine, but link-local and cloud metadata addresses and this daemon itself are refused, also when a name resolves to them
+             * @example http://localhost:8080/hooks/ticketer
+             */
+            url: string;
+            /** @description Event types to send, or `*` for all of them. At least one */
+            event_types: string[];
+            /**
+             * @description Project key or id. Only its events are sent
+             * @example WEB
+             */
+            project?: string;
+            /**
+             * @description Column slug. Of the ticket.moved events, only those of tickets that came into this column from another are sent. Other event types are not affected
+             * @example done
+             */
+            to_column?: string;
+            /**
+             * @description Extra request headers. Write-only: only the names can be read back. Host, Content-Type, Content-Length, User-Agent, X-Ticketer-* and headers about the connection can't be set
+             * @example {
+             *       "Authorization": "Bearer abc123"
+             *     }
+             */
+            headers?: {
+                [key: string]: string;
+            };
+            /** @description Key to sign requests with. Write-only */
+            secret?: string;
+            /** @default true */
+            enabled?: boolean;
+            /**
+             * @description How often to retry a delivery that failed. The waits grow from a second to an hour, so 8 retries take one to two and a half hours
+             * @default 8
+             */
+            retry_limit?: number;
+        };
+        WebhookUpdate: {
+            url?: string;
+            /** @description Event types to send, or `*` for all of them. At least one */
+            event_types?: string[];
+            /** @description Empty for all projects */
+            project?: string;
+            /** @description Empty for all columns */
+            to_column?: string;
+            /**
+             * @description Headers to add or change. null removes one, and the others stay
+             * @example {
+             *       "Authorization": "Bearer def456",
+             *       "X-Old": null
+             *     }
+             */
+            headers?: {
+                [key: string]: string | null;
+            };
+            /** @description Empty to stop signing */
+            secret?: string;
+            enabled?: boolean;
+            retry_limit?: number;
+        };
+        /**
+         * @description A delivery that failed but will be retried is still pending
+         * @enum {string}
+         */
+        WebhookDeliveryStatus: "pending" | "succeeded" | "failed";
+        WebhookDelivery: {
+            /**
+             * @description Sent as X-Ticketer-Delivery
+             * @example 17
+             */
+            id: string;
+            /** @example 1 */
+            webhook_id: string;
+            /** @example 42 */
+            event_id: string;
+            /**
+             * @description An EventType, or `webhook.test`
+             * @example ticket.moved
+             */
+            event_type: string;
+            /**
+             * @description Why it was sent
+             * @enum {string}
+             */
+            reason: "event" | "redelivery" | "test";
+            status: components["schemas"]["WebhookDeliveryStatus"];
+            /** @description How often it was sent so far */
+            attempts: number;
+            created_at: components["schemas"]["Timestamp"];
+            /** @description When it is sent next, if it is pending and the webhook enabled */
+            next_attempt_at?: components["schemas"]["Timestamp"];
+            /** @description When it was last sent. This and the fields below are absent before the first attempt */
+            last_attempt_at?: components["schemas"]["Timestamp"];
+            /** @description How long the last attempt took */
+            duration_ms?: number;
+            /**
+             * @description The HTTP status of the last attempt. Absent if no answer came
+             * @example 200
+             */
+            status_code?: number;
+            /**
+             * @description Why the last attempt failed
+             * @example the receiver answered 500
+             */
+            error?: string;
+            /** @description Start of the last answer's body, at most 1 KiB. The secret and header values are taken out if the receiver repeats them */
+            response_body?: string;
+        };
     };
     responses: {
         /** @description The request is invalid; for validation_failed, fields names what to fix */
@@ -647,6 +903,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The webhook is disabled, so it sends nothing */
+        WebhookDisabled: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description The request failed */
         Error: {
             headers: {
@@ -663,6 +928,8 @@ export interface components {
         ColumnSlug: string;
         /** @description Ticket id, in any case */
         TicketID: string;
+        /** @description Webhook id */
+        WebhookID: string;
     };
     requestBodies: never;
     headers: never;
@@ -1252,6 +1519,215 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "list-webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every webhook, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    "create-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookCreate"];
+            };
+        };
+        responses: {
+            /** @description The new webhook */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "get-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "delete-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "update-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated webhook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "test-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The finished delivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDelivery"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "list-webhook-deliveries": {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["WebhookDeliveryStatus"];
+                /** @description Only deliveries before the one with this id */
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching deliveries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDelivery"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "redeliver-webhook-delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Webhook id */
+                id: components["parameters"]["WebhookID"];
+                /** @description Id of the delivery to repeat */
+                delivery: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new delivery, not sent yet */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDelivery"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["WebhookDisabled"];
             default: components["responses"]["Error"];
         };
     };

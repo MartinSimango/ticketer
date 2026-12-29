@@ -1,0 +1,18 @@
+meta {
+  name: Update Webhook
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/webhooks/1
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "enabled": true,
+    "retry_limit": 5
+  }
+}

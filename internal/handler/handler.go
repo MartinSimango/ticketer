@@ -24,6 +24,7 @@ type Services struct {
 	Tickets  *service.TicketService
 	Settings *service.SettingsService
 	Events   *service.EventService
+	Webhooks *service.WebhookService
 	// Instance is the running daemon, for /health.
 	Instance daemon.Instance
 }

@@ -71,3 +71,36 @@ type TicketLabel struct {
 	Label    string
 	Position int64
 }
+
+type Webhook struct {
+	ID         int64
+	Url        string
+	EventTypes string
+	Project    string
+	ToColumn   string
+	Headers    string
+	Secret     string
+	Enabled    bool
+	RetryLimit int64
+	AfterEvent int64
+	CreatedAt  string
+	UpdatedAt  string
+}
+
+type WebhookDelivery struct {
+	ID            int64
+	WebhookID     int64
+	EventID       string
+	EventType     string
+	Reason        string
+	Body          string
+	Status        string
+	Attempts      int64
+	CreatedAt     string
+	NextAttemptAt *string
+	LastAttemptAt *string
+	DurationMs    *int64
+	StatusCode    *int64
+	Error         string
+	ResponseBody  string
+}

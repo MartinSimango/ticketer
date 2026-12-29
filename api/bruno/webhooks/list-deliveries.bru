@@ -1,0 +1,17 @@
+meta {
+  name: List Webhook Deliveries
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/webhooks/1/deliveries?limit=100
+  body: none
+  auth: none
+}
+
+params:query {
+  limit: 100
+  ~status: failed
+  ~before: 17
+}

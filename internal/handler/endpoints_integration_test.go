@@ -8,26 +8,32 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/MartinSimango/ticketer/internal/config"
 	"github.com/MartinSimango/ticketer/internal/handler"
+	"github.com/MartinSimango/ticketer/internal/safehttp"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/testsupport"
+	"github.com/MartinSimango/ticketer/internal/webhooks"
 )
 
 func routes(t *testing.T) http.Handler {
 	s := testsupport.NewStore(t)
 	cfg, err := config.Config{DataDir: t.TempDir()}.Reload()
 	require.NoError(t, err)
+	client := safehttp.New(safehttp.Options{OwnPort: cfg.Port})
+	sender := webhooks.NewSender(s, client, "test", time.Hour)
 	return handler.NewHandler(handler.Services{
 		Projects: service.NewProjectService(s),
 		Columns:  service.NewColumnService(s),
 		Tickets:  service.NewTicketService(s),
 		Settings: service.NewSettingsService(cfg),
 		Events:   service.NewEventService(s),
+		Webhooks: service.NewWebhookService(s, client, sender),
 	}, s).Routes()
 }
 
@@ -38,6 +44,9 @@ func TestEndpoints(t *testing.T) {
 	const P, C, T = "/api/v1/projects", "/api/v1/projects/WEB/columns", "/api/v1/tickets"
 	const S = "/api/v1/settings"
 	const E = "/api/v1/events"
+	const W = "/api/v1/webhooks"
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusGone) }))
+	defer receiver.Close()
 	for _, tc := range []struct {
 		method, path, body string
 		status             int
@@ -112,6 +121,31 @@ func TestEndpoints(t *testing.T) {
 		{"GET", E + "?after=x", "", 400, `{"code":"validation_failed","fields":[{"field":"after"}]}`},
 		{"GET", E + "?limit=501&type=nope", "", 400, `{"code":"validation_failed","fields":[{"field":"type"},{"field":"limit"}]}`},
 		{"GET", E + "?limit=x", "", 400, `{"code":"bad_request"}`},
+
+		{"GET", W, "", 200, `[]`},
+		{"POST", W, `{"url":"` + receiver.URL + `","event_types":["*"],"headers":{"x-key":"v"},"secret":"s"}`, 201, `{"id":"1","event_types":["*"],"header_names":["X-Key"],"has_secret":true,"enabled":true,"retry_limit":8}`},
+		{"POST", W, `{"url":"http://169.254.169.254","event_types":["x"]}`, 400, `{"code":"validation_failed","fields":[{"field":"url"},{"field":"event_types"}]}`},
+		{"POST", W, `{"url":"http://x","event_types":["*"],"signature":"x"}`, 400, `{"code":"bad_request"}`},
+		{"GET", W, "", 200, `[{"id":"1"}]`},
+		{"GET", W + "/1", "", 200, `{"id":"1"}`},
+		{"GET", W + "/2", "", 404, `{"code":"not_found"}`},
+		{"PATCH", W + "/1", `{"headers":{"X-Key":null},"enabled":false}`, 200, `{"header_names":[],"enabled":false}`},
+		{"PATCH", W + "/1", `{"retry_limit":99}`, 400, `{"fields":[{"field":"retry_limit"}]}`},
+		{"PATCH", W + "/x", `{}`, 404, `{"code":"not_found"}`},
+		{"POST", W + "/1/test", "", 200, `{"id":"1","webhook_id":"1","event_type":"webhook.test","reason":"test","status":"failed","attempts":1,"status_code":410}`},
+		{"POST", W + "/2/test", "", 404, `{"code":"not_found"}`},
+		{"POST", W + "/1/deliveries/1/redeliver", "", 409, `{"code":"conflict"}`},
+		{"PATCH", W + "/1", `{"enabled":true}`, 200, `{"enabled":true}`},
+		{"POST", W + "/1/deliveries/1/redeliver", "", 202, `{"id":"2","reason":"redelivery","status":"pending","attempts":0}`},
+		{"POST", W + "/1/deliveries/9/redeliver", "", 404, `{"code":"not_found"}`},
+		{"GET", W + "/1/deliveries", "", 200, `[{"id":"2"},{"id":"1"}]`},
+		{"GET", W + "/1/deliveries?status=failed", "", 200, `[{"id":"1"}]`},
+		{"GET", W + "/1/deliveries?before=2&limit=5", "", 200, `[{"id":"1"}]`},
+		{"GET", W + "/1/deliveries?limit=1", "", 200, `[{"id":"2"}]`},
+		{"GET", W + "/1/deliveries?limit=0&status=nope&before=x", "", 400, `{"fields":[{"field":"before"},{"field":"status"},{"field":"limit"}]}`},
+		{"GET", W + "/2/deliveries", "", 404, `{"code":"not_found"}`},
+		{"DELETE", W + "/1", "", 204, ``},
+		{"DELETE", W + "/1", "", 404, `{"code":"not_found"}`},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()

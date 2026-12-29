@@ -50,6 +50,20 @@ const (
 	Task  TicketType = "task"
 )
 
+// Defines values for WebhookDeliveryReason.
+const (
+	DeliveryForEvent WebhookDeliveryReason = "event"
+	DeliveryForTest  WebhookDeliveryReason = "test"
+	DeliveryRepeated WebhookDeliveryReason = "redelivery"
+)
+
+// Defines values for WebhookDeliveryStatus.
+const (
+	DeliveryFailed    WebhookDeliveryStatus = "failed"
+	DeliveryPending   WebhookDeliveryStatus = "pending"
+	DeliverySucceeded WebhookDeliveryStatus = "succeeded"
+)
+
 // Column defines model for Column.
 type Column struct {
 	Name string `json:"name"`
@@ -419,6 +433,129 @@ type TicketUpdatedData struct {
 // Timestamp UTC, with milliseconds
 type Timestamp = string
 
+// Webhook defines model for Webhook.
+type Webhook struct {
+	// CreatedAt UTC, with milliseconds
+	CreatedAt Timestamp `json:"created_at"`
+	Enabled   bool      `json:"enabled"`
+
+	// EventTypes The event types it sends, or just `*` for all of them
+	EventTypes []string `json:"event_types"`
+
+	// HasSecret Whether requests are signed. The secret is never shown
+	HasSecret bool `json:"has_secret"`
+
+	// HeaderNames Names of the extra request headers. Their values are never shown
+	HeaderNames []string `json:"header_names"`
+	Id          string   `json:"id"`
+
+	// Project Key of the only project whose events it sends. Absent for all
+	Project    *string `json:"project,omitempty"`
+	RetryLimit int     `json:"retry_limit"`
+
+	// ToColumn Slug of the only column that ticket.moved events are sent for. Absent for all
+	ToColumn *string `json:"to_column,omitempty"`
+
+	// UpdatedAt UTC, with milliseconds
+	UpdatedAt Timestamp `json:"updated_at"`
+	Url       string    `json:"url"`
+}
+
+// WebhookCreate defines model for WebhookCreate.
+type WebhookCreate struct {
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// EventTypes Event types to send, or `*` for all of them. At least one
+	EventTypes []string `json:"event_types"`
+
+	// Headers Extra request headers. Write-only: only the names can be read back. Host, Content-Type, Content-Length, User-Agent, X-Ticketer-* and headers about the connection can't be set
+	Headers *map[string]string `json:"headers,omitempty"`
+
+	// Project Project key or id. Only its events are sent
+	Project *string `json:"project,omitempty"`
+
+	// RetryLimit How often to retry a delivery that failed. The waits grow from a second to an hour, so 8 retries take one to two and a half hours
+	RetryLimit *int `json:"retry_limit,omitempty"`
+
+	// Secret Key to sign requests with. Write-only
+	Secret *string `json:"secret,omitempty"`
+
+	// ToColumn Column slug. Of the ticket.moved events, only those of tickets that came into this column from another are sent. Other event types are not affected
+	ToColumn *string `json:"to_column,omitempty"`
+
+	// Url An http or https URL without a username or password. Local addresses are fine, but link-local and cloud metadata addresses and this daemon itself are refused, also when a name resolves to them
+	Url string `json:"url"`
+}
+
+// WebhookDelivery defines model for WebhookDelivery.
+type WebhookDelivery struct {
+	// Attempts How often it was sent so far
+	Attempts int `json:"attempts"`
+
+	// CreatedAt UTC, with milliseconds
+	CreatedAt Timestamp `json:"created_at"`
+
+	// DurationMs How long the last attempt took
+	DurationMs *int `json:"duration_ms,omitempty"`
+
+	// Error Why the last attempt failed
+	Error   *string `json:"error,omitempty"`
+	EventId string  `json:"event_id"`
+
+	// EventType An EventType, or `webhook.test`
+	EventType string `json:"event_type"`
+
+	// Id Sent as X-Ticketer-Delivery
+	Id string `json:"id"`
+
+	// LastAttemptAt When it was last sent. This and the fields below are absent before the first attempt
+	LastAttemptAt *Timestamp `json:"last_attempt_at,omitempty"`
+
+	// NextAttemptAt When it is sent next, if it is pending and the webhook enabled
+	NextAttemptAt *Timestamp `json:"next_attempt_at,omitempty"`
+
+	// Reason Why it was sent
+	Reason WebhookDeliveryReason `json:"reason"`
+
+	// ResponseBody Start of the last answer's body, at most 1 KiB. The secret and header values are taken out if the receiver repeats them
+	ResponseBody *string `json:"response_body,omitempty"`
+
+	// Status A delivery that failed but will be retried is still pending
+	Status WebhookDeliveryStatus `json:"status"`
+
+	// StatusCode The HTTP status of the last attempt. Absent if no answer came
+	StatusCode *int   `json:"status_code,omitempty"`
+	WebhookId  string `json:"webhook_id"`
+}
+
+// WebhookDeliveryReason Why it was sent
+type WebhookDeliveryReason string
+
+// WebhookDeliveryStatus A delivery that failed but will be retried is still pending
+type WebhookDeliveryStatus string
+
+// WebhookUpdate defines model for WebhookUpdate.
+type WebhookUpdate struct {
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// EventTypes Event types to send, or `*` for all of them. At least one
+	EventTypes *[]string `json:"event_types,omitempty"`
+
+	// Headers Headers to add or change. null removes one, and the others stay
+	Headers *map[string]*string `json:"headers,omitempty"`
+
+	// Project Empty for all projects
+	Project    *string `json:"project,omitempty"`
+	RetryLimit *int    `json:"retry_limit,omitempty"`
+
+	// Secret Empty to stop signing
+	Secret *string `json:"secret,omitempty"`
+
+	// ToColumn Empty for all columns
+	ToColumn *string `json:"to_column,omitempty"`
+	Url      *string `json:"url,omitempty"`
+}
+
 // ColumnSlug defines model for ColumnSlug.
 type ColumnSlug = string
 
@@ -427,6 +564,9 @@ type ProjectRef = string
 
 // TicketID defines model for TicketID.
 type TicketID = string
+
+// WebhookID defines model for WebhookID.
+type WebhookID = string
 
 // BadRequest defines model for BadRequest.
 type BadRequest = Error
@@ -439,6 +579,9 @@ type NotFound = Error
 
 // SettingsFileInvalid defines model for SettingsFileInvalid.
 type SettingsFileInvalid = Error
+
+// WebhookDisabled defines model for WebhookDisabled.
+type WebhookDisabled = Error
 
 // ListEventsParams defines parameters for ListEvents.
 type ListEventsParams struct {
@@ -481,6 +624,15 @@ type ListTicketsParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 }
 
+// ListWebhookDeliveriesParams defines parameters for ListWebhookDeliveries.
+type ListWebhookDeliveriesParams struct {
+	Status *WebhookDeliveryStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Before Only deliveries before the one with this id
+	Before *string `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody = ProjectCreate
 
@@ -507,6 +659,12 @@ type UpdateTicketJSONRequestBody = TicketUpdate
 
 // MoveTicketJSONRequestBody defines body for MoveTicket for application/json ContentType.
 type MoveTicketJSONRequestBody = TicketMove
+
+// CreateWebhookJSONRequestBody defines body for CreateWebhook for application/json ContentType.
+type CreateWebhookJSONRequestBody = WebhookCreate
+
+// UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
+type UpdateWebhookJSONRequestBody = WebhookUpdate
 
 // AsTicketEventData returns the union data inside the Event_Data as a TicketEventData
 func (t Event_Data) AsTicketEventData() (TicketEventData, error) {
@@ -814,6 +972,30 @@ type ServerInterface interface {
 	// Move a ticket within or between columns
 	// (POST /api/v1/tickets/{id}/move)
 	MoveTicket(w http.ResponseWriter, r *http.Request, id TicketID)
+	// List webhooks
+	// (GET /api/v1/webhooks)
+	ListWebhooks(w http.ResponseWriter, r *http.Request)
+	// Create a webhook
+	// (POST /api/v1/webhooks)
+	CreateWebhook(w http.ResponseWriter, r *http.Request)
+	// Delete a webhook and its deliveries
+	// (DELETE /api/v1/webhooks/{id})
+	DeleteWebhook(w http.ResponseWriter, r *http.Request, id WebhookID)
+	// Get a webhook
+	// (GET /api/v1/webhooks/{id})
+	GetWebhook(w http.ResponseWriter, r *http.Request, id WebhookID)
+	// Update a webhook
+	// (PATCH /api/v1/webhooks/{id})
+	UpdateWebhook(w http.ResponseWriter, r *http.Request, id WebhookID)
+	// List a webhook's deliveries
+	// (GET /api/v1/webhooks/{id}/deliveries)
+	ListWebhookDeliveries(w http.ResponseWriter, r *http.Request, id WebhookID, params ListWebhookDeliveriesParams)
+	// Send a delivery again
+	// (POST /api/v1/webhooks/{id}/deliveries/{delivery}/redeliver)
+	RedeliverWebhookDelivery(w http.ResponseWriter, r *http.Request, id WebhookID, delivery string)
+	// Send a sample event now
+	// (POST /api/v1/webhooks/{id}/test)
+	TestWebhook(w http.ResponseWriter, r *http.Request, id WebhookID)
 	// Health check
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -1367,6 +1549,220 @@ func (siw *ServerInterfaceWrapper) MoveTicket(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ListWebhooks operation middleware
+func (siw *ServerInterfaceWrapper) ListWebhooks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWebhooks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateWebhook operation middleware
+func (siw *ServerInterfaceWrapper) CreateWebhook(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWebhook(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteWebhook operation middleware
+func (siw *ServerInterfaceWrapper) DeleteWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteWebhook(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWebhook operation middleware
+func (siw *ServerInterfaceWrapper) GetWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWebhook(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateWebhook operation middleware
+func (siw *ServerInterfaceWrapper) UpdateWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateWebhook(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWebhookDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWebhookDeliveriesParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "status", r.URL.Query(), &params.Status)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "before", r.URL.Query(), &params.Before)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "limit", r.URL.Query(), &params.Limit)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWebhookDeliveries(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RedeliverWebhookDelivery operation middleware
+func (siw *ServerInterfaceWrapper) RedeliverWebhookDelivery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "delivery" -------------
+	var delivery string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "delivery", r.PathValue("delivery"), &delivery, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "delivery", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RedeliverWebhookDelivery(w, r, id, delivery)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestWebhook operation middleware
+func (siw *ServerInterfaceWrapper) TestWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestWebhook(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
 
@@ -1535,6 +1931,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/tickets/{id}", wrapper.GetTicket)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/tickets/{id}", wrapper.UpdateTicket)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/tickets/{id}/move", wrapper.MoveTicket)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/webhooks", wrapper.ListWebhooks)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/webhooks", wrapper.CreateWebhook)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/webhooks/{id}", wrapper.DeleteWebhook)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/webhooks/{id}", wrapper.GetWebhook)
+	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/webhooks/{id}", wrapper.UpdateWebhook)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/webhooks/{id}/deliveries", wrapper.ListWebhookDeliveries)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/webhooks/{id}/deliveries/{delivery}/redeliver", wrapper.RedeliverWebhookDelivery)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/webhooks/{id}/test", wrapper.TestWebhook)
 	m.HandleFunc("GET "+options.BaseURL+"/health", wrapper.GetHealth)
 	m.HandleFunc("GET "+options.BaseURL+"/openapi.yaml", wrapper.GetOpenapiSpec)
 

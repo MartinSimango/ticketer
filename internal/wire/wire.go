@@ -10,27 +10,34 @@ import (
 	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/handler"
 	"github.com/MartinSimango/ticketer/internal/mcp"
+	"github.com/MartinSimango/ticketer/internal/safehttp"
 	"github.com/MartinSimango/ticketer/internal/server"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/storage"
 	"github.com/MartinSimango/ticketer/internal/ui"
+	"github.com/MartinSimango/ticketer/internal/webhooks"
 )
 
 // App holds the wired application.
 type App struct {
-	Server *server.Server
-	Events *events.Dispatcher
+	Server   *server.Server
+	Events   *events.Dispatcher
+	Webhooks *webhooks.Sender
 }
 
 // Wire builds storage → services → handler → server. New domains add their
 // service here, and event consumers go in the call of NewDispatcher.
 func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *App {
+	retention := time.Duration(cfg.EventRetentionDays) * 24 * time.Hour
+	client := safehttp.New(safehttp.Options{OwnPort: cfg.Port})
+	hooks := webhooks.NewSender(store, client, instance.Version, retention)
 	svc := handler.Services{
 		Projects: service.NewProjectService(store),
 		Columns:  service.NewColumnService(store),
 		Tickets:  service.NewTicketService(store),
 		Settings: service.NewSettingsService(cfg),
 		Events:   service.NewEventService(store),
+		Webhooks: service.NewWebhookService(store, client, hooks),
 		Instance: instance,
 	}
 	routes := handler.NewHandler(svc, store).Routes()
@@ -38,7 +45,8 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: svc.Events,
 	}, instance.Version)
 	return &App{
-		Server: server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
-		Events: events.NewDispatcher(store, time.Duration(cfg.EventRetentionDays)*24*time.Hour),
+		Server:   server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
+		Events:   events.NewDispatcher(store, retention, hooks),
+		Webhooks: hooks,
 	}
 }
