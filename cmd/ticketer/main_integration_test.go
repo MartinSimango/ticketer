@@ -55,7 +55,7 @@ func command(t *testing.T, port int, args ...string) (*exec.Cmd, *bytes.Buffer) 
 	t.Helper()
 	var out bytes.Buffer
 	cmd := exec.Command(binary, args...)
-	cmd.Env = append(os.Environ(), fmt.Sprintf("TICKETER_PORT=%d", port), "TICKETER_DATA_DIR="+t.TempDir(), "TICKETER_DB=",
+	cmd.Env = append(os.Environ(), fmt.Sprintf("TICKETER_PORT=%d", port), "TICKETER_DATA_DIR="+t.TempDir(), "TICKETER_DB=", "TICKETER_SERVER=",
 		"HOME="+t.TempDir()) // so that the user's LaunchAgents are out of reach
 	cmd.Stdout, cmd.Stderr = &out, &out
 	return cmd, &out
@@ -207,9 +207,14 @@ func TestCommands(t *testing.T) {
 		{"daemon help", []string{"daemon", "help"}, 0, "Usage: ticketer daemon"},
 		{"daemon without a command", []string{"daemon"}, 2, "Usage: ticketer daemon"},
 		{"unknown daemon command", []string{"daemon", "nope"}, 2, `unknown command "daemon nope"`},
+		{"help of a command", []string{"help", "daemon"}, 0, "Usage: ticketer daemon"},
+		{"help of an unknown command", []string{"help", "nope"}, 2, `unknown command "nope"`},
+		{"daemon with an argument", []string{"daemon", "status", "extra"}, 2, `unexpected argument "extra"`},
+		{"mcp with an argument", []string{"mcp", "extra"}, 2, "Usage: ticketer mcp"},
 		{"import help", []string{"import", "-h"}, 0, "Usage: ticketer import"},
 		{"import with an argument", []string{"import", "old.db"}, 2, `unexpected argument "old.db"`},
 		{"import with an unknown flag", []string{"import", "--force"}, 2, "-force"},
+		{"import with one-dash flags", []string{"import", "-dry-run", "-from=/nope/old.db"}, 1, "/nope/old.db: no such file"},
 		{"import without an old database", []string{"import"}, 1, "tickets.db: no such file"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

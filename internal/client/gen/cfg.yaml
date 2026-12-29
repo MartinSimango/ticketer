@@ -1,0 +1,11 @@
+package: gen
+output: client.gen.go
+generate:
+  client: true
+additional-imports:
+  # The server's types, so that there is one of each.
+  - alias: .
+    package: github.com/MartinSimango/ticketer/internal/server/api
+output-options:
+  # Its YAML answer would need another YAML library.
+  exclude-operation-ids: [get-openapi-spec]

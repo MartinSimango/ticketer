@@ -308,6 +308,7 @@ https://raw.githubusercontent.com/MartinSimango/ticketer/main/api/spec.yaml
 | `TICKETER_ALLOWED_ORIGINS` | none                                | Other web origins that may use the API, separated by commas |
 | `TICKETER_LOG_LEVEL`  | `info`                                   | `debug`, `info`, `warn`, `error` |
 | `TICKETER_EVENT_RETENTION_DAYS` | `30`                           | How long events are kept       |
+| `TICKETER_SERVER`     | the local daemon                         | Address the [commands](#command-line) use |
 
 The port, database and allowed origins can also be set with
 `PATCH /api/v1/settings`, which saves them in `config/settings.json` in the data
@@ -339,6 +340,55 @@ its data in `./.data`, and Vite next to it:
 make run
 cd apps/web && pnpm install && pnpm dev   # in another terminal; http://127.0.0.1:7332
 ```
+
+### Command line
+
+These commands use the running daemon and never open the database, so start it
+first (`./ticketer daemon start`).
+
+```bash
+ticketer project create WEB "Web App"
+ticketer ticket create WEB "Fix the login" --type bug --priority high --label auth
+ticketer ticket create WEB "Release notes" --status todo --description-file notes.md
+git log -1 --format=%b | ticketer ticket create WEB "Review this" --description-file -
+
+ticketer ticket list --project WEB --status todo
+ticketer ticket search login
+ticketer ticket show WEB-001
+ticketer ticket update WEB-001 --assignee Ada --label auth,urgent   # replaces the labels
+ticketer ticket move WEB-001 in_progress --position 0               # without a place: the end
+ticketer ticket delete WEB-003                                      # asks first
+ticketer ticket list --project WEB --json | jq -r '.[].title'
+```
+
+| Command                                          | What it does                                        |
+|--------------------------------------------------|-----------------------------------------------------|
+| `ticket list`, `search <text>`                   | Find tickets, with `--project`, `--status` and `--label` |
+| `ticket show <ticket>`                           | One ticket with its description                     |
+| `ticket create <project> <title>`                | Create one; a flag for every other field            |
+| `ticket update <ticket>`                         | Change the fields given as flags                    |
+| `ticket move <ticket> <column>`                  | Move to a column, or `--position` in it             |
+| `ticket delete <ticket>`                         | Delete it                                           |
+| `project list`, `create <key> <name>`, `show <project>`, `rename <project> <name>`, `delete <project>` | Projects |
+| `column list <project>`, `create <project> <name>`, `rename <project> <column> <name>`, `move <project> <column> <position>`, `delete <project> <column>` | A project's columns; `delete --move-to` keeps the tickets |
+| `label list`                                     | Labels with their ticket counts                     |
+| `open`                                           | Open the web UI in the browser                      |
+
+`ticketer help <command>` lists the flags.
+
+- `--json` prints exactly the API's JSON on stdout, and errors on stderr as
+  `{"code", "message", "fields"}`. A delete prints what it deleted.
+- Deletes ask for confirmation. Without a terminal, as in scripts, they fail
+  unless you use `--yes`.
+- `--server <address>` or `TICKETER_SERVER` picks another address than the local
+  daemon's.
+- The exit code is 0 if all is well, 1 for an error, 2 for a wrong command line,
+  3 if something doesn't exist and 4 if the daemon can't be reached.
+- Tables leave out control characters in ticket text, which could mislead you.
+
+For completion of commands, ticket ids, projects and columns, load the output of
+`ticketer completion zsh` (or `bash`, `fish`) when your shell starts; `ticketer
+completion zsh -h` says how.
 
 ### Connect an AI agent (in progress)
 
