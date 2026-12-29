@@ -1,0 +1,65 @@
+import { readdirSync } from "node:fs";
+
+export type Page = { file: string; title: string; description: string };
+
+// The pages of the site, in the order of the menu. Each is a file in docs/.
+export const groups: { title?: string; pages: Page[] }[] = [
+  {
+    pages: [
+      { file: "what-is-ticketer", title: "What’s Ticketer", description: "An AI-extensible Kanban ticketing system that runs on your own computer." },
+      { file: "installation", title: "Installation", description: "Install, upgrade and uninstall Ticketer on macOS and Linux." },
+      { file: "quick-start", title: "Quick Start", description: "Make a board, connect an agent and add a rule." },
+    ],
+  },
+  {
+    title: "Use It",
+    pages: [
+      { file: "web-ui", title: "Web UI", description: "The board in your browser." },
+      { file: "mac-app", title: "Mac App", description: "The board in a window of its own." },
+      { file: "cli", title: "Command Line", description: "Projects, columns and tickets from the terminal and from scripts." },
+      { file: "terminal-ui", title: "Terminal UI", description: "The board in the terminal, and its keys." },
+      { file: "daemon", title: "The Daemon", description: "Start, stop and restart Ticketer, and start it at login." },
+    ],
+  },
+  {
+    title: "AI Agents",
+    pages: [
+      { file: "agents", title: "Connect an Agent", description: "Let Claude Code and other agents work on your tickets over MCP." },
+      { file: "mcp-tools", title: "MCP Tools", description: "The tools that agents get, with their arguments." },
+    ],
+  },
+  {
+    title: "Extend",
+    pages: [
+      { file: "automations", title: "Automation Rules", description: "When something happens, run an action." },
+      { file: "lua", title: "Lua Plugins", description: "Write a plugin, allow it, and know its limits." },
+      { file: "webhooks", title: "Webhooks", description: "Tell other programs what changed." },
+    ],
+  },
+  {
+    title: "Reference",
+    pages: [
+      { file: "lua-api", title: "Lua API", description: "The functions, events and Lua that plugins have." },
+      { file: "http-api", title: "HTTP API", description: "Use Ticketer from any program." },
+      { file: "live-events", title: "Live Events", description: "Follow changes as they happen." },
+      { file: "settings", title: "Settings and Data", description: "Where Ticketer keeps things, and what you can set." },
+    ],
+  },
+];
+
+export const pages = groups.flatMap((g) => g.pages);
+
+// Files in docs/ that aren't on the site.
+const leftOut = ["migrate"];
+
+export const docs = "../../docs"; // from apps/docs, where pnpm runs
+const files = readdirSync(docs).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
+for (const file of files) {
+  if (!leftOut.includes(file) && !pages.some((p) => p.file === file)) throw new Error(`docs/${file}.md is neither in the menu nor left out: see src/nav.ts`);
+}
+
+export const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+export const repository = "https://github.com/MartinSimango/ticketer";
+
+// The first page is the site's home.
+export const url = (p: Page) => (p === pages[0] ? `${base}/` : `${base}/${p.file}`);

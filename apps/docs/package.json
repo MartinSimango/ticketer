@@ -1,0 +1,17 @@
+{
+  "name": "ticketer-docs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ticketer's documentation site: the Markdown in docs/, for GitHub Pages",
+  "type": "module",
+  "packageManager": "pnpm@11.1.2",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && pagefind --site dist --quiet && node check.mjs",
+    "preview": "astro preview"
+  },
+  "devDependencies": {
+    "astro": "7.5.5",
+    "pagefind": "1.6.0"
+  }
+}

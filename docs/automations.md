@@ -1,10 +1,10 @@
-# Automation rules
+# Automation Rules
 
 A rule says: when this happens, and these conditions hold, run that action. For
 example: when a bug is created, assign it to Ada.
 
 What an action does is not a rule's business. Ticketer has [three of its
-own](#actions), and [plugins](lua.md#actions) can offer more.
+own](#actions), and [plugins](lua-api.md#actions) can offer more.
 
 ## A rule
 
@@ -36,7 +36,7 @@ Enable it? [y/N]
 | Field | |
 | --- | --- |
 | `name` | Up to 64 letters, digits, dots, dashes and underscores. Unique in the file |
-| `on` | An [event](lua.md#events), such as `ticket.moved` |
+| `on` | An [event](lua-api.md#events), such as `ticket.moved` |
 | `when` | [Conditions](#conditions). Optional |
 | `run` | An [action](#actions) |
 | `config` | What the action needs to know. A table with fixed values |
@@ -79,7 +79,7 @@ which one has to fit: `priority = { "high", "urgent" }`.
   with an event it isn't for, an unknown type or priority, an empty list, or the same
   column in `from` and `to`.
 
-For anything else, `when` is a function. It gets the [event](lua.md#events), and the
+For anything else, `when` is a function. It gets the [event](lua-api.md#events), and the
 rule runs if it returns anything but `false` or `nil`.
 
 ```lua
@@ -108,7 +108,7 @@ ticketer.automation{
 
 A condition can look things up, but not change them. It has `ticketer.ticket.get` and
 `.list`, `ticketer.project.get` and `.list`, `ticketer.column.list` and `ticketer.log`,
-as [plugins do](lua.md#functions), with the same permissions, sandbox and
+as [plugins do](lua-api.md#functions), with the same permissions, sandbox and
 [limits](lua.md#limits). There is no `ticketer.config`. If the function fails, the run
 counts as failed and is [tried again](#when-something-fails). After 5 failures in a
 row, the whole file is stopped until it is reloaded.
@@ -118,12 +118,12 @@ row, the whole file is stopped until it is reloaded.
 | `run` | `config` | For | Permission |
 | --- | --- | --- | --- |
 | `ticket.move` | `status`, and `position` counted from 0 | `ticket.*`, but not `ticket.deleted` | `tickets:write` |
-| `ticket.update` | The fields to change, as for [`ticketer.ticket.update`](lua.md#tickets) | `ticket.*`, but not `ticket.deleted` | `tickets:write` |
+| `ticket.update` | The fields to change, as for [`ticketer.ticket.update`](lua-api.md#tickets) | `ticket.*`, but not `ticket.deleted` | `tickets:write` |
 | `webhook.post` | `url` | all events | `network:<host>` |
 | One of a plugin | Whatever the action takes, up to 64 KiB | `ticket.*` | `action:<name>` |
 
-- `webhook.post` sends the event as JSON, as [webhooks](../README.md#webhooks) do, but unsigned.
-  The rules for [requests of plugins](lua.md#http) hold here too. For a message in
+- `webhook.post` sends the event as JSON, as [webhooks](webhooks.md) do, but unsigned.
+  The rules for [requests of plugins](lua-api.md#http) hold here too. For a message in
   the form that a chat wants, use an action of a plugin.
 - An action of a plugin gets the ticket as it is now, not as it was at the event. After
   `ticket.deleted`, it gets the last state.
@@ -142,7 +142,7 @@ asks for more than you granted stops until you enable it again. What you decided
   you granted the plugin, which may be more than what the rule can do.
 - A rule that needs something the file doesn't ask for is a mistake: the file isn't
   loaded, and the error says what is missing.
-- Don't write a secret address in a rule. Use a [webhook](../README.md#webhooks), or a plugin
+- Don't write a secret address in a rule. Use a [webhook](webhooks.md), or a plugin
   that has it in `config.lua`.
 
 ## Mistakes
@@ -238,7 +238,7 @@ ticketer.automation{
 ```
 
 If all you want is each ticket that comes into a column, a
-[webhook](../README.md#webhooks) does it without a script, and signs what it sends.
+[webhook](webhooks.md) does it without a script, and signs what it sends.
 
 ### Create a branch on doing
 

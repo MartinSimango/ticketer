@@ -43,18 +43,17 @@ try {
     { cwd: work, env, stdout: process.stderr, stderr: process.stderr },
   );
   if (result) {
-    const { version, gitTag, notes } = result.nextRelease;
+    const { version, notes } = result.nextRelease;
     // A trailer after a BREAKING CHANGE counts as part of its text.
     const changes = notes.replace(/^Co-Authored-By: .*\n+/gim, "").trim();
-    if (process.argv[2]) writeFileSync(process.argv[2], `${changes}\n${downloads(gitTag)}`);
+    if (process.argv[2]) writeFileSync(process.argv[2], `${changes}\n${downloads()}`);
     console.log(version);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
 
-function downloads(tag) {
-  const page = `${repository.replace(/\.git$/, "")}/blob/${tag}`;
+function downloads() {
   return `
 ### Downloads
 
@@ -68,6 +67,6 @@ function downloads(tag) {
 | \`spec.yaml\` | The API of this version, to generate a client from |
 | \`checksums.txt\` | SHA-256 of all of these |
 
-[How to install](${page}/README.md#install), also about the warning macOS shows for the app.
+[How to install](https://martinsimango.github.io/ticketer/installation), also about the warning macOS shows for the app.
 `;
 }

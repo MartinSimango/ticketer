@@ -1,0 +1,26 @@
+---
+import { getEntry } from "astro:content";
+import Layout from "./Layout.astro";
+import { article } from "./links";
+import { base, groups, pages, repository, url, type Page } from "./nav";
+
+type Props = { page: Page };
+const { page } = Astro.props;
+const { rendered } = (await getEntry("docs", page.file))!;
+const sections = (rendered!.metadata!.headings as { depth: number; slug: string; text: string }[]).filter((h) => h.depth === 2);
+const group = groups.find((g) => g.pages.includes(page))?.title;
+const at = pages.indexOf(page);
+const [previous, next] = [pages[at - 1], pages[at + 1]];
+---
+
+<Layout title={page.title} description={page.description} page={page} sections={sections}>
+  <article class="article" data-pagefind-body data-pagefind-meta={`title:${page.title}`} set:html={article(rendered!.html, group)} />
+  <nav class="turn" aria-label="Previous and next page">
+    {previous && <a href={url(previous)} rel="prev"><span>Previous</span>{previous.title}</a>}
+    {next && <a href={url(next)} rel="next"><span>Next</span>{next.title}</a>}
+  </nav>
+  <footer>
+    <a href={`${repository}/edit/main/docs/${page.file}.md`}>Edit this page</a>
+    <a href={`${base}/${page.file}.md`}>View as Markdown</a>
+  </footer>
+</Layout>

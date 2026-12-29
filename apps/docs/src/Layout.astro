@@ -1,0 +1,94 @@
+---
+import { base, groups, repository, url, type Page } from "./nav";
+import "./style.css";
+
+type Props = { title: string; description?: string; page?: Page; sections?: { slug: string; text: string }[] };
+const { title, description, page, sections = [] } = Astro.props;
+const canonical = page && new URL(url(page), Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · Ticketer Docs</title>
+    {description && <meta name="description" content={description} />}
+    {canonical && <link rel="canonical" href={canonical} />}
+    {page && <link rel="alternate" type="text/markdown" href={`${base}/${page.file}.md`} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ticketer Docs" />
+    <meta property="og:title" content={title} />
+    {description && <meta property="og:description" content={description} />}
+    <meta property="og:image" content={new URL(`${base}/images/board.webp`, Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href={`${base}/logo.svg`} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={`${base}/icon-180.png`} />
+    <meta name="theme-color" content="#f7f8f9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1114" media="(prefers-color-scheme: dark)" />
+  </head>
+  <body data-base={base}>
+    <a class="skip" href="#content">Skip to the text</a>
+    <header>
+      <a class="brand" href={`${base}/`}><img src={`${base}/logo.svg`} alt="" width="28" height="28" />Ticketer</a>
+      <nav aria-label="Ticketer">
+        <a class="wide" href={`${base}/`} aria-current="true">Docs</a>
+        <a class="wide" href={`${repository}/releases`}>Releases<span aria-hidden="true">↗</span></a>
+        <a class="wide" href={repository}>GitHub<span aria-hidden="true">↗</span></a>
+        <a class="download" href={`${base}/installation`}>Download</a>
+        <button type="button" class="menu-toggle" aria-label="Menu" aria-expanded="false" aria-controls="menu">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7.25h13" /><path d="M3.5 12.75h13" /></svg>
+        </button>
+      </nav>
+    </header>
+    <div class="page">
+      <aside id="menu">
+        <button type="button" class="search-open">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75" /><path d="m10.5 10.5 3.25 3.25" /></svg>
+          Search<kbd>⌘K</kbd>
+        </button>
+        <nav aria-label="Documentation">
+          {
+            groups.map((group) => (
+              <div>
+                {group.title && <h2>{group.title}</h2>}
+                <ul>
+                  {group.pages.map((p) => (
+                    <li>
+                      <a href={url(p)} aria-current={p === page ? "page" : undefined}>{p.title}</a>
+                      {p === page && sections.length > 0 && (
+                        <ul class="sections">
+                          {sections.map((s) => <li><a href={`#${s.slug}`}>{s.text}</a></li>)}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          }
+          <div class="narrow">
+            <h2>Ticketer</h2>
+            <ul>
+              <li><a href={`${repository}/releases`}>Releases ↗</a></li>
+              <li><a href={repository}>GitHub ↗</a></li>
+            </ul>
+          </div>
+        </nav>
+      </aside>
+      <main id="content"><slot /></main>
+    </div>
+    <dialog class="search" aria-label="Search the docs">
+      <div class="search-field">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75" /><path d="m10.5 10.5 3.25 3.25" /></svg>
+        <input type="text" placeholder="Search" autocomplete="off" spellcheck="false" role="combobox" aria-label="Search" aria-expanded="false" aria-controls="results" aria-autocomplete="list" />
+        <button type="button">esc</button>
+      </div>
+      <ul id="results" role="listbox" aria-label="Results"></ul>
+      <p role="status"></p>
+    </dialog>
+    <script>
+      import "./script";
+    </script>
+  </body>
+</html>

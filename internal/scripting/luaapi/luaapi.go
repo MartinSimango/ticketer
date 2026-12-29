@@ -2,7 +2,7 @@
 // timers, actions and HTTP. It translates between Lua and the services; the rules live
 // in the services. scripting has the sandbox, the permissions and the limits.
 //
-// docs/lua.md is the reference for those who write plugins.
+// docs/lua-api.md is the reference for those who write plugins.
 package luaapi
 
 import (

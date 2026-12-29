@@ -28,15 +28,18 @@ func toReceiver(src, base, permission string) string {
 	return strings.NewReplacer("https://hooks.example.com", base, "network:hooks.example.com", permission).Replace(src)
 }
 
-// runOnce starts a script in lua.md that isn't a plugin.
+// runOnce starts a script in the documentation that isn't a plugin.
 const runOnce = "-- ticketer run"
 
-// examples are the scripts in lua.md, without those for config.lua: plugins,
+// examples are the scripts in lua.md and lua-api.md, without those for config.lua: plugins,
 // and scripts to run once.
 func examples(t *testing.T) (plugins, scripts []string) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(docs, "lua.md"))
+	guide, err := os.ReadFile(filepath.Join(docs, "lua.md"))
 	require.NoError(t, err)
+	reference, err := os.ReadFile(filepath.Join(docs, "lua-api.md"))
+	require.NoError(t, err)
+	b := append(guide, reference...)
 	for _, m := range regexp.MustCompile("(?s)```lua\n(.*?)```").FindAllStringSubmatch(string(b), -1) {
 		switch {
 		case strings.HasPrefix(m[1], "return"): // config.lua, see TestExamplePlugins
@@ -134,7 +137,7 @@ func TestDocumentation(t *testing.T) {
 
 // The reference must not leave out a function, nor name one that isn't there.
 func TestDocumentation_IsComplete(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(docs, "lua.md"))
+	b, err := os.ReadFile(filepath.Join(docs, "lua-api.md"))
 	require.NoError(t, err)
 	documented := map[string]bool{}
 	for _, m := range regexp.MustCompile("(?m)^\\| \\[`(ticketer\\.[a-z.]+)\\(").FindAllStringSubmatch(string(b), -1) {

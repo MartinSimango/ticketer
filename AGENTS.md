@@ -49,9 +49,11 @@ internal/
   wire/             dependency wiring and the run loop
   safetext/         makes text of others safe to print in a terminal
   testsupport/      test helpers: NewStore opens a fresh database, StartInTerminal runs a program in a pseudo-terminal
-docs/lua.md         the plugins' documentation, for those who write them
-docs/automations.md the same for automation rules
-docs/migrate.md     how to move from the old app to this one, and back
+docs/               the documentation, in Markdown, for GitHub and for the site
+  lua.md, lua-api.md   what plugins can do and call, for those who write them
+  automations.md    the same for automation rules
+  migrate.md        how to move from the old app to this one, and back; not on the site
+apps/docs/          the documentation site, on GitHub Pages: Astro; its own pnpm project
 assets/             the logo, which the icons in apps/web and src-tauri are made from
 apps/web/           the web UI: Vite, React Router, Tailwind; its own pnpm project
   src/api/          typed fetch client; schema.gen.ts is generated from the spec, don't edit
@@ -124,7 +126,7 @@ Every change writes its event in the same transaction, so there is never one wit
 
 ## Plugins
 
-`docs/lua.md` says what plugins can do and which limits they have; keep it true. `scripting.Manager` finds, loads, reloads and stops them, and keeps what the user granted in `config/plugins.json`. `scripting.Actions` has the actions of those that run.
+`docs/lua.md` says what plugins can do and which limits they have, and `docs/lua-api.md` what they can call; keep them true. `scripting.Manager` finds, loads, reloads and stops them, and keeps what the user granted in `config/plugins.json`. `scripting.Actions` has the actions of those that run.
 
 - **A new function** for plugins is a `scripting.Function` from an `API`, given to `NewManager` in `internal/wire/wire.go`. An `API` is called once for each loaded version, so state belongs in its closure. Set `Permission`, or check with `Plugin.Require` or `RequireNetwork`. Return an error for an ordinary failure (the script gets `nil, message`) and `Raise(err)` for a mistake in the script. `Call` must return soon after its `ctx` ends: otherwise the plugin is given up.
 - **Whatever calls a plugin** (events, timers, actions) starts and stops with `Plugin.WhileRunning`, never directly: a version that fails to load must leave nothing behind. Call the script with `Callback.Call`. What the script changes has the plugin as its origin, and the depth of `ctx` plus one: for a call because of an event, pass `events.WithOrigin(ctx, e.Origin, e.Depth)`; for a request by a person, nothing.
@@ -133,7 +135,7 @@ Every change writes its event in the same transaction, so there is never one wit
 - **`ticketer run`** (`Manager.Run`) is a `Plugin` with `once` set. It has no hooks: mark a function that has the script called later as `Lasting`. What the script logs, throws or contains goes to the caller and never to the log.
 - `Callback.Retry` is for calling again after a failure. It doesn't count towards the failures in a row that stop a plugin, or one bad event would.
 - **`luaapi` only translates.** Arguments are decoded into the generated `api` types, so fields are the API's. A result or event must not tell a plugin what it may not read: see `written` and `eventPermissions`, which needs an entry for each new event type.
-- The scripts in `docs/lua.md` and `docs/plugins/` run in the tests. A new function needs a row in the table of functions and an example.
+- The scripts in `docs/lua.md`, `docs/lua-api.md` and `docs/plugins/` run in the tests. A new function needs a row in the table of functions and an example.
 - An event consumer that gets `ErrStopped` waits for its `ctx` to end and returns that error: the plugin is about to be removed, and the event then counts as not delivered instead of failed.
 - An error of `Callback.Call` can hold ticket contents. Don't store it as a consumer's error; the plugin's status has it.
 - **Nothing of a plugin runs before the user enabled it.** `luavm.Declaration` reads the name and permissions from the syntax tree. `Enable` takes the exact permissions the user saw.
@@ -189,7 +191,7 @@ Stop its daemon afterwards: `ticketer daemon stop` with the same variables.
 - API calls go through the model's queue (`reload`, `write`), which runs one at a time, in order. An event only makes it read the project again. Moves show at once (`moves`) and are undone if they fail.
 - The cursor belongs to a ticket's id, not to a place, and a form keeps what was typed whatever happens: a failed save, a deleted ticket, a stopped daemon.
 - Draw text only with `m.line`, `m.cut` or `m.wrap`. They clean it and measure it the way the terminal does; text drawn otherwise can break the layout or the terminal. Colours only repeat what shows without them, and `TestStyles` checks their contrast.
-- A new key goes in `help`, in the README and in the tests. The unit tests run the model against the real API without a terminal, and check the size and the characters of the screen after each step (`ui.check`). The integration tests run the binary in a pseudo-terminal, wait for text instead of sleeping, and check that the terminal is restored.
+- A new key goes in `help`, in `docs/terminal-ui.md` and in the tests. The unit tests run the model against the real API without a terminal, and check the size and the characters of the screen after each step (`ui.check`). The integration tests run the binary in a pseudo-terminal, wait for text instead of sleeping, and check that the terminal is restored.
 
 ## Commands
 
@@ -223,18 +225,28 @@ Every test file needs a build tag; plain `go test ./...` runs nothing. Tests use
 
 Never install the real LaunchAgent from a test or while developing. Test builds use another label: `-ldflags "-X github.com/MartinSimango/ticketer/internal/daemon.label=com.ticketer.daemon.test"`.
 
+## Documentation
+
+https://martinsimango.github.io/ticketer/ shows the files in `docs/`. The README stays short: it says what Ticketer is, how to install it and how to start. Everything else goes in `docs/`, in the same change as the code.
+
+- **A new page** needs a line in `apps/docs/src/nav.ts`, or the build fails.
+- **Links** are those that work on GitHub, such as `lua.md#limits` and `../api/spec.yaml`; `src/links.ts` turns them into links for the site. `check.mjs` fails on a broken one.
+- **Try it** in `apps/docs` with `pnpm install` and `pnpm dev`. Search needs a finished site: `pnpm build && pnpm preview`.
+- `.github/workflows/docs.yaml` publishes it after each push to `main` that changes it. Don't wait for a release, so describe only what is on `main`.
+- The colours are at the top of `src/style.css`, for light and dark.
+
 ## Releases
 
 `.github/workflows/release.yaml` runs after CI has passed for a push to `main`. semantic-release picks the next version from the commits since the last tag: `fix` and `perf` raise the last number, and `feat` the middle one. So does `!` or `BREAKING CHANGE` until 1.0.0, by a rule in `.releaserc.yaml`; without that rule it raises the first. If there is none of these, nothing is released. Versions count from the tag `v0.0.0` on the first commit, as in giglink: never delete it, or the next release is 1.0.0. It builds the commit that CI tested, checks every file on every platform, and publishes last.
 
 - **One version.** `VERSION` in the Makefile goes into the program, `/health`, the app and the spec: `1.2.3`, without a `v`. No file has it, so a release changes no source, needs no commit, and can't start another. The release notes on GitHub are the changelog.
 - **`info.version`** in `api/spec.yaml` stays `0.0.0`. `api.Versioned` fills it in for `/openapi.yaml` and for the `spec.yaml` of a release.
-- **The names of the files** are part of README, `docs/migrate.md` and links to `releases/latest/download/`: don't change them. A new one also goes in `release/check.sh`, `publish.sh` and `plan.mjs`.
+- **The names of the files** are part of README, `docs/installation.md`, `docs/migrate.md` and links to `releases/latest/download/`: don't change them. A new one also goes in `release/check.sh`, `publish.sh` and `plan.mjs`.
 - **Licences of others:** `release/licenses.mjs` makes `THIRD_PARTY_LICENSES.txt`, for the archives and the app, from what is linked in. It stops a release if something has no licence file or a licence that isn't on its list. Read the licence, then add an exception with its reason, or don't use the package.
 - **Try it** with `make release-dry-run`, on a Mac; `TAURI_FLAGS` as for `make app`. On GitHub, run the workflow by hand, or push a branch `release-dry-run/<name>`. Neither publishes. `make -s release-plan` prints the next version.
 - **If a release fails,** there is no tag, at most a draft. Run the failed jobs again, or push the fix: the next release gets the same version and removes the draft.
 - **In the workflow:** only the job `publish` may write, and it runs nothing but `release/publish.sh`. Pin actions to a commit, and pass values to scripts as environment variables, never with `${{ }}` inside `run`. Use no caches.
-- **Signing:** the app is signed ad hoc, so macOS warns about it. To change that, with a paid Apple developer account, Tauri reads `APPLE_CERTIFICATE` (a Developer ID Application certificate, as base64 of its .p12), `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY`, and for notarisation `APPLE_ID`, `APPLE_PASSWORD` (an app-specific one) and `APPLE_TEAM_ID`. Make them secrets of the job `app` only, remove `signingIdentity` from `tauri.conf.json`, and correct what README says about the first start.
+- **Signing:** the app is signed ad hoc, so macOS warns about it. To change that, with a paid Apple developer account, Tauri reads `APPLE_CERTIFICATE` (a Developer ID Application certificate, as base64 of its .p12), `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY`, and for notarisation `APPLE_ID`, `APPLE_PASSWORD` (an app-specific one) and `APPLE_TEAM_ID`. Make them secrets of the job `app` only, remove `signingIdentity` from `tauri.conf.json`, and correct what `docs/installation.md` and README say about the first start.
 
 ## Commits
 

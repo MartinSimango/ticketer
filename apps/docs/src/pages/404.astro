@@ -1,0 +1,11 @@
+---
+import Layout from "../Layout.astro";
+import { base } from "../nav";
+---
+
+<Layout title="Page not found">
+  <article class="article">
+    <h1>Page not found</h1>
+    <p>There is nothing at this address. <a href={`${base}/`}>Start here</a>, or search.</p>
+  </article>
+</Layout>
