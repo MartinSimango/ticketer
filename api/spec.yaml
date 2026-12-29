@@ -1,7 +1,9 @@
 openapi: 3.0.3
 info:
   title: Ticketer API
-  version: 0.1.0
+  # The version of Ticketer. It is 0.0.0 in the repository only: the daemon and
+  # each release fill in their own.
+  version: 0.0.0
   description: >
     HTTP API of the Ticketer daemon, a local-first, programmable Kanban board.
     This file is the source of truth: `make generate` produces the Go server

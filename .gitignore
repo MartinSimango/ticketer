@@ -16,8 +16,9 @@ tickets.db-wal
 *.log
 .env*
 
-# Binary, development data and test output
+# Binary, release files, development data and test output
 /ticketer
+/dist/
 /.data/
 *.test
 *.out

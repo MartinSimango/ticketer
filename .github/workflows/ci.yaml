@@ -26,7 +26,7 @@ jobs:
 
       - name: gofmt
         run: |
-          unformatted="$(gofmt -l api apps/web/*.go cmd db internal)"
+          unformatted="$(gofmt -l api apps/web/*.go cmd db internal release)"
           if [ -n "$unformatted" ]; then
             echo "These files need gofmt:"
             echo "$unformatted"

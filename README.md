@@ -24,27 +24,125 @@ reorder, hide and delete columns.
 
 ## Install
 
-There are no releases yet, so build it. It runs on macOS and Linux. You need Go
-1.27, Node 24 and pnpm:
+Download it from the
+[latest release](https://github.com/MartinSimango/ticketer/releases/latest). It
+needs nothing else, neither Go nor Node.
+
+| File                          | For                                               |
+|-------------------------------|---------------------------------------------------|
+| `Ticketer.dmg`                | Any Mac: the [Mac app](#mac-app), with the `ticketer` program inside |
+| `ticketer-macos-arm64.tar.gz` | The program alone, for a Mac with Apple silicon   |
+| `ticketer-macos-amd64.tar.gz` | The same, for a Mac with an Intel processor       |
+| `ticketer-linux-amd64.tar.gz` | Linux on a 64-bit PC (`uname -m` says `x86_64`)   |
+| `ticketer-linux-arm64.tar.gz` | Linux on 64-bit ARM (`aarch64`)                   |
+
+### With the app, on a Mac
+
+1. Download `Ticketer.dmg`, and [`checksums.txt`](#check-a-download) if you want to
+   check it.
+2. Open it, and drag Ticketer to Applications.
+3. Open Ticketer from Applications. macOS refuses, because the app isn't signed
+   with an Apple developer certificate, so Apple hasn't checked it. Choose
+   **Done**, not **Move to Trash**.
+4. Open System Settings → **Privacy & Security**, scroll down to **Security**, and
+   click **Open Anyway** next to the message about Ticketer. Confirm with your
+   password. The button is there for about an hour after step 3.
+
+macOS remembers this until you install another version. Right-click → **Open**,
+which older versions of macOS had for this, no longer works since macOS 15. If you
+prefer the terminal, this takes the mark off that makes macOS check a download, and
+replaces steps 3 and 4. Only do it if you trust the file:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Ticketer.app
+```
+
+For the `ticketer` command in the terminal, choose **Ticketer → Install
+“ticketer” Command in PATH** in the app.
+
+### The program alone
+
+This is for a Mac with Apple silicon; for others, change the name of the file:
+
+```bash
+curl -fLO https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-macos-arm64.tar.gz
+tar -xzf ticketer-macos-arm64.tar.gz ticketer
+mkdir -p ~/.local/bin
+mv ticketer ~/.local/bin/
+ticketer version
+```
+
+The archive also holds `THIRD_PARTY_LICENSES.txt`, the licences of the software that
+Ticketer contains. The command above leaves it there. In the Mac app it is in
+`Contents/Resources`.
+
+If the shell doesn't find `ticketer`, `~/.local/bin` isn't on your PATH. For zsh,
+add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc`, and open a new terminal.
+
+macOS doesn't stop a program that you download and unpack in the terminal, as here.
+If you unpack it in the Finder it does, and step 4 above helps.
+
+### Check a download
+
+In the folder with the download:
+
+```bash
+curl -fLO https://github.com/MartinSimango/ticketer/releases/latest/download/checksums.txt
+shasum -a 256 --ignore-missing -c checksums.txt
+```
+
+It must say `OK` after the name of your file. On Linux without `shasum`, use
+`sha256sum` instead of `shasum -a 256`.
+
+### Build it
+
+You need Go 1.27, Node 24 and pnpm:
 
 ```bash
 git clone https://github.com/MartinSimango/ticketer.git
 cd ticketer
 make build
-```
-
-This makes `./ticketer`, one file with everything in it, including the web UI. It
-needs neither Go nor Node to run, so put it wherever you like. To run it as
-`ticketer`, as the examples below do, link it into `~/.local/bin`:
-
-```bash
 ./ticketer link
 ```
 
-It says what to do if that folder isn't on your PATH.
+This makes `./ticketer`, one file with everything in it, and links it into
+`~/.local/bin`. `link` says what to do if that folder isn't on your PATH.
 
-On a Mac you can build the [Mac app](#mac-app) instead, which has the same
-`ticketer` inside.
+### Upgrade
+
+Your tickets and settings stay. A new version may change the database when it first
+starts, so if you may want to go back, [copy it](#data-and-settings) first.
+
+**The Mac app:** quit it, and drag the new one to Applications, over the old one.
+macOS asks again, as the first time. The daemon of the old version is still running
+then: when you open the app it says so, and offers to restart it. If you say no, it
+goes on with the old one.
+
+**The program alone:** put the new one in place of the old one, as above. The
+daemon runs the old one until you restart it:
+
+```bash
+ticketer daemon restart
+ticketer daemon status    # shows the version that runs
+```
+
+Programs that use Ticketer over MCP carry on by themselves.
+
+### Uninstall
+
+```bash
+ticketer daemon uninstall               # only on a Mac: no longer start at login
+ticketer daemon stop
+claude mcp remove --scope user ticketer # if you added it to Claude Code
+rm ~/.local/bin/ticketer                # the program, or the link to it
+```
+
+Then move Ticketer.app to the Trash, if you have it.
+
+**Your tickets stay**, in the [data folder](#data-and-settings), and a later
+Ticketer finds them there. To get rid of them too, delete that folder; there is no
+other copy. Your plugins are in `~/.config/ticketer`, and the app leaves a few small
+files in folders called `com.ticketer.ticketer` in `~/Library`.
 
 ## Start
 
@@ -93,19 +191,8 @@ themselves.
 
 ## Mac app
 
-A window for the daemon's page, with the whole `ticketer` program inside. To build
-it you also need Rust 1.90 or later:
-
-```bash
-make app
-```
-
-This makes, in `src-tauri/target/release/bundle`:
-
-```
-macos/Ticketer.app       about 40 MB
-dmg/Ticketer_*.dmg       about 19 MB
-```
+A window for the daemon's page, with the whole `ticketer` program inside.
+[Install](#install) says how to get it.
 
 - If the daemon runs, the app opens its page. If not, it offers to start it, and
   if that fails it says why and where the log is.
@@ -120,8 +207,12 @@ dmg/Ticketer_*.dmg       about 19 MB
   link to Ticketer.app. The link breaks if you move the app: choose the menu item
   again.
 
-> The app isn't signed with an Apple developer certificate, so macOS may refuse to
-> open a copy that came from another computer. Right-click the app → **Open**.
+To build it yourself you also need Rust 1.90 or later. This makes the app for your
+kind of Mac, and its DMG, in `src-tauri/target/release/bundle`:
+
+```bash
+make app
+```
 
 ## Command line
 
@@ -214,7 +305,7 @@ For **Claude Code**, add the server once, for all projects:
 claude mcp add --scope user ticketer -- /absolute/path/to/ticketer mcp
 ```
 
-The path is that of the program you built, or
+The path is what `command -v ticketer` prints, or
 `/Applications/Ticketer.app/Contents/MacOS/ticketer` for the Mac app. Call it
 `ticketer`, because that name is part of the tools' names.
 
@@ -282,12 +373,18 @@ curl http://127.0.0.1:7331/api/v1/tickets -H 'Content-Type: application/json' \
 ```
 
 [`api/spec.yaml`](api/spec.yaml) (OpenAPI 3.0) describes all of it. The daemon
-serves it at `/openapi.yaml`, and it is public, so you can generate a client from
-it directly:
+serves it at `/openapi.yaml`, and each release has the `spec.yaml` of its version. So
+you can generate a client for the version you use, for example in Go or TypeScript:
 
+```bash
+curl -fLO https://github.com/MartinSimango/ticketer/releases/download/v0.1.0/spec.yaml
+go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.5.1 \
+  -generate types,client -package ticketer spec.yaml > ticketer.gen.go
+npx openapi-typescript@7.13.0 spec.yaml -o ticketer.d.ts
 ```
-https://raw.githubusercontent.com/MartinSimango/ticketer/main/api/spec.yaml
-```
+
+Its `info.version` is the version of Ticketer. In the repository that is always
+0.0.0.
 
 The API has no authentication, so the daemon listens on 127.0.0.1 only and
 answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`. Web pages

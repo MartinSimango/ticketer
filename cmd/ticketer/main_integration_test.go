@@ -104,7 +104,8 @@ func TestServe(t *testing.T) {
 			}, health)
 			status, served := get(t, base+"/openapi.yaml")
 			assert.Equal(t, http.StatusOK, status)
-			assert.Equal(t, string(spec.Spec), served)
+			assert.Equal(t, string(spec.Versioned("v9.9.9-test")), served)
+			assert.Contains(t, served, "\n  version: \"v9.9.9-test\"\n")
 
 			require.NoError(t, cmd.Process.Signal(sig))
 			select {

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 
+	spec "github.com/MartinSimango/ticketer/api"
 	"github.com/MartinSimango/ticketer/internal/daemon"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/server/middleware"
@@ -40,14 +41,17 @@ type Pinger interface {
 
 // Handler answers the API's requests.
 type Handler struct {
-	svc Services
-	db  Pinger
+	svc  Services
+	db   Pinger
+	spec []byte
 }
 
 var _ api.ServerInterface = (*Handler)(nil)
 
 // NewHandler builds the Handler.
-func NewHandler(svc Services, db Pinger) *Handler { return &Handler{svc: svc, db: db} }
+func NewHandler(svc Services, db Pinger) *Handler {
+	return &Handler{svc: svc, db: db, spec: spec.Versioned(svc.Instance.Version)}
+}
 
 // Routes mounts the generated OpenAPI routes.
 func (h *Handler) Routes() http.Handler {

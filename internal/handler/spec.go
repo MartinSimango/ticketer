@@ -1,13 +1,9 @@
 package handler
 
-import (
-	"net/http"
+import "net/http"
 
-	spec "github.com/MartinSimango/ticketer/api"
-)
-
-// GetOpenapiSpec handles GET /openapi.yaml.
+// GetOpenapiSpec handles GET /openapi.yaml. The spec has the daemon's version.
 func (h *Handler) GetOpenapiSpec(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/yaml")
-	_, _ = w.Write(spec.Spec)
+	_, _ = w.Write(h.spec)
 }

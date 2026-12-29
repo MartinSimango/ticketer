@@ -6,6 +6,7 @@ go 1.27.0
 ignore (
 	./apps/web/node_modules
 	./node_modules
+	./release/node_modules
 	./src-tauri
 )
 

@@ -58,6 +58,7 @@ apps/web/           the web UI: Vite, React Router, Tailwind; its own pnpm proje
   src/store/        server state: one store per project, plus the project list
   e2e/              Playwright tests against a real daemon
   web.go, dist*.go  Go package that embeds dist, with the webui build tag only
+release/            what a release needs: next version, licences, archives, checks, publishing
 src-tauri/          the desktop app: a window for the daemon's page, with `ticketer` inside
   src/flow.rs       what the app decides, as plain functions; main.rs does it, cli.rs asks ticketer
   start/            the start screen: static files, no build step
@@ -170,7 +171,7 @@ Every change writes its event in the same transaction, so there is never one wit
 - Pages from the daemon get no Tauri commands. `capabilities/start.json` covers only the start screen: never add `remote` to it, nor a permission the start screen doesn't need. A new command also goes in `build.rs`.
 - The page reconnects by itself and keeps what the user is typing. So the app never reloads it, and leaves it only if the daemon has been gone for `flow::GRACE` or is back at another address.
 - The daemon outlives the app. Never start it in any other way than `ticketer daemon start`, which gives it its own session.
-- The version comes from git, through the Makefile; the one in `Cargo.toml` is a placeholder.
+- The version comes from the Makefile, like that of everything; see [Releases](#releases). The one in `Cargo.toml` is a placeholder.
 - The program in the app is `ticketer`, so the app's own executable is `ticketer-desktop`: both are in `Contents/MacOS`.
 - To try the app, build it as "Ticketer Test" and run its executable, with its own data and port. Set `HOME` to a temporary directory too if you use the menu item, which writes to `~/.local/bin`:
 
@@ -203,6 +204,7 @@ make generate           # regenerate code after a spec change
 make lint-spec          # spectral
 make test               # unit tests        (//go:build unit)
 make test-integration   # integration tests (//go:build integration)
+make release-dry-run    # every file of a release, in ./dist; publishes nothing
 ```
 
 In `apps/web`:
@@ -220,6 +222,19 @@ E2E_BASE_URL=http://127.0.0.1:7399 pnpm e2e   # against a running throwaway serv
 Every test file needs a build tag; plain `go test ./...` runs nothing. Tests use their own data directory and a free port.
 
 Never install the real LaunchAgent from a test or while developing. Test builds use another label: `-ldflags "-X github.com/MartinSimango/ticketer/internal/daemon.label=com.ticketer.daemon.test"`.
+
+## Releases
+
+`.github/workflows/release.yaml` runs after CI has passed for a push to `main`. semantic-release picks the next version from the commits since the last tag: `fix` and `perf` raise the last number, and `feat` the middle one. So does `!` or `BREAKING CHANGE` until 1.0.0, by a rule in `.releaserc.yaml`; without that rule it raises the first. If there is none of these, nothing is released. Versions count from the tag `v0.0.0` on the first commit, as in giglink: never delete it, or the next release is 1.0.0. It builds the commit that CI tested, checks every file on every platform, and publishes last.
+
+- **One version.** `VERSION` in the Makefile goes into the program, `/health`, the app and the spec: `1.2.3`, without a `v`. No file has it, so a release changes no source, needs no commit, and can't start another. The release notes on GitHub are the changelog.
+- **`info.version`** in `api/spec.yaml` stays `0.0.0`. `api.Versioned` fills it in for `/openapi.yaml` and for the `spec.yaml` of a release.
+- **The names of the files** are part of README, `docs/migrate.md` and links to `releases/latest/download/`: don't change them. A new one also goes in `release/check.sh`, `publish.sh` and `plan.mjs`.
+- **Licences of others:** `release/licenses.mjs` makes `THIRD_PARTY_LICENSES.txt`, for the archives and the app, from what is linked in. It stops a release if something has no licence file or a licence that isn't on its list. Read the licence, then add an exception with its reason, or don't use the package.
+- **Try it** with `make release-dry-run`, on a Mac; `TAURI_FLAGS` as for `make app`. On GitHub, run the workflow by hand, or push a branch `release-dry-run/<name>`. Neither publishes. `make -s release-plan` prints the next version.
+- **If a release fails,** there is no tag, at most a draft. Run the failed jobs again, or push the fix: the next release gets the same version and removes the draft.
+- **In the workflow:** only the job `publish` may write, and it runs nothing but `release/publish.sh`. Pin actions to a commit, and pass values to scripts as environment variables, never with `${{ }}` inside `run`. Use no caches.
+- **Signing:** the app is signed ad hoc, so macOS warns about it. To change that, with a paid Apple developer account, Tauri reads `APPLE_CERTIFICATE` (a Developer ID Application certificate, as base64 of its .p12), `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY`, and for notarisation `APPLE_ID`, `APPLE_PASSWORD` (an app-specific one) and `APPLE_TEAM_ID`. Make them secrets of the job `app` only, remove `signingIdentity` from `tauri.conf.json`, and correct what README says about the first start.
 
 ## Commits
 

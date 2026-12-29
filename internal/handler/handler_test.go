@@ -52,7 +52,7 @@ func TestHandler_GetOpenapiSpec(t *testing.T) {
 	rec := serve(http.MethodGet, "/openapi.yaml")
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "application/yaml", rec.Header().Get("Content-Type"))
-	assert.Equal(t, string(spec.Spec), rec.Body.String())
+	assert.Equal(t, string(spec.Versioned("v1.2.3")), rec.Body.String())
 }
 
 func TestHandler_UnroutedRequestsGetJSONErrors(t *testing.T) {

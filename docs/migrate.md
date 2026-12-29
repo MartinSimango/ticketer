@@ -35,24 +35,44 @@ If you set `TICKETER_DATA_DIR` for the old Ticketer, use that folder for `data`
 and keep the variable set. If you chose another database file in its settings, or
 with `TICKETER_DB`, use that file for `old`, and its name in `copy`.
 
-## 1. Build the new one
+## 1. Get the new one
 
-*Changes nothing outside the folder you build in.*
+*Changes nothing outside the folder you are in.*
 
-You need Go 1.27, Node 24, pnpm and Rust 1.90 or later. Clone into a **new**
-folder:
+Either download it, or build it. Both set `from`, the new app, and `setup`, the
+program in it, for the next steps.
+
+**Download** the latest release into an empty folder. `shasum` must say
+`Ticketer.dmg: OK`. `hdiutil` opens the disk image, without a window. macOS 27 says
+that it is deprecated, but it works:
+
+```bash
+curl -fLO https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer.dmg
+curl -fLO https://github.com/MartinSimango/ticketer/releases/latest/download/checksums.txt
+shasum -a 256 --ignore-missing -c checksums.txt
+hdiutil attach -nobrowse Ticketer.dmg
+from=/Volumes/Ticketer/Ticketer.app
+setup="$from/Contents/MacOS/ticketer"
+"$setup" version
+```
+
+If you download it with a browser instead, macOS refuses to open the app in step 6.
+The [README](../README.md#with-the-app-on-a-mac) says how to allow it.
+
+**Or build** it, with Go 1.27, Node 24, pnpm and Rust 1.90 or later. Clone into a
+**new** folder:
 
 ```bash
 git clone https://github.com/MartinSimango/ticketer.git ticketer-new
 cd ticketer-new
 make app
+from="$PWD/src-tauri/target/release/bundle/macos/Ticketer.app"
+setup="$from/Contents/MacOS/ticketer"
 ```
 
 Don't pull in a folder you already have if the old Ticketer runs from it. It does
 if its MCP entry or its `ticketer` command points there: the files they need are
 gone after a pull. Commit `20d0429` still has them.
-
-Stay in this folder for the next steps.
 
 ## 2. Close everything that uses the old one
 
@@ -113,7 +133,7 @@ It must say `ok` and the number of tickets you expect. The copy includes
 appear next to the old database: SQLite makes them when a program reads it.*
 
 ```bash
-./ticketer import --from "$old" --dry-run
+"$setup" import --from "$old" --dry-run
 ```
 
 It checks every ticket and shows the counts per project and status. If a ticket
@@ -127,13 +147,13 @@ The checksums show later that the old database is still the same:
 
 ```bash
 shasum "$old" > "$backup/tickets.sum"
-./ticketer import --from "$old"
+"$setup" import --from "$old"
 shasum -c "$backup/tickets.sum"
 ```
 
 The last command must say `OK`.
 
-If the import says that Ticketer is running, stop it with `./ticketer daemon stop`.
+If the import says that Ticketer is running, stop it with `"$setup" daemon stop`.
 If it says that the database already has projects, somebody has used the new
 Ticketer before. Look at what is in there first. If you don't need it, stop
 Ticketer, move the files that start with `ticketer.db` out of the data folder, and
@@ -161,14 +181,20 @@ From here on the old MCP entry no longer works, so do step 7 right after.
 
 ```bash
 mv "$app" "$backup/Ticketer.app"
-ditto src-tauri/target/release/bundle/macos/Ticketer.app "$app"
+ditto "$from" "$app"
 "$new" daemon start
 "$new" project list
 ```
 
 If macOS doesn't let the terminal change apps, do the first two in the Finder:
-move the old app to the backup folder, then the new one from
-`src-tauri/target/release/bundle/macos` to Applications.
+move the old app to the backup folder, then the new one, which is where `echo "$from"`
+says, to Applications.
+
+If you downloaded it, the disk image is no longer needed:
+
+```bash
+hdiutil detach /Volumes/Ticketer
+```
 
 Open Ticketer.app and look at a few tickets, above all long ones.
 
