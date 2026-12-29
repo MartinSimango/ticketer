@@ -25,13 +25,18 @@ lint-spec:
 
 ### TESTING
 
-.PHONY: test test-integration
+.PHONY: test test-integration record-mcp-contract
 
 test:
 	go run gotest.tools/gotestsum@v1.13.0 --format testdox -- -race -cover -tags=unit ./...
 
 test-integration:
 	go run gotest.tools/gotestsum@v1.13.0 --format testdox -- -race -cover -tags=integration ./...
+
+# Asks the TypeScript MCP server for the answers that the contract test
+# expects. Needs Node and pnpm install.
+record-mcp-contract:
+	go test -tags=integration ./internal/mcp -run TestContract -count=1 -record
 
 ### SWAGGER
 

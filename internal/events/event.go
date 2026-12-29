@@ -52,8 +52,11 @@ func FromRow(row db.Event) (api.Event, error) {
 	return e, nil
 }
 
-// OriginAPI is the origin of changes by people and agents.
-const OriginAPI = "api"
+// The origins of changes by people and agents.
+const (
+	OriginAPI = "api" // over HTTP
+	OriginMCP = "mcp"
+)
 
 type cause struct {
 	origin string

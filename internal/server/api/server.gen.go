@@ -132,7 +132,7 @@ type Event struct {
 	// Id A whole number that is higher for later events. Compare ids as numbers, not as text
 	Id string `json:"id"`
 
-	// Origin Who made the change. `api` for people and agents, over HTTP or MCP; `plugin:<name>` for scripts
+	// Origin How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for scripts
 	Origin string `json:"origin"`
 
 	// Project Key of the project it happened in, if any

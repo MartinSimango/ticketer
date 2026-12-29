@@ -1,0 +1,990 @@
+{
+  "tools": [
+    {
+      "name": "list_projects",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_project",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "delete_project",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_tickets",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "under_review",
+              "done"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_ticket",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_tickets",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "under_review",
+              "done"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_labels",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_ticket",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "assignee": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "priority": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "under_review",
+              "done"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "story",
+              "task",
+              "bug",
+              "epic"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "update_ticket",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "assignee": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "priority": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "under_review",
+              "done"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "story",
+              "task",
+              "bug",
+              "epic"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "delete_ticket",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "tool": "list_projects",
+      "arguments": {},
+      "text": "[]",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {},
+      "text": "[]",
+      "isError": false
+    },
+    {
+      "tool": "list_labels",
+      "arguments": {},
+      "text": "[]",
+      "isError": false
+    },
+    {
+      "tool": "create_project",
+      "arguments": {
+        "key": "app",
+        "name": "  Mobile App "
+      },
+      "text": "{\n  \"id\": \"PROJ-1\",\n  \"key\": \"APP\",\n  \"name\": \"Mobile App\",\n  \"created_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_project",
+      "arguments": {
+        "key": " WEB",
+        "name": "Web <Shop> & \"Café\""
+      },
+      "text": "{\n  \"id\": \"PROJ-2\",\n  \"key\": \"WEB\",\n  \"name\": \"Web <Shop> & \\\"Café\\\"\",\n  \"created_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_project",
+      "arguments": {
+        "key": "WEB",
+        "name": "Again"
+      },
+      "text": "{\n  \"error\": \"Project key already exists: WEB\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_project",
+      "arguments": {
+        "key": "1X",
+        "name": "Bad key"
+      },
+      "text": "{\n  \"error\": \"key must be 2-10 chars, start with a letter, and be alphanumeric (e.g. WEB)\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_project",
+      "arguments": {
+        "key": "X",
+        "name": "Short key"
+      },
+      "text": "{\n  \"error\": \"key must be 2-10 chars, start with a letter, and be alphanumeric (e.g. WEB)\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_project",
+      "arguments": {
+        "key": "OK",
+        "name": "  "
+      },
+      "text": "{\n  \"error\": \"name is required\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "list_projects",
+      "arguments": {},
+      "text": "[\n  {\n    \"id\": \"PROJ-1\",\n    \"key\": \"APP\",\n    \"name\": \"Mobile App\",\n    \"created_at\": \"<time>\"\n  },\n  {\n    \"id\": \"PROJ-2\",\n    \"key\": \"WEB\",\n    \"name\": \"Web <Shop> & \\\"Café\\\"\",\n    \"created_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {
+        "project": "WEB"
+      },
+      "text": "[]",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "APP",
+        "title": "  Plan the launch  "
+      },
+      "text": "{\n  \"id\": \"APP-001\",\n  \"project_id\": \"PROJ-1\",\n  \"title\": \"Plan the launch\",\n  \"description\": \"\",\n  \"type\": \"task\",\n  \"status\": \"backlog\",\n  \"priority\": \"medium\",\n  \"assignee\": \"\",\n  \"labels\": [],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "assignee": "Ada",
+        "description": "Steps:\n\n1. Open C:\\shop\t\n2. if (a < b && c > d) { fail() }\n\u2028\u0001 ünï 🎟️",
+        "labels": [
+          "frontend",
+          " Auth ",
+          "auth",
+          "",
+          "FRONTEND"
+        ],
+        "priority": "urgent",
+        "project": "web",
+        "status": "todo",
+        "title": "Fix <login> & \"signup\"",
+        "type": "bug"
+      },
+      "text": "{\n  \"id\": \"WEB-001\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Fix <login> & \\\"signup\\\"\",\n  \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n  \"type\": \"bug\",\n  \"status\": \"todo\",\n  \"priority\": \"urgent\",\n  \"assignee\": \"Ada\",\n  \"labels\": [\n    \"frontend\",\n    \"Auth\"\n  ],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "labels": [
+          "frontend",
+          "phase-1"
+        ],
+        "priority": "low",
+        "project": "PROJ-2",
+        "title": "Checkout",
+        "type": "epic"
+      },
+      "text": "{\n  \"id\": \"WEB-002\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Checkout\",\n  \"description\": \"\",\n  \"type\": \"epic\",\n  \"status\": \"backlog\",\n  \"priority\": \"low\",\n  \"assignee\": \"\",\n  \"labels\": [\n    \"frontend\",\n    \"phase-1\"\n  ],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "labels": [
+          "phase-1"
+        ],
+        "priority": "high",
+        "project": "WEB",
+        "status": "todo",
+        "title": "Search page",
+        "type": "story"
+      },
+      "text": "{\n  \"id\": \"WEB-003\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Search page\",\n  \"description\": \"\",\n  \"type\": \"story\",\n  \"status\": \"todo\",\n  \"priority\": \"high\",\n  \"assignee\": \"\",\n  \"labels\": [\n    \"phase-1\"\n  ],\n  \"position\": 1,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "description": "",
+        "labels": [],
+        "priority": "medium",
+        "project": "WEB",
+        "status": "done",
+        "title": "Ship it",
+        "type": "task"
+      },
+      "text": "{\n  \"id\": \"WEB-004\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Ship it\",\n  \"description\": \"\",\n  \"type\": \"task\",\n  \"status\": \"done\",\n  \"priority\": \"medium\",\n  \"assignee\": \"\",\n  \"labels\": [],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "colour": "unknown arguments are ignored",
+        "project": "WEB",
+        "status": "under_review",
+        "title": "Review it"
+      },
+      "text": "{\n  \"id\": \"WEB-005\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Review it\",\n  \"description\": \"\",\n  \"type\": \"task\",\n  \"status\": \"under_review\",\n  \"priority\": \"medium\",\n  \"assignee\": \"\",\n  \"labels\": [],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "NOPE",
+        "title": "x"
+      },
+      "text": "{\n  \"error\": \"Project not found: NOPE\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "",
+        "title": "x"
+      },
+      "text": "{\n  \"error\": \"project is required\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "WEB",
+        "title": "   "
+      },
+      "text": "{\n  \"error\": \"title is required\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "get_ticket",
+      "arguments": {
+        "id": "WEB-001"
+      },
+      "text": "{\n  \"id\": \"WEB-001\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Fix <login> & \\\"signup\\\"\",\n  \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n  \"type\": \"bug\",\n  \"status\": \"todo\",\n  \"priority\": \"urgent\",\n  \"assignee\": \"Ada\",\n  \"labels\": [\n    \"frontend\",\n    \"Auth\"\n  ],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "get_ticket",
+      "arguments": {
+        "id": "WEB-999"
+      },
+      "text": "{\n  \"error\": \"Ticket not found: WEB-999\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {},
+      "text": "[\n  {\n    \"id\": \"APP-001\",\n    \"project_id\": \"PROJ-1\",\n    \"title\": \"Plan the launch\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"backlog\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-002\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Checkout\",\n    \"description\": \"\",\n    \"type\": \"epic\",\n    \"status\": \"backlog\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"frontend\",\n      \"phase-1\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-004\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Ship it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"done\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix <login> & \\\"signup\\\"\",\n    \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n    \"type\": \"bug\",\n    \"status\": \"todo\",\n    \"priority\": \"urgent\",\n    \"assignee\": \"Ada\",\n    \"labels\": [\n      \"frontend\",\n      \"Auth\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-003\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Search page\",\n    \"description\": \"\",\n    \"type\": \"story\",\n    \"status\": \"todo\",\n    \"priority\": \"high\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"phase-1\"\n    ],\n    \"position\": 1,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-005\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Review it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"under_review\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {
+        "project": "WEB"
+      },
+      "text": "[\n  {\n    \"id\": \"WEB-002\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Checkout\",\n    \"description\": \"\",\n    \"type\": \"epic\",\n    \"status\": \"backlog\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"frontend\",\n      \"phase-1\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-004\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Ship it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"done\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix <login> & \\\"signup\\\"\",\n    \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n    \"type\": \"bug\",\n    \"status\": \"todo\",\n    \"priority\": \"urgent\",\n    \"assignee\": \"Ada\",\n    \"labels\": [\n      \"frontend\",\n      \"Auth\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-003\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Search page\",\n    \"description\": \"\",\n    \"type\": \"story\",\n    \"status\": \"todo\",\n    \"priority\": \"high\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"phase-1\"\n    ],\n    \"position\": 1,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-005\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Review it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"under_review\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {
+        "project": "web",
+        "status": "todo"
+      },
+      "text": "[\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix <login> & \\\"signup\\\"\",\n    \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n    \"type\": \"bug\",\n    \"status\": \"todo\",\n    \"priority\": \"urgent\",\n    \"assignee\": \"Ada\",\n    \"labels\": [\n      \"frontend\",\n      \"Auth\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-003\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Search page\",\n    \"description\": \"\",\n    \"type\": \"story\",\n    \"status\": \"todo\",\n    \"priority\": \"high\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"phase-1\"\n    ],\n    \"position\": 1,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {
+        "label": "FrontEnd",
+        "project": "PROJ-2"
+      },
+      "text": "[\n  {\n    \"id\": \"WEB-002\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Checkout\",\n    \"description\": \"\",\n    \"type\": \"epic\",\n    \"status\": \"backlog\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"frontend\",\n      \"phase-1\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix <login> & \\\"signup\\\"\",\n    \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n    \"type\": \"bug\",\n    \"status\": \"todo\",\n    \"priority\": \"urgent\",\n    \"assignee\": \"Ada\",\n    \"labels\": [\n      \"frontend\",\n      \"Auth\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {
+        "status": "in_progress"
+      },
+      "text": "[]",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {
+        "label": "front"
+      },
+      "text": "[]",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {
+        "project": "NOPE"
+      },
+      "text": "{\n  \"error\": \"Project not found: NOPE\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "search_tickets",
+      "arguments": {
+        "q": "LOGIN"
+      },
+      "text": "[\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix <login> & \\\"signup\\\"\",\n    \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n    \"type\": \"bug\",\n    \"status\": \"todo\",\n    \"priority\": \"urgent\",\n    \"assignee\": \"Ada\",\n    \"labels\": [\n      \"frontend\",\n      \"Auth\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "search_tickets",
+      "arguments": {
+        "q": "c > d"
+      },
+      "text": "[\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix <login> & \\\"signup\\\"\",\n    \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n    \"type\": \"bug\",\n    \"status\": \"todo\",\n    \"priority\": \"urgent\",\n    \"assignee\": \"Ada\",\n    \"labels\": [\n      \"frontend\",\n      \"Auth\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "search_tickets",
+      "arguments": {
+        "q": "web-00"
+      },
+      "text": "[\n  {\n    \"id\": \"WEB-002\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Checkout\",\n    \"description\": \"\",\n    \"type\": \"epic\",\n    \"status\": \"backlog\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"frontend\",\n      \"phase-1\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-004\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Ship it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"done\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix <login> & \\\"signup\\\"\",\n    \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n    \"type\": \"bug\",\n    \"status\": \"todo\",\n    \"priority\": \"urgent\",\n    \"assignee\": \"Ada\",\n    \"labels\": [\n      \"frontend\",\n      \"Auth\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-003\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Search page\",\n    \"description\": \"\",\n    \"type\": \"story\",\n    \"status\": \"todo\",\n    \"priority\": \"high\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"phase-1\"\n    ],\n    \"position\": 1,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-005\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Review it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"under_review\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "search_tickets",
+      "arguments": {
+        "label": "phase-1",
+        "project": "WEB",
+        "q": "phase",
+        "status": "todo"
+      },
+      "text": "[\n  {\n    \"id\": \"WEB-003\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Search page\",\n    \"description\": \"\",\n    \"type\": \"story\",\n    \"status\": \"todo\",\n    \"priority\": \"high\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"phase-1\"\n    ],\n    \"position\": 1,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "search_tickets",
+      "arguments": {
+        "q": "nowhere"
+      },
+      "text": "[]",
+      "isError": false
+    },
+    {
+      "tool": "search_tickets",
+      "arguments": {
+        "q": ""
+      },
+      "text": "[\n  {\n    \"id\": \"APP-001\",\n    \"project_id\": \"PROJ-1\",\n    \"title\": \"Plan the launch\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"backlog\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-002\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Checkout\",\n    \"description\": \"\",\n    \"type\": \"epic\",\n    \"status\": \"backlog\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"frontend\",\n      \"phase-1\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-004\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Ship it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"done\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix <login> & \\\"signup\\\"\",\n    \"description\": \"Steps:\\n\\n1. Open C:\\\\shop\\t\\n2. if (a < b && c > d) { fail() }\\n\u2028\\u0001 ünï 🎟️\",\n    \"type\": \"bug\",\n    \"status\": \"todo\",\n    \"priority\": \"urgent\",\n    \"assignee\": \"Ada\",\n    \"labels\": [\n      \"frontend\",\n      \"Auth\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-003\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Search page\",\n    \"description\": \"\",\n    \"type\": \"story\",\n    \"status\": \"todo\",\n    \"priority\": \"high\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"phase-1\"\n    ],\n    \"position\": 1,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-005\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Review it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"under_review\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "search_tickets",
+      "arguments": {
+        "project": "NOPE",
+        "q": "x"
+      },
+      "text": "{\n  \"error\": \"Project not found: NOPE\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "list_labels",
+      "arguments": {},
+      "text": "[\n  {\n    \"label\": \"frontend\",\n    \"count\": 2\n  },\n  {\n    \"label\": \"phase-1\",\n    \"count\": 2\n  },\n  {\n    \"label\": \"Auth\",\n    \"count\": 1\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "list_labels",
+      "arguments": {
+        "project": "WEB"
+      },
+      "text": "[\n  {\n    \"label\": \"frontend\",\n    \"count\": 2\n  },\n  {\n    \"label\": \"phase-1\",\n    \"count\": 2\n  },\n  {\n    \"label\": \"Auth\",\n    \"count\": 1\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "list_labels",
+      "arguments": {
+        "project": "APP"
+      },
+      "text": "[]",
+      "isError": false
+    },
+    {
+      "tool": "list_labels",
+      "arguments": {
+        "project": "NOPE"
+      },
+      "text": "{\n  \"error\": \"Project not found: NOPE\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "update_ticket",
+      "arguments": {
+        "assignee": "Grace",
+        "description": "",
+        "id": "WEB-001",
+        "labels": [
+          "b",
+          "a",
+          "B"
+        ],
+        "priority": "low",
+        "title": " Fix login ",
+        "type": "story"
+      },
+      "text": "{\n  \"id\": \"WEB-001\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Fix login\",\n  \"description\": \"\",\n  \"type\": \"story\",\n  \"status\": \"todo\",\n  \"priority\": \"low\",\n  \"assignee\": \"Grace\",\n  \"labels\": [\n    \"b\",\n    \"a\"\n  ],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "update_ticket",
+      "arguments": {
+        "assignee": "",
+        "id": "WEB-001",
+        "labels": []
+      },
+      "text": "{\n  \"id\": \"WEB-001\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Fix login\",\n  \"description\": \"\",\n  \"type\": \"story\",\n  \"status\": \"todo\",\n  \"priority\": \"low\",\n  \"assignee\": \"\",\n  \"labels\": [],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "update_ticket",
+      "arguments": {
+        "id": "WEB-001"
+      },
+      "text": "{\n  \"id\": \"WEB-001\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Fix login\",\n  \"description\": \"\",\n  \"type\": \"story\",\n  \"status\": \"todo\",\n  \"priority\": \"low\",\n  \"assignee\": \"\",\n  \"labels\": [],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "update_ticket",
+      "arguments": {
+        "id": "WEB-003",
+        "status": "todo"
+      },
+      "text": "{\n  \"id\": \"WEB-003\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Search page\",\n  \"description\": \"\",\n  \"type\": \"story\",\n  \"status\": \"todo\",\n  \"priority\": \"high\",\n  \"assignee\": \"\",\n  \"labels\": [\n    \"phase-1\"\n  ],\n  \"position\": 1,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "update_ticket",
+      "arguments": {
+        "id": "WEB-002",
+        "status": "in_progress"
+      },
+      "text": "{\n  \"id\": \"WEB-002\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"Checkout\",\n  \"description\": \"\",\n  \"type\": \"epic\",\n  \"status\": \"in_progress\",\n  \"priority\": \"low\",\n  \"assignee\": \"\",\n  \"labels\": [\n    \"frontend\",\n    \"phase-1\"\n  ],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "update_ticket",
+      "arguments": {
+        "id": "WEB-999",
+        "title": "x"
+      },
+      "text": "{\n  \"error\": \"Ticket not found: WEB-999\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {
+        "project": "WEB"
+      },
+      "text": "[\n  {\n    \"id\": \"WEB-004\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Ship it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"done\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-002\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Checkout\",\n    \"description\": \"\",\n    \"type\": \"epic\",\n    \"status\": \"in_progress\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"frontend\",\n      \"phase-1\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix login\",\n    \"description\": \"\",\n    \"type\": \"story\",\n    \"status\": \"todo\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-003\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Search page\",\n    \"description\": \"\",\n    \"type\": \"story\",\n    \"status\": \"todo\",\n    \"priority\": \"high\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"phase-1\"\n    ],\n    \"position\": 1,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-005\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Review it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"under_review\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "delete_ticket",
+      "arguments": {
+        "id": "WEB-003"
+      },
+      "text": "{\n  \"deleted\": true,\n  \"id\": \"WEB-003\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "delete_ticket",
+      "arguments": {
+        "id": "WEB-003"
+      },
+      "text": "{\n  \"deleted\": false,\n  \"id\": \"WEB-003\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "get_ticket",
+      "arguments": {
+        "id": "WEB-003"
+      },
+      "text": "{\n  \"error\": \"Ticket not found: WEB-003\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "WEB",
+        "status": "todo",
+        "title": "After a deletion"
+      },
+      "text": "{\n  \"id\": \"WEB-006\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"After a deletion\",\n  \"description\": \"\",\n  \"type\": \"task\",\n  \"status\": \"todo\",\n  \"priority\": \"medium\",\n  \"assignee\": \"\",\n  \"labels\": [],\n  \"position\": 1,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "delete_project",
+      "arguments": {
+        "id": "PROJ-99"
+      },
+      "text": "{\n  \"deleted\": false,\n  \"id\": \"PROJ-99\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "delete_project",
+      "arguments": {
+        "id": "PROJ-1"
+      },
+      "text": "{\n  \"deleted\": true,\n  \"id\": \"PROJ-1\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "delete_project",
+      "arguments": {
+        "id": "PROJ-1"
+      },
+      "text": "{\n  \"deleted\": false,\n  \"id\": \"PROJ-1\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "get_ticket",
+      "arguments": {
+        "id": "APP-001"
+      },
+      "text": "{\n  \"error\": \"Ticket not found: APP-001\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "list_projects",
+      "arguments": {},
+      "text": "[\n  {\n    \"id\": \"PROJ-2\",\n    \"key\": \"WEB\",\n    \"name\": \"Web <Shop> & \\\"Café\\\"\",\n    \"created_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {},
+      "text": "[\n  {\n    \"id\": \"WEB-004\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Ship it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"done\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-002\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Checkout\",\n    \"description\": \"\",\n    \"type\": \"epic\",\n    \"status\": \"in_progress\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"frontend\",\n      \"phase-1\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-001\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Fix login\",\n    \"description\": \"\",\n    \"type\": \"story\",\n    \"status\": \"todo\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-006\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"After a deletion\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"todo\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 1,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-005\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Review it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"under_review\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "create_project",
+      "arguments": {
+        "key": "NEW",
+        "name": "New"
+      },
+      "text": "{\n  \"id\": \"PROJ-3\",\n  \"key\": \"NEW\",\n  \"name\": \"New\",\n  \"created_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "WEB"
+      },
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_ticket: Required at title",
+      "isError": true
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "WEB",
+        "title": 7
+      },
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_ticket: Expected string, received number at title",
+      "isError": true
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "labels": "a,b",
+        "project": "WEB",
+        "title": "x"
+      },
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_ticket: Expected array, received string at labels",
+      "isError": true
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "WEB",
+        "title": "x",
+        "type": "chore"
+      },
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_ticket: Invalid enum value. Expected 'story' | 'task' | 'bug' | 'epic', received 'chore' at type",
+      "isError": true
+    },
+    {
+      "tool": "update_ticket",
+      "arguments": {
+        "id": "WEB-001",
+        "priority": "asap"
+      },
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool update_ticket: Invalid enum value. Expected 'low' | 'medium' | 'high' | 'urgent', received 'asap' at priority",
+      "isError": true
+    },
+    {
+      "tool": "get_ticket",
+      "arguments": {},
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_ticket: Required at id",
+      "isError": true
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "WEB",
+        "status": "doing",
+        "title": "x"
+      },
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_ticket: Invalid enum value. Expected 'backlog' | 'todo' | 'in_progress' | 'under_review' | 'done', received 'doing' at status",
+      "isError": true
+    },
+    {
+      "tool": "list_tickets",
+      "arguments": {
+        "project": "WEB",
+        "status": "doing"
+      },
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_tickets: Invalid enum value. Expected 'backlog' | 'todo' | 'in_progress' | 'under_review' | 'done', received 'doing' at status",
+      "isError": true
+    },
+    {
+      "tool": "search_tickets",
+      "arguments": {
+        "q": "x",
+        "status": "doing"
+      },
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool search_tickets: Invalid enum value. Expected 'backlog' | 'todo' | 'in_progress' | 'under_review' | 'done', received 'doing' at status",
+      "isError": true
+    },
+    {
+      "tool": "list_labels",
+      "arguments": {
+        "project": null
+      },
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_labels: Expected string, received null at project",
+      "isError": true
+    },
+    {
+      "tool": "update_ticket",
+      "arguments": {
+        "id": "WEB-001",
+        "title": " "
+      },
+      "text": "{\n  \"id\": \"WEB-001\",\n  \"project_id\": \"PROJ-2\",\n  \"title\": \"\",\n  \"description\": \"\",\n  \"type\": \"story\",\n  \"status\": \"todo\",\n  \"priority\": \"low\",\n  \"assignee\": \"\",\n  \"labels\": [],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "search_tickets",
+      "arguments": {
+        "q": "p_"
+      },
+      "text": "[\n  {\n    \"id\": \"WEB-004\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Ship it\",\n    \"description\": \"\",\n    \"type\": \"task\",\n    \"status\": \"done\",\n    \"priority\": \"medium\",\n    \"assignee\": \"\",\n    \"labels\": [],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  },\n  {\n    \"id\": \"WEB-002\",\n    \"project_id\": \"PROJ-2\",\n    \"title\": \"Checkout\",\n    \"description\": \"\",\n    \"type\": \"epic\",\n    \"status\": \"in_progress\",\n    \"priority\": \"low\",\n    \"assignee\": \"\",\n    \"labels\": [\n      \"frontend\",\n      \"phase-1\"\n    ],\n    \"position\": 0,\n    \"created_at\": \"<time>\",\n    \"updated_at\": \"<time>\"\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "delete_ticket",
+      "arguments": {
+        "id": " web-004 "
+      },
+      "text": "{\n  \"deleted\": false,\n  \"id\": \" web-004 \"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "assignee": " Ada ",
+        "labels": [
+          "beta",
+          "one,two"
+        ],
+        "project": "NEW",
+        "status": "todo",
+        "title": "One"
+      },
+      "text": "{\n  \"id\": \"NEW-001\",\n  \"project_id\": \"PROJ-3\",\n  \"title\": \"One\",\n  \"description\": \"\",\n  \"type\": \"task\",\n  \"status\": \"todo\",\n  \"priority\": \"medium\",\n  \"assignee\": \" Ada \",\n  \"labels\": [\n    \"beta\",\n    \"one,two\"\n  ],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "labels": [
+          "Beta"
+        ],
+        "project": "NEW",
+        "status": "done",
+        "title": "Two"
+      },
+      "text": "{\n  \"id\": \"NEW-002\",\n  \"project_id\": \"PROJ-3\",\n  \"title\": \"Two\",\n  \"description\": \"\",\n  \"type\": \"task\",\n  \"status\": \"done\",\n  \"priority\": \"medium\",\n  \"assignee\": \"\",\n  \"labels\": [\n    \"Beta\"\n  ],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "list_labels",
+      "arguments": {
+        "project": "NEW"
+      },
+      "text": "[\n  {\n    \"label\": \"beta\",\n    \"count\": 1\n  },\n  {\n    \"label\": \"Beta\",\n    \"count\": 1\n  },\n  {\n    \"label\": \"one\",\n    \"count\": 1\n  },\n  {\n    \"label\": \"two\",\n    \"count\": 1\n  }\n]",
+      "isError": false
+    },
+    {
+      "tool": "update_ticket",
+      "arguments": {
+        "id": "NEW-001",
+        "status": "done"
+      },
+      "text": "{\n  \"id\": \"NEW-001\",\n  \"project_id\": \"PROJ-3\",\n  \"title\": \"One\",\n  \"description\": \"\",\n  \"type\": \"task\",\n  \"status\": \"done\",\n  \"priority\": \"medium\",\n  \"assignee\": \" Ada \",\n  \"labels\": [\n    \"beta\",\n    \"one\",\n    \"two\"\n  ],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "delete_ticket",
+      "arguments": {
+        "id": "NEW-002"
+      },
+      "text": "{\n  \"deleted\": true,\n  \"id\": \"NEW-002\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_ticket",
+      "arguments": {
+        "project": "NEW",
+        "title": "Three"
+      },
+      "text": "{\n  \"id\": \"NEW-002\",\n  \"project_id\": \"PROJ-3\",\n  \"title\": \"Three\",\n  \"description\": \"\",\n  \"type\": \"task\",\n  \"status\": \"backlog\",\n  \"priority\": \"medium\",\n  \"assignee\": \"\",\n  \"labels\": [],\n  \"position\": 0,\n  \"created_at\": \"<time>\",\n  \"updated_at\": \"<time>\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "delete_project",
+      "arguments": {
+        "id": "NEW"
+      },
+      "text": "{\n  \"deleted\": false,\n  \"id\": \"NEW\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "delete_project",
+      "arguments": {
+        "id": "PROJ-3"
+      },
+      "text": "{\n  \"deleted\": true,\n  \"id\": \"PROJ-3\"\n}",
+      "isError": false
+    },
+    {
+      "tool": "create_project",
+      "arguments": {
+        "key": "NEW",
+        "name": "New again"
+      },
+      "text": "{\n  \"id\": \"PROJ-3\",\n  \"key\": \"NEW\",\n  \"name\": \"New again\",\n  \"created_at\": \"<time>\"\n}",
+      "isError": false
+    }
+  ]
+}

@@ -523,7 +523,7 @@ export interface components {
              */
             version: number;
             /**
-             * @description Who made the change. `api` for people and agents, over HTTP or MCP; `plugin:<name>` for scripts
+             * @description How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for scripts
              * @example api
              */
             origin: string;

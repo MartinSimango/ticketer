@@ -328,6 +328,29 @@ the daemon serves it, run it next to `make run`:
 cd apps/web && pnpm install && pnpm dev   # http://127.0.0.1:7332
 ```
 
+### Connect an AI agent (in progress)
+
+The daemon has its own MCP server, with the tools listed
+[above](#available-mcp-tools) plus `move_ticket`, `list_columns`,
+`create_column`, `update_column` and `list_events`. `list_tickets` and
+`search_tickets` also take `limit`, `offset` and `summary` (no descriptions),
+for big projects. Until the move to the daemon is finished, it uses the daemon's
+own database, not the current app's, so add it under another name than the
+current server.
+
+```bash
+make build    # builds ./ticketer
+
+# Over HTTP; the daemon must be running (./ticketer daemon start)
+claude mcp add --transport http ticketer-next http://127.0.0.1:7331/mcp
+
+# Over stdio, for clients that only start commands
+claude mcp add ticketer-next -- /absolute/path/to/ticketer mcp
+```
+
+`ticketer mcp` passes everything on to the daemon, and starts it if it isn't
+running.
+
 See [AGENTS.md](AGENTS.md) for the architecture and development commands.
 
 ---

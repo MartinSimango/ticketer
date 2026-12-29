@@ -1,0 +1,237 @@
+//go:build unit
+
+package mcp_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/MartinSimango/ticketer/internal/mcp"
+	"github.com/MartinSimango/ticketer/internal/service"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
+)
+
+type args = map[string]any
+
+// withTickets returns a client of a server with project WEB and n tickets.
+func withTickets(t *testing.T, n int) *stdioClient {
+	t.Helper()
+	c := connect(t)
+	c.call("create_project", args{"key": "WEB", "name": "Web"}).text(t)
+	for i := range n {
+		res := c.call("create_ticket", args{"project": "WEB", "title": fmt.Sprintf("Ticket %d", i+1), "description": "Long text"})
+		require.False(t, res.IsError)
+	}
+	return c
+}
+
+func parse[T any](t *testing.T, raw string) T {
+	t.Helper()
+	var out T
+	require.NoError(t, json.Unmarshal([]byte(raw), &out), raw)
+	return out
+}
+
+func ids(t *testing.T, raw string) []string {
+	t.Helper()
+	out := []string{}
+	for _, v := range parse[[]struct{ ID string }](t, raw) {
+		out = append(out, v.ID)
+	}
+	return out
+}
+
+func TestListTickets_InParts(t *testing.T) {
+	c := withTickets(t, 5)
+	for _, tool := range []string{"list_tickets", "search_tickets"} {
+		for name, tc := range map[string]struct {
+			args args
+			want []string
+			note string
+		}{
+			"the start":       {args{"limit": 2}, []string{"WEB-001", "WEB-002"}, "tickets 1 to 2 of 5. Call again with offset 2"},
+			"the middle":      {args{"limit": 2, "offset": 2}, []string{"WEB-003", "WEB-004"}, "tickets 3 to 4 of 5. Call again with offset 4"},
+			"the end":         {args{"limit": 2, "offset": 4}, []string{"WEB-005"}, ""},
+			"all":             {args{"limit": 5}, []string{"WEB-001", "WEB-002", "WEB-003", "WEB-004", "WEB-005"}, ""},
+			"only an offset":  {args{"offset": 3}, []string{"WEB-004", "WEB-005"}, ""},
+			"past the end":    {args{"offset": 9, "limit": 1}, []string{}, "only 5 tickets"},
+			"a huge limit":    {args{"offset": 4, "limit": 1 << 62}, []string{"WEB-005"}, ""},
+			"nothing matches": {args{"limit": 1, "label": "none"}, []string{}, ""},
+		} {
+			t.Run(tool+"/"+name, func(t *testing.T) {
+				tc.args["q"] = "ticket"
+				res := c.call(tool, tc.args)
+				assert.Equal(t, tc.want, ids(t, res.Content[0].Text))
+				if tc.note == "" {
+					assert.Len(t, res.Content, 1)
+				} else {
+					require.Len(t, res.Content, 2)
+					assert.Contains(t, res.Content[1].Text, tc.note)
+				}
+			})
+		}
+	}
+	for _, tc := range []struct {
+		args args
+		want string
+	}{
+		{args{"limit": 0}, "limit must be at least 1"},
+		{args{"limit": -1}, "limit must be a whole number"},
+		{args{"limit": 1.5}, "limit must be a whole number"},
+		{args{"offset": "2"}, "offset must be a whole number"},
+		{args{"summary": "yes"}, "summary must be true or false"},
+	} {
+		assertFails(t, c.call("list_tickets", tc.args), tc.want)
+	}
+}
+
+func assertFails(t *testing.T, res toolResult, message string) {
+	t.Helper()
+	assert.True(t, res.IsError)
+	assert.Equal(t, message, parse[struct{ Error string }](t, res.text(t)).Error)
+}
+
+func TestListTickets_Summary(t *testing.T) {
+	c := withTickets(t, 1)
+	full := parse[[]map[string]any](t, c.call("list_tickets", args{"summary": false}).text(t))[0]
+	assert.Contains(t, full, "description")
+	delete(full, "description")
+	assert.Equal(t, full, parse[[]map[string]any](t, c.call("list_tickets", args{"summary": true}).text(t))[0])
+}
+
+func TestMoveTicket(t *testing.T) {
+	c := withTickets(t, 3)
+	moved := c.call("move_ticket", args{"id": "WEB-003", "status": "backlog", "position": 0}).text(t)
+	assert.Contains(t, moved, `"position": 0`)
+	assert.Equal(t, []string{"WEB-003", "WEB-001", "WEB-002"}, ids(t, c.call("list_tickets", args{}).text(t)))
+	c.call("move_ticket", args{"id": "WEB-003", "status": "done"})
+	assert.Equal(t, []string{"WEB-003"}, ids(t, c.call("list_tickets", args{"status": "done"}).text(t)))
+
+	assertFails(t, c.call("move_ticket", args{"id": "WEB-001"}), "status is required")
+	assertFails(t, c.call("move_ticket", args{"id": "WEB-009", "status": "done"}), "Ticket not found: WEB-009")
+}
+
+func TestColumns(t *testing.T) {
+	c := withTickets(t, 1)
+	assert.Equal(t, `{
+  "slug": "in_qa",
+  "name": "In QA",
+  "position": 5,
+  "on_board": true
+}`, c.call("create_column", args{"project": "WEB", "name": "In QA"}).text(t))
+	assert.Contains(t, c.call("create_column", args{"project": "WEB", "name": "Ideas", "on_board": false}).text(t), `"on_board": false`)
+	assert.Contains(t, c.call("update_column", args{"project": "WEB", "slug": "in_qa", "name": "Testing"}).text(t), `"name": "Testing"`)
+	columns := parse[[]struct{ Slug, Name string }](t, c.call("list_columns", args{"project": "web"}).text(t))
+	require.Len(t, columns, 7)
+	assert.Equal(t, "Testing", columns[5].Name)
+
+	// Its tickets can use it at once.
+	assert.Contains(t, c.call("update_ticket", args{"id": "WEB-001", "status": "in_qa"}).text(t), `"status": "in_qa"`)
+	assert.Equal(t, []string{"WEB-001"}, ids(t, c.call("list_tickets", args{"status": "in_qa"}).text(t)))
+	assertFails(t, c.call("create_column", args{"project": "WEB", "name": "in qa"}), "WEB already has a column in_qa")
+	assertFails(t, c.call("list_columns", args{"project": "NOPE"}), "Project not found: NOPE")
+}
+
+func TestListEvents(t *testing.T) {
+	c := withTickets(t, 25)
+	first := c.call("list_events", args{})
+	require.Len(t, first.Content, 2)
+	events := parse[[]map[string]any](t, first.Content[0].Text)
+	require.Len(t, events, 20, "the default limit")
+	assert.Equal(t, "project.created", events[0]["type"])
+	assert.Equal(t, "mcp", events[0]["origin"])
+	last := events[19]["id"].(string)
+	assert.Contains(t, first.Content[1].Text, fmt.Sprintf("after %q", last))
+
+	rest := parse[[]map[string]any](t, c.call("list_events", args{"after": last}).text(t))
+	assert.Len(t, rest, 6)
+	c.call("update_ticket", args{"id": "WEB-002", "title": "a < b"})
+	one := c.call("list_events", args{"project": "web", "entity_id": "web-002", "type": "ticket.updated", "limit": 5}).text(t)
+	assert.True(t, strings.HasPrefix(one, "[\n  {\n    \"id\": "), one)
+	assert.Contains(t, one, `"title": "a < b"`)
+	assertFails(t, c.call("list_events", args{"limit": 501}), "limit must be between 1 and 500")
+	assertFails(t, c.call("list_events", args{"type": "nope"}), `Invalid type: "nope"`)
+}
+
+func TestTools_TellWhatTheyDo(t *testing.T) {
+	c := connect(t)
+	var list struct {
+		Tools []struct {
+			Name, Description string
+			Annotations       struct{ ReadOnlyHint, DestructiveHint, IdempotentHint, OpenWorldHint bool }
+			InputSchema       struct {
+				Properties map[string]struct{ Description string }
+			}
+		}
+	}
+	require.NoError(t, json.Unmarshal(c.request("tools/list", args{}).Result, &list))
+	var readOnly, destructive, repeatable []string
+	for _, tool := range list.Tools {
+		assert.NotEmpty(t, tool.Description, tool.Name)
+		assert.False(t, tool.Annotations.OpenWorldHint, tool.Name)
+		for name, p := range tool.InputSchema.Properties {
+			assert.NotEmpty(t, p.Description, "%s %s", tool.Name, name)
+		}
+		if tool.Annotations.ReadOnlyHint {
+			readOnly = append(readOnly, tool.Name)
+		}
+		if tool.Annotations.DestructiveHint {
+			destructive = append(destructive, tool.Name)
+		}
+		if tool.Annotations.IdempotentHint {
+			repeatable = append(repeatable, tool.Name)
+		}
+	}
+	assert.Len(t, list.Tools, 15)
+	assert.ElementsMatch(t, []string{"list_projects", "list_tickets", "get_ticket", "search_tickets", "list_labels", "list_columns", "list_events"}, readOnly)
+	assert.ElementsMatch(t, []string{"delete_project", "delete_ticket", "update_ticket", "move_ticket", "update_column"}, destructive)
+	assert.ElementsMatch(t, append(readOnly, destructive...), repeatable)
+}
+
+func TestTools_KeepInternalErrorsPrivate(t *testing.T) {
+	store := testsupport.NewStore(t)
+	svc := mcp.Services{Projects: service.NewProjectService(store)} // no Tickets: using them panics
+	require.NoError(t, store.Close())
+	c := startBridge(t, at(newServer(t, svc).URL))
+	c.initialize()
+	assertFails(t, c.call("list_projects", args{}), "internal server error")
+	assertFails(t, c.call("get_ticket", args{"id": "WEB-001"}), "internal server error")
+	assertFails(t, c.call("list_projects", args{}), "internal server error")
+}
+
+func TestHandler_OffersNoStream(t *testing.T) {
+	srv := newServer(t, newServices(t))
+	req, err := http.NewRequest("GET", srv.URL, nil)
+	require.NoError(t, err)
+	req.Header.Set("Accept", "text/event-stream")
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	assert.Equal(t, http.StatusMethodNotAllowed, res.StatusCode)
+
+	// The 2026-07-28 version's stream ends at once, as there is nothing to
+	// tell on it.
+	body := `{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen","params":{"notifications":{"toolsListChanged":true},` +
+		`"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`
+	req, err = http.NewRequest("POST", srv.URL, strings.NewReader(body))
+	require.NoError(t, err)
+	for k, v := range map[string]string{
+		"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+		"Mcp-Protocol-Version": "2026-07-28", "Mcp-Method": "subscriptions/listen",
+	} {
+		req.Header.Set(k, v)
+	}
+	res, err = http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	events, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+	assert.Contains(t, string(events), `"result"`)
+}

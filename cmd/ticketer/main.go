@@ -18,6 +18,7 @@ Usage: ticketer <command>
 Commands:
   daemon    Run the server in the background (ticketer daemon help)
   serve     Run the server in the foreground
+  mcp       Serve MCP over stdio, for AI agents that start a command
   import    Copy the data of the old app (ticketer import -h)
   version   Print the version
   help      Show this help
@@ -39,6 +40,8 @@ func run(args []string) int {
 	switch args[0] {
 	case "serve":
 		return wire.Run(Version)
+	case "mcp":
+		return runMCP()
 	case "version":
 		fmt.Println(Version)
 	case "help", "-h", "--help":
