@@ -10,11 +10,11 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
-	"unicode"
 
 	"github.com/spf13/cobra"
 
 	"github.com/MartinSimango/ticketer/internal/client"
+	"github.com/MartinSimango/ticketer/internal/safetext"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 )
 
@@ -26,7 +26,7 @@ func (a *app) print(human func(w io.Writer)) error {
 	case !a.json:
 		human(&b)
 	case a.outTerminal:
-		b.WriteString(escapeJSON(string(a.answer)))
+		b.WriteString(safetext.JSON(string(a.answer)))
 	default:
 		b.Write(a.answer)
 	}
@@ -96,46 +96,8 @@ func localTime(timestamp string) string {
 	return t.Local().Format("2006-01-02 15:04")
 }
 
-// cleanLine makes text from the API safe to print on one line. Agents and
-// scripts write it too, and escape sequences could hide or fake output.
-func cleanLine(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' {
-			return ' '
-		}
-		return r
-	}, cleanText(s))
-}
-
-// cleanText is cleanLine for text of several lines.
-func cleanText(s string) string {
-	return strings.Map(func(r rune) rune {
-		if misleading(r) {
-			return -1
-		}
-		return r
-	}, s)
-}
-
-// misleading reports whether r controls the terminal, or the order or lines of
-// text, instead of showing something. Newlines and tabs are fine.
-func misleading(r rune) bool {
-	return unicode.IsControl(r) && r != '\n' && r != '\t' ||
-		unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029'
-}
-
-// escapeJSON makes JSON safe to print, without changing what it means.
-func escapeJSON(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		if misleading(r) {
-			fmt.Fprintf(&b, `\u%04x`, r)
-		} else {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
+// cleanLine and cleanText make text from the API safe to print.
+var cleanLine, cleanText = safetext.Line, safetext.Text
 
 func writeJSONError(w io.Writer, e client.Error) {
 	out := api.Error{Code: e.Code, Message: e.Message}
@@ -143,7 +105,7 @@ func writeJSONError(w io.Writer, e client.Error) {
 		out.Fields = &e.Fields
 	}
 	b, _ := json.Marshal(out)
-	fmt.Fprintln(w, escapeJSON(string(b)))
+	fmt.Fprintln(w, safetext.JSON(string(b)))
 }
 
 // addYes adds --yes to a command that deletes something. The API answers a

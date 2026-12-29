@@ -22,16 +22,9 @@ func (a *app) openCommand() *cobra.Command {
 }
 
 func (a *app) open(cmd *cobra.Command, _ []string) error {
-	c, err := a.client(cmd)
+	c, err := a.running(cmd)
 	if err != nil {
 		return err
-	}
-	h, err := c.Health(cmd.Context())
-	if err != nil {
-		return err
-	}
-	if h.Service != daemon.Service {
-		return &client.Error{Code: client.CodeUnexpected, Message: "the program at " + c.URL() + " isn't Ticketer"}
 	}
 	opener := "xdg-open"
 	if runtime.GOOS == "darwin" {
@@ -41,4 +34,20 @@ func (a *app) open(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("can't open a browser (%w). The web UI is at %s", err, c.URL())
 	}
 	return a.say("Opened %s", c.URL())
+}
+
+// running returns a client for the server to use, which is sure to answer.
+func (a *app) running(cmd *cobra.Command) (*client.Client, error) {
+	c, err := a.client(cmd)
+	if err != nil {
+		return nil, err
+	}
+	h, err := c.Health(cmd.Context())
+	if err != nil {
+		return nil, err
+	}
+	if h.Service != daemon.Service {
+		return nil, &client.Error{Code: client.CodeUnexpected, Message: "the program at " + c.URL() + " isn't Ticketer"}
+	}
+	return c, nil
 }

@@ -42,7 +42,10 @@ func Find(dataDir string) (string, error) {
 type Client struct {
 	url      string
 	gen      *gen.Client
+	streams  *gen.Client // without a timeout, as streams stay open
 	onAnswer func([]byte)
+
+	maxSilence time.Duration
 }
 
 // Option changes how a Client works.
@@ -60,16 +63,21 @@ func New(address string, opts ...Option) (*Client, error) {
 		u.User != nil || strings.ContainsAny(address, "?#") {
 		return nil, fmt.Errorf("the address must be like http://127.0.0.1:7331, got %q", address)
 	}
-	c := &Client{url: strings.TrimRight(address, "/"), onAnswer: func([]byte) {}}
+	c := &Client{url: strings.TrimRight(address, "/"), onAnswer: func([]byte) {}, maxSilence: maxSilence}
 	for _, opt := range opts {
 		opt(c)
 	}
-	c.gen, err = gen.NewClient(c.url, gen.WithHTTPClient(&http.Client{
-		Timeout:   timeout,
+	hc := http.Client{
 		Transport: &http.Transport{}, // no proxy: the daemon is on this machine
 		// The API has no redirects, so another program sent it.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}))
+	}
+	if c.streams, err = gen.NewClient(c.url, gen.WithHTTPClient(&hc)); err != nil {
+		return nil, err
+	}
+	timed := hc
+	timed.Timeout = timeout
+	c.gen, err = gen.NewClient(c.url, gen.WithHTTPClient(&timed))
 	return c, err
 }
 

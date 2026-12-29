@@ -27,6 +27,7 @@ type app struct {
 	version     string
 	in          io.Reader
 	out, errOut io.Writer
+	inTerminal  bool                   // stdin is a terminal
 	outTerminal bool                   // stdout is a terminal
 	interactive bool                   // someone can answer a question
 	readHidden  func() (string, error) // reads a line without showing it
@@ -43,6 +44,7 @@ func Run(version string, args []string) int {
 	terminal := func(f *os.File) bool { return isatty.IsTerminal(f.Fd()) }
 	a := &app{
 		version: version, in: os.Stdin, out: os.Stdout, errOut: os.Stderr,
+		inTerminal:  terminal(os.Stdin),
 		outTerminal: terminal(os.Stdout),
 		interactive: terminal(os.Stdin) && terminal(os.Stdout) && terminal(os.Stderr),
 		readHidden:  func() (string, error) { return readHidden(os.Stdin) },
@@ -92,7 +94,7 @@ func (a *app) root() *cobra.Command {
 	}
 	root.SetHelpCommand(help)
 	root.AddCommand(
-		a.ticketCommand(), a.projectCommand(), a.columnCommand(), a.labelCommand(), a.webhookCommand(), a.openCommand(),
+		a.ticketCommand(), a.projectCommand(), a.columnCommand(), a.labelCommand(), a.webhookCommand(), a.tuiCommand(), a.openCommand(),
 		a.daemonCommand(), a.linkCommand(),
 		&cobra.Command{
 			Use:   "serve",
