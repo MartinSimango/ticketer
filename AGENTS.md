@@ -53,4 +53,4 @@ Every test file needs a build tag; plain `go test ./...` runs nothing. Tests use
 
 ## Commits
 
-Conventional commits with the ticket key: `feat(api): TKT-004 projects and columns`. One branch per ticket, named after it.
+Conventional commits with the ticket key: `feat(api): TKT-004 projects and columns`. Commit straight to `main` and push; no pull requests. Run every check first, since CI only runs after the push.
