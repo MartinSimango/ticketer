@@ -1,230 +1,282 @@
-// Prevents an extra console window on Windows in release.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! The Ticketer desktop app: a window for the daemon's web UI. Closing it
+//! leaves the daemon running.
+
+mod cli;
+mod flow;
 
 use std::fs;
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{Manager, WindowEvent};
+use tauri::menu::{Menu, MenuItem, MenuItemKind};
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
-const DEFAULT_PORT: u16 = 5164;
+use cli::Cli;
+use flow::{Lost, Navigation, Next, Screen, Versions, View};
 
-struct Sidecars {
-    children: Vec<Child>,
+const WINDOW: &str = "main";
+const START: &str = "tauri://localhost/";
+const LINK_ITEM: &str = "link";
+
+struct Shell {
+    cli: Cli,
+    view: Mutex<View>,
+    session: Mutex<Session>,
+    /// Remembers the versions the user chose to keep.
+    kept_file: PathBuf,
 }
 
-fn data_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("TICKETER_DATA_DIR") {
-        return PathBuf::from(dir);
-    }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    if cfg!(target_os = "macos") {
-        PathBuf::from(home)
-            .join("Library")
-            .join("Application Support")
-            .join("Ticketer")
-    } else {
-        PathBuf::from(home)
-            .join(".local")
-            .join("share")
-            .join("Ticketer")
-    }
+/// What the app remembers until it quits.
+#[derive(Default)]
+struct Session {
+    /// The page to return to when a daemon that was lost is back.
+    last_page: Option<Url>,
+    /// The screen after a start or restart that didn't work out.
+    outcome: Option<Screen>,
 }
 
-fn resolve_port() -> u16 {
-    if let Ok(p) = std::env::var("TICKETER_PORT").or_else(|_| std::env::var("PORT")) {
-        if let Ok(n) = p.parse::<u16>() {
-            if n >= 1024 {
-                return n;
+impl Shell {
+    fn kept(&self) -> Versions {
+        fs::read(&self.kept_file)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    /// Without the file the app only asks again.
+    fn keep(&self, versions: &Versions) {
+        if let (Some(dir), Ok(json)) = (self.kept_file.parent(), serde_json::to_vec(versions)) {
+            let _ = fs::create_dir_all(dir);
+            let _ = fs::write(&self.kept_file, json);
+        }
+    }
+
+    /// Follows up on the daemon's status: with a screen, or by leaving for the
+    /// daemon's page.
+    fn follow(&self, app: &AppHandle, next: Next) -> Screen {
+        let url = match next {
+            Next::Show(screen) => return screen,
+            Next::Connect(url) => url,
+        };
+        let url = {
+            let mut session = self.session.lock().unwrap();
+            session.outcome = None;
+            flow::landing(url, session.last_page.take().as_ref())
+        };
+        self.go(app, View::Daemon(url));
+        Screen::Connecting
+    }
+
+    fn go(&self, app: &AppHandle, view: View) {
+        let url = match &view {
+            View::Start => Url::parse(START).expect("START is a URL"),
+            View::Daemon(url) => url.clone(),
+        };
+        *self.view.lock().unwrap() = view;
+        if let Some(window) = app.get_webview_window(WINDOW) {
+            let _ = window.navigate(url);
+        }
+    }
+
+    fn navigation(&self, to: &Url) -> bool {
+        let decision = flow::navigation(&self.view.lock().unwrap(), to);
+        self.browse(&decision, to);
+        decision == Navigation::Allow
+    }
+
+    fn browse(&self, decision: &Navigation, to: &Url) {
+        if *decision == Navigation::Browser {
+            // The decision is only for http and https, so this is no option.
+            if let Ok(mut child) = Command::new("open").arg(to.as_str()).spawn() {
+                thread::spawn(move || child.wait());
             }
         }
     }
-    let settings = data_dir().join("settings.json");
-    if let Ok(raw) = fs::read_to_string(settings) {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-            if let Some(n) = v.get("port").and_then(|p| p.as_u64()) {
-                if (1024..=65535).contains(&n) {
-                    return n as u16;
-                }
+
+    /// Runs `daemon start` or `daemon restart`.
+    fn launch(&self, app: &AppHandle, command: &str) -> Screen {
+        self.session.lock().unwrap().outcome = None;
+        let screen = match self.cli.daemon(command) {
+            Ok(status) => match flow::differing(&status) {
+                Some(versions) if command == "restart" => Screen::Outdated {
+                    versions,
+                    restarted: true,
+                    program: self.cli.program.display().to_string(),
+                },
+                _ => return self.follow(app, flow::next(&status, &self.kept(), false)),
+            },
+            Err(failure) => failure.into(),
+        };
+        self.session.lock().unwrap().outcome = Some(screen.clone());
+        screen
+    }
+}
+
+// The start screen's commands. They run outside the main thread, since they
+// wait for the bundled ticketer.
+
+/// Looks at the daemon. The start screen calls it again and again, so that it
+/// notices a daemon that something else started.
+#[tauri::command(async)]
+fn check(app: AppHandle, shell: tauri::State<Shell>) -> Screen {
+    let (lost, outcome) = {
+        let session = shell.session.lock().unwrap();
+        (session.last_page.is_some(), session.outcome.clone())
+    };
+    match shell.cli.daemon("status") {
+        Ok(status) => {
+            let next = flow::next(&status, &shell.kept(), lost);
+            shell.follow(&app, flow::explained(next, outcome))
+        }
+        Err(failure) => failure.into(),
+    }
+}
+
+#[tauri::command(async)]
+fn start(app: AppHandle, shell: tauri::State<Shell>) -> Screen {
+    shell.launch(&app, "start")
+}
+
+#[tauri::command(async)]
+fn restart(app: AppHandle, shell: tauri::State<Shell>) -> Screen {
+    shell.launch(&app, "restart")
+}
+
+/// Connects to a daemon of another version, and doesn't ask about it again.
+#[tauri::command(async)]
+fn keep(app: AppHandle, shell: tauri::State<Shell>, versions: Versions) -> Screen {
+    shell.keep(&versions);
+    check(app, shell)
+}
+
+/// Watches the daemon while its page is open. The page reconnects by itself, so
+/// this acts only if the daemon stays away or returns at another address.
+fn watch(app: AppHandle) {
+    let shell = app.state::<Shell>();
+    let mut gone_since = None;
+    loop {
+        thread::sleep(Duration::from_secs(if gone_since.is_some() {
+            1
+        } else {
+            2
+        }));
+        let View::Daemon(url) = shell.view.lock().unwrap().clone() else {
+            gone_since = None;
+            continue;
+        };
+        if accepts(&url) {
+            gone_since = None;
+            continue;
+        }
+        let page = app
+            .get_webview_window(WINDOW)
+            .and_then(|w| w.url().ok())
+            .filter(|page| page.origin() == url.origin())
+            .unwrap_or(url);
+        let since = *gone_since.get_or_insert_with(Instant::now);
+        match flow::lost(&shell.cli.daemon("status"), &page, since.elapsed()) {
+            Lost::Wait => {}
+            Lost::Stay => gone_since = None,
+            Lost::Move(url) => {
+                gone_since = None;
+                shell.go(&app, View::Daemon(url));
+            }
+            Lost::Leave => {
+                gone_since = None;
+                shell.session.lock().unwrap().last_page = Some(page);
+                shell.go(&app, View::Start);
             }
         }
     }
-    DEFAULT_PORT
 }
 
-/// Path to the bundled payload (`<resources>/app`) when running a packaged app.
-fn bundled_payload(app: &tauri::AppHandle) -> Option<PathBuf> {
-    let resource_dir = app.path().resource_dir().ok()?;
-    let bundled = resource_dir.join("app");
-    if bundled.join("server.tar.gz").exists() {
-        Some(bundled)
-    } else {
-        None
+/// Whether something listens at the daemon's address. Cheap enough to ask
+/// every two seconds.
+fn accepts(url: &Url) -> bool {
+    url.socket_addrs(|| None)
+        .ok()
+        .and_then(|addrs| addrs.into_iter().next())
+        .is_some_and(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(2)).is_ok())
+}
+
+fn link_command(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let (title, text) = match app.state::<Shell>().cli.link() {
+            Ok(link) => ("The ticketer command is installed", link.message),
+            Err(failure) => ("Can't install the ticketer command", failure.message),
+        };
+        let _ = app.run_on_main_thread(move || alert(title, &text));
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn alert(title: &str, text: &str) {
+    use objc2_app_kit::NSAlert;
+    use objc2_foundation::NSString;
+
+    let main = objc2::MainThreadMarker::new().expect("alerts run on the main thread");
+    let alert = NSAlert::new(main);
+    alert.setMessageText(&NSString::from_str(title));
+    alert.setInformativeText(&NSString::from_str(text));
+    alert.runModal();
+}
+
+#[cfg(not(target_os = "macos"))]
+fn alert(title: &str, text: &str) {
+    println!("{title}\n\n{text}");
+}
+
+/// Tauri's usual menu, which has copy and paste, and the app's own item.
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(first)) = menu.items()?.first() {
+        let label = "Install “ticketer” Command in PATH";
+        first.insert(
+            &MenuItem::with_id(app, LINK_ITEM, label, true, None::<&str>)?,
+            1,
+        )?;
     }
-}
-
-/// Dev project root (used when not running a packaged app).
-fn dev_root() -> PathBuf {
-    if let Ok(dir) = std::env::var("TICKETER_APP_ROOT") {
-        return PathBuf::from(dir);
-    }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// Extracts the bundled server tarball into <data_dir>/runtime/server, but only
-/// when the BUILD_ID differs from the last extraction. Returns the server dir.
-/// Tar preserves pnpm's symlinks, so the extracted tree resolves correctly.
-fn ensure_server_extracted(payload: &PathBuf) -> std::io::Result<PathBuf> {
-    let runtime = data_dir().join("runtime");
-    let server = runtime.join("server");
-    let stamp = runtime.join("BUILD_ID");
-
-    let bundled_id = fs::read_to_string(payload.join("BUILD_ID")).unwrap_or_default();
-    let current_id = fs::read_to_string(&stamp).unwrap_or_default();
-
-    if !server.join("server.js").exists() || bundled_id != current_id {
-        let _ = fs::remove_dir_all(&server);
-        fs::create_dir_all(&server)?;
-        Command::new("tar")
-            .arg("-xzf")
-            .arg(payload.join("server.tar.gz"))
-            .arg("-C")
-            .arg(&server)
-            .status()?;
-        fs::write(&stamp, bundled_id)?;
-    }
-    Ok(server)
-}
-
-/// Node runtime to use: the bundled copy when present, else system `node`.
-fn node_bin(dir: &PathBuf) -> PathBuf {
-    let bundled = dir.join("node");
-    if bundled.exists() {
-        return bundled;
-    }
-    PathBuf::from(std::env::var("TICKETER_NODE").unwrap_or_else(|_| "node".into()))
-}
-
-fn spawn_server_bundled(
-    payload: &PathBuf,
-    port: u16,
-) -> std::io::Result<Child> {
-    let server = ensure_server_extracted(payload)?;
-    let node = node_bin(payload);
-    Command::new(node)
-        .arg(server.join("server.js"))
-        .env("PORT", port.to_string())
-        .env("TICKETER_PORT", port.to_string())
-        .env("HOSTNAME", "127.0.0.1")
-        .current_dir(&server)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-}
-
-fn spawn_server_dev(root: &PathBuf, port: u16) -> std::io::Result<Child> {
-    Command::new(node_bin(root))
-        .arg(root.join("scripts").join("start-server.mjs"))
-        .env("PORT", port.to_string())
-        .env("TICKETER_PORT", port.to_string())
-        .current_dir(root)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-}
-
-fn spawn_mcp_bundled(payload: &PathBuf) -> std::io::Result<Child> {
-    Command::new(node_bin(payload))
-        .arg(payload.join("mcp-server.cjs"))
-        .current_dir(payload)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-}
-
-fn spawn_mcp_dev(root: &PathBuf) -> std::io::Result<Child> {
-    // tsx's bin is a shell script, so run it directly.
-    let tsx = root.join("node_modules").join(".bin").join("tsx");
-    Command::new(tsx)
-        .arg(root.join("mcp").join("server.ts"))
-        .current_dir(root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-}
-
-fn wait_for_port(port: u16, timeout: Duration) -> bool {
-    let start = Instant::now();
-    while start.elapsed() < timeout {
-        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return true;
-        }
-        thread::sleep(Duration::from_millis(150));
-    }
-    false
+    Ok(menu)
 }
 
 fn main() {
-    let port = resolve_port();
-
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
-        .manage(Mutex::new(Sidecars { children: vec![] }))
-        .setup(move |app| {
-            let handle = app.handle().clone();
-
-            let mut children = vec![];
-            match bundled_payload(&handle) {
-                Some(payload) => {
-                    if let Ok(child) = spawn_server_bundled(&payload, port) {
-                        children.push(child);
-                    }
-                    if let Ok(child) = spawn_mcp_bundled(&payload) {
-                        children.push(child);
-                    }
-                }
-                None => {
-                    let root = dev_root();
-                    if let Ok(child) = spawn_server_dev(&root, port) {
-                        children.push(child);
-                    }
-                    if let Ok(child) = spawn_mcp_dev(&root) {
-                        children.push(child);
-                    }
-                }
+        .menu(menu)
+        .on_menu_event(|app, event| {
+            if event.id() == LINK_ITEM {
+                link_command(app);
             }
-            {
-                let state = app.state::<Mutex<Sidecars>>();
-                state.lock().unwrap().children = children;
-            }
-
-            // Wait for the web server, then navigate the main window to it.
-            let main = app.get_webview_window("main").unwrap();
-            thread::spawn(move || {
-                wait_for_port(port, Duration::from_secs(30));
-                let url = format!("http://localhost:{port}");
-                let _ = main.eval(&format!("window.location.replace('{url}')"));
-            });
-
-            Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::Destroyed = event {
-                let state = window.state::<Mutex<Sidecars>>();
-                let mut guard = state.lock().unwrap();
-                for child in guard.children.iter_mut() {
-                    let _ = child.kill();
-                }
-            }
+        .invoke_handler(tauri::generate_handler![check, start, restart, keep])
+        .setup(|app| {
+            app.manage(Shell {
+                cli: Cli::bundled()?,
+                view: Mutex::new(View::Start),
+                session: Mutex::default(),
+                kept_file: app.path().app_config_dir()?.join("kept-versions.json"),
+            });
+            let (inside, new_window) = (app.handle().clone(), app.handle().clone());
+            WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
+                .title("Ticketer")
+                .inner_size(1200.0, 800.0)
+                .min_inner_size(900.0, 600.0)
+                .on_navigation(move |to| inside.state::<Shell>().navigation(to))
+                .on_new_window(move |to, _| {
+                    let shell = new_window.state::<Shell>();
+                    let decision = flow::elsewhere(&shell.view.lock().unwrap(), &to);
+                    shell.browse(&decision, &to);
+                    NewWindowResponse::Deny
+                })
+                .build()?;
+            let app = app.handle().clone();
+            thread::spawn(move || watch(app));
+            Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running Ticketer");

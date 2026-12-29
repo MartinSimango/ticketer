@@ -34,6 +34,17 @@ func (a *app) print(human func(w io.Writer)) error {
 	return err
 }
 
+// result is print for a command that doesn't use the API: with --json it
+// prints v.
+func (a *app) result(v any, human func(w io.Writer)) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	a.answer = append(b, '\n')
+	return a.print(human)
+}
+
 // say prints one line, or the JSON.
 func (a *app) say(format string, args ...any) error {
 	return a.print(func(w io.Writer) { fmt.Fprintln(w, cleanLine(fmt.Sprintf(format, args...))) })

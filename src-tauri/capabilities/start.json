@@ -1,0 +1,7 @@
+{
+  "identifier": "start",
+  "description": "The start screen, which is part of the app, may use the app's own commands. Pages from the daemon may use nothing: never add \"remote\" here.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": ["allow-check", "allow-start", "allow-restart", "allow-keep"]
+}

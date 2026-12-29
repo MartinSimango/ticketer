@@ -1,5 +1,5 @@
-// Package cli is the ticketer command. Apart from serve, mcp, daemon and
-// import, its commands are clients of the daemon's API.
+// Package cli is the ticketer command. Apart from serve, mcp, daemon,
+// link and import, its commands are clients of the daemon's API.
 package cli
 
 import (
@@ -93,7 +93,7 @@ func (a *app) root() *cobra.Command {
 	root.SetHelpCommand(help)
 	root.AddCommand(
 		a.ticketCommand(), a.projectCommand(), a.columnCommand(), a.labelCommand(), a.webhookCommand(), a.openCommand(),
-		a.daemonCommand(),
+		a.daemonCommand(), a.linkCommand(),
 		&cobra.Command{
 			Use:   "serve",
 			Short: "Run the server in the foreground",
@@ -197,7 +197,7 @@ func (a *app) usesAPI(cmd *cobra.Command) *cobra.Command {
 
 // printsJSON adds --json to a command and its subcommands.
 func (a *app) printsJSON(cmd *cobra.Command) *cobra.Command {
-	cmd.PersistentFlags().BoolVar(&a.json, "json", false, "print the API's JSON, also for errors")
+	cmd.PersistentFlags().BoolVar(&a.json, "json", false, "print JSON, as the API gives it, also for errors")
 	return cmd
 }
 

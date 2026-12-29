@@ -2,7 +2,7 @@ VERSION=$(shell git describe --tags --always --dirty)
 
 .DEFAULT_GOAL:=build
 
-.PHONY: run fmt vet web build build-go generate lint-spec
+.PHONY: run fmt vet web build build-go app check-app generate lint-spec
 
 # Development data stays in ./.data, away from the installed app's, and so do
 # Lua plugins.
@@ -26,6 +26,30 @@ build: web vet
 # Quicker, and without Node: the program without its web UI.
 build-go: vet
 	go build -ldflags "-X 'main.Version=$(VERSION)'" -o ticketer ./cmd/ticketer
+
+# The desktop app and its DMG, in src-tauri/target/release/bundle, with
+# ./ticketer inside. Also needs Rust. CI=true keeps Tauri from arranging the
+# DMG's window with AppleScript, which opens Finder and needs a permission.
+# To try the app next to an installed one, build it under another name:
+#   make app TAURI_FLAGS="--config tauri.test.conf.json"
+app: build
+	mkdir -p src-tauri/binaries
+	install -m 755 ticketer $(SIDECAR)
+	cd src-tauri && CI=true pnpm dlx @tauri-apps/cli@2.12.3 build --config '{"version":"$(APP_VERSION)"}' $(TAURI_FLAGS)
+
+# The name Tauri looks for.
+SIDECAR=src-tauri/binaries/ticketer-$(shell rustc --print host-tuple)
+
+# Tauri wants a semantic version. Without a release tag, git gives a commit.
+APP_VERSION=$(shell echo '$(VERSION)' | sed -E '/^v?[0-9]+\.[0-9]+\.[0-9]+/!s/^/0.0.0-g/; s/^v//')
+
+# Checks the app's Rust code. An empty file will do for the program inside.
+check-app:
+	mkdir -p src-tauri/binaries
+	test -e $(SIDECAR) || touch $(SIDECAR)
+	cd src-tauri && cargo fmt --check
+	cd src-tauri && cargo clippy --locked --all-targets -- -D warnings
+	cd src-tauri && cargo test --locked
 
 generate:
 	go generate ./...

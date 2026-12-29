@@ -1,18 +1,28 @@
 [package]
-name = "ticketer"
-version = "0.2.0"
-description = "Ticketer — kanban ticketing with an MCP server"
-authors = ["Ticketer"]
+name = "ticketer-desktop" # not "ticketer", which is the bundled Go program
+version = "0.0.0" # `make app` sets the real one, from git
+description = "The Ticketer desktop app, a window for the daemon"
 edition = "2021"
+publish = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-shell = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tauri = { version = "2", features = [] }
+
+# For a dialog. Tauri uses these already.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

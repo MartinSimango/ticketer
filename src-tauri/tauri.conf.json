@@ -1,32 +1,24 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Ticketer",
-  "version": "0.2.0",
   "identifier": "com.ticketer.ticketer",
   "build": {
-    "frontendDist": "./loading"
+    "frontendDist": "./start"
   },
   "app": {
-    "windows": [
-      {
-        "title": "Ticketer",
-        "width": 1200,
-        "height": 800,
-        "minWidth": 900,
-        "minHeight": 600,
-        "resizable": true
-      }
-    ],
+    "windows": [],
     "security": {
-      "csp": null
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "capabilities": ["start"]
     }
   },
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],
     "icon": ["icons/icon.icns", "icons/icon.png"],
-    "resources": {
-      "resources/app": "app"
+    "externalBin": ["binaries/ticketer"],
+    "macOS": {
+      "signingIdentity": "-"
     }
   }
 }

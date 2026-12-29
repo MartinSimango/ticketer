@@ -21,7 +21,7 @@ Ticketer is decoupled into a **server** (the data layer + REST API + MCP) and se
 
 | Mode | Command | What you get |
 |------|---------|--------------|
-| 🖥️ **Desktop app** | open **Ticketer.app** | Native macOS window that launches the server + MCP, then loads the UI |
+| 🖥️ **Desktop app** | open **Ticketer.app** | Native macOS window for the Go daemon's UI; see [Mac app](#mac-app) |
 | 🌐 **Web** | `ticketer web` | Starts the server and opens the board in your browser |
 | 🔌 **Headless** | `ticketer serve` | Just the server/API — no UI. For scripts, remote access, or pairing with a front end |
 | ⌨️ **TUI** | `ticketer tui` | A terminal kanban board. Auto-starts a local server, or point at a remote one |
@@ -58,7 +58,7 @@ UI uses, so you can run the board in your terminal against a local **or** remote
   `/search` page), scoped to the current project or global
 - ➕ **Quick-create** `+` button in every header
 - ⚙️ **Settings** — configurable port (default **5164**) and database path
-- 🖥️ **Native macOS app** (Tauri) that launches the web UI **and** MCP server
+- 🖥️ **Native macOS app** (Tauri), a window for the [Go daemon](#go-daemon-in-progress)
 - 💾 Persistence — a single SQLite file in your app data directory
 - 🤖 **MCP server** for projects, tickets, labels, and search
 
@@ -284,6 +284,8 @@ To run it in the background instead, use:
 ./ticketer daemon uninstall
 ```
 
+`start`, `restart` and `status` print the status as JSON with `--json`.
+
 `install` creates `~/Library/LaunchAgents/com.ticketer.daemon.plist`, which runs
 the `ticketer` you installed from, with the `TICKETER_*` variables set at that
 moment. Run it again after moving the binary or to change the variables. macOS
@@ -379,6 +381,7 @@ ticketer ticket list --project WEB --json | jq -r '.[].title'
 | `label list`                                     | Labels with their ticket counts                     |
 | `webhook list`, `show`, `create`, `update`, `delete`, `test`, `deliveries`, `redeliver` | See [Webhooks](#webhooks) |
 | `open`                                           | Open the web UI in the browser                      |
+| `link`                                           | Put this `ticketer` on your PATH, in `~/.local/bin` or `--dir` |
 
 `ticketer help <command>` lists the flags.
 
@@ -607,56 +610,44 @@ ticketer/
 
 ## Mac app
 
-Ticketer ships as a native, **fully self-contained macOS app** (built with
-[Tauri](https://tauri.app)). The `.app` bundles everything it needs — a Node
-runtime, the Next.js server, and the MCP server — so it runs on any Mac **with no
-Node, no `node_modules`, and no project folder required**. On launch it starts
-both the web server and the MCP server, waits for the port, then loads the UI.
-Closing the window shuts the background servers down. You can still run everything
-from the command line too; they share the same database and settings.
+The Mac app is a window for the [Go daemon](#go-daemon-in-progress), with the
+whole `ticketer` program inside. It needs no Node and no project folder. It uses
+the daemon's data, not that of the Next.js app.
 
-### Build the `.app`
+- If the daemon runs, the app opens its page. If not, it offers to start it, and
+  if that fails it says why and where the log is.
+- Closing the window or quitting the app leaves the daemon running, so agents
+  can go on using it. `ticketer daemon stop` stops it.
+- If the daemon stops while the app is open, the app offers to start it again.
+  It returns to the page you were on once the daemon is back.
+- If the running daemon is another version than the one in the app, the app asks
+  whether to restart it, once for each pair of versions.
+- **Ticketer → Install “ticketer” Command in PATH** links `~/.local/bin/ticketer`
+  to the program in the app. That folder needs no administrator password, unlike
+  `/usr/local/bin`, but it may not be on your PATH; the app then says what to
+  add. It never replaces anything but a link to Ticketer.app. The link breaks if
+  you move the app: choose the menu item again.
 
-Build requirements: **Node**, **pnpm**, the **Rust toolchain** (`rustup`,
-rustc ≥ 1.90), and `rsync` (preinstalled on macOS).
+### Build it
+
+Needs Go, Node, pnpm and Rust (`rustup`, 1.90 or later).
 
 ```bash
-pnpm install
-pnpm app:build   # builds Next.js, assembles the payload, and bundles the app
+make app
 ```
 
-This produces:
+This produces, in `src-tauri/target/release/bundle`:
 
 ```
-src-tauri/target/release/bundle/macos/Ticketer.app   (~224 MB, self-contained)
-src-tauri/target/release/bundle/dmg/Ticketer_*.dmg
+macos/Ticketer.app       about 36 MB
+dmg/Ticketer_*.dmg       about 17 MB
 ```
 
-`pnpm app:build` runs three steps for you:
-
-1. `pnpm build` — Next.js production build (with `output: "standalone"`).
-2. `pnpm bundle:app` — assembles `src-tauri/resources/app/`:
-   - `server/` — the standalone server + static assets + `public/`, with **all
-     pnpm symlinks flattened into real files** (via `rsync -aL`).
-   - `mcp-server.cjs` — the MCP server bundled into one file (esbuild).
-   - `node` — a self-contained Node runtime downloaded from nodejs.org.
-3. `tauri build` — bundles that payload into the `.app`/`.dmg`.
-
-Double-click **Ticketer.app** (or `open` it) — or drag it into `/Applications`.
-Because it's self-contained, you can move it anywhere, including another Mac.
-
-> The bundle is **unsigned** — on first launch macOS Gatekeeper may warn you.
-> Right-click the app → **Open**, or run
+> The app isn't signed with an Apple developer certificate, so macOS may refuse
+> to open a downloaded copy. Right-click the app → **Open**, or run
 > `xattr -dr com.apple.quarantine /path/to/Ticketer.app`.
 
-### Develop the app
-
-```bash
-pnpm app:dev        # runs the Tauri shell against the local project build
-```
-
-In development the shell runs the server straight from the project (no payload
-assembly needed). Override the location with `TICKETER_APP_ROOT` if required.
+[AGENTS.md](AGENTS.md#desktop-app) says how to try it next to an installed one.
 
 ---
 
@@ -664,18 +655,18 @@ assembly needed). Override the location with `TICKETER_APP_ROOT` if required.
 
 Ticketer keeps its **settings** and **database** in
 `~/Library/Application Support/Ticketer/` on macOS (override the whole directory
-with `TICKETER_DATA_DIR`). The self-contained app writes here too, so your tickets
-persist independently of the app bundle.
+with `TICKETER_DATA_DIR`).
+
 ### Settings page
 
 Open **Settings** from the sidebar to change:
 
 - **Port** — the app runs on **5164** by default (chosen to avoid clashing with
-  common dev servers). Change it here; restart the app/server to apply.
+  common dev servers). Change it here; restart the server to apply.
 - **Database file** — absolute path to the SQLite file.
 
 Settings are stored in `settings.json` next to the database and are shared by the
-web server, the Mac app, and the MCP server.
+web server, the TUI, and the MCP server.
 
 ### Environment overrides
 
@@ -684,8 +675,6 @@ web server, the Mac app, and the MCP server.
 | `TICKETER_PORT`         | Override the port (also honors `PORT`)                 |
 | `TICKETER_DB`           | Override the database file path                        |
 | `TICKETER_DATA_DIR`     | Override the settings/database directory               |
-| `TICKETER_APP_ROOT`     | Dir the app runs the server from (dev / custom setups) |
-| `TICKETER_NODE_VERSION` | Node version to bundle (build-time; default v22.20.0)  |
 
 ```bash
 TICKETER_PORT=7000 TICKETER_DB=/tmp/my-tickets.db pnpm start
@@ -707,9 +696,6 @@ Set the same values for `pnpm mcp` so both sides share one database.
 | `pnpm tui`        | Launch the terminal UI (`ticketer tui`)            |
 | `pnpm ticketer …` | The unified CLI (`serve`, `web`, `tui`, `mcp`, `app`) |
 | `pnpm mcp`        | Start the MCP server (stdio)                        |
-| `pnpm bundle:app` | Assemble the self-contained app payload            |
-| `pnpm app:dev`    | Run the macOS app in development                    |
-| `pnpm app:build`  | Build the self-contained macOS `.app` and `.dmg`   |
 
 ---
 

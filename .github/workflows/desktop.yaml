@@ -1,0 +1,38 @@
+name: Desktop app
+
+# Compiles, lints and tests the Rust code. Building the whole app takes long
+# and adds little: "make app" does, and the rest of the app is in ci.yaml.
+on:
+  pull_request:
+    paths:
+      - "src-tauri/**"
+      - "Makefile"
+      - ".github/workflows/desktop.yaml"
+  push:
+    branches:
+      - main
+    paths:
+      - "src-tauri/**"
+      - "Makefile"
+      - ".github/workflows/desktop.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rust:
+    name: Rust format, clippy and tests
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: make check-app

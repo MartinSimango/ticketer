@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"os/signal"
 	"syscall"
 	"text/tabwriter"
@@ -28,7 +29,7 @@ func (a *app) daemonCommand() *cobra.Command {
 		{"install", "Start the daemon now and at every login (macOS)", a.daemonInstall},
 		{"uninstall", "Stop starting it at login (macOS)", a.daemonUninstall},
 	} {
-		cmd.AddCommand(&cobra.Command{
+		sub := &cobra.Command{
 			Use:   c.name,
 			Short: c.short,
 			Args:  arguments(),
@@ -45,9 +46,65 @@ func (a *app) daemonCommand() *cobra.Command {
 				}
 				return c.run(ctx, m)
 			},
-		})
+		}
+		switch c.name {
+		case "start", "restart", "status":
+			a.printsJSON(sub)
+		}
+		cmd.AddCommand(sub)
 	}
 	return cmd
+}
+
+// daemonJSON is what start, restart and status print with --json. The desktop
+// app (src-tauri) reads it, and scripts can: add fields, but don't change them.
+type daemonJSON struct {
+	State     string     `json:"state"` // running, not_answering or stopped
+	URL       string     `json:"url,omitempty"`
+	PID       int        `json:"pid,omitempty"`
+	Version   string     `json:"version,omitempty"`
+	StartedAt *time.Time `json:"started_at,omitempty"`
+	AtLogin   bool       `json:"at_login"`
+	DataDir   string     `json:"data_dir"`
+	LogPath   string     `json:"log_path"`
+	// CLIVersion is the version of this executable, which start runs.
+	CLIVersion string `json:"cli_version"`
+	// Temporary is whether this executable is likely to disappear, as on a
+	// disk image. A daemon shouldn't be started from it then.
+	Temporary bool `json:"temporary"`
+}
+
+// daemonResult prints the daemon's status with --json, and else what human
+// writes.
+func (a *app) daemonResult(m *daemon.Manager, s daemon.Status, human func(w io.Writer)) error {
+	out := daemonJSON{
+		State: "running", AtLogin: s.Installed, DataDir: s.DataDir, LogPath: s.LogPath,
+		CLIVersion: a.version, Temporary: m.Temporary(),
+	}
+	switch {
+	case s.Daemon == nil:
+		out.State = "stopped"
+	case s.Health == nil:
+		out.State = "not_answering"
+	}
+	if d := s.Daemon; d != nil {
+		out.URL, out.PID, out.Version, out.StartedAt = d.URL, d.PID, d.Version, &d.StartedAt
+	}
+	return a.result(out, human)
+}
+
+// daemonRuns prints that the daemon runs, after a start.
+func (a *app) daemonRuns(ctx context.Context, m *daemon.Manager, d *daemon.Instance, how string) error {
+	s := daemon.Status{}
+	if a.json {
+		var err error
+		if s, err = m.Status(ctx); err != nil {
+			return err
+		}
+	}
+	return a.daemonResult(m, s, func(w io.Writer) {
+		fmt.Fprintf(w, "Ticketer is %s at %s (pid %d)\n", how, d.URL, d.PID)
+	})
 }
 
 func (a *app) daemonStart(ctx context.Context, m *daemon.Manager) error {
@@ -55,12 +112,11 @@ func (a *app) daemonStart(ctx context.Context, m *daemon.Manager) error {
 	if err != nil {
 		return err
 	}
-	if started {
-		fmt.Fprintf(a.out, "Ticketer is running at %s (pid %d)\n", d.URL, d.PID)
-	} else {
-		fmt.Fprintf(a.out, "Ticketer is already running at %s (pid %d)\n", d.URL, d.PID)
+	how := "running"
+	if !started {
+		how = "already running"
 	}
-	return nil
+	return a.daemonRuns(ctx, m, d, how)
 }
 
 func (a *app) daemonStop(ctx context.Context, m *daemon.Manager) error {
@@ -81,8 +137,7 @@ func (a *app) daemonRestart(ctx context.Context, m *daemon.Manager) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Ticketer is running at %s (pid %d)\n", d.URL, d.PID)
-	return nil
+	return a.daemonRuns(ctx, m, d, "running")
 }
 
 func (a *app) daemonStatus(ctx context.Context, m *daemon.Manager) error {
@@ -99,18 +154,21 @@ func (a *app) daemonStatus(ctx context.Context, m *daemon.Manager) error {
 	case s.Health.Status != api.Ok:
 		state = "running, but the database doesn't answer"
 	}
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintf(w, "Status:\t%s\n", state)
-	if d := s.Daemon; d != nil {
-		fmt.Fprintf(w, "Address:\t%s\nPID:\t%d\nVersion:\t%s\nUptime:\t%s\n",
-			d.URL, d.PID, d.Version, max(0, time.Since(d.StartedAt)).Round(time.Second))
-	}
-	login := "no"
-	if s.Installed {
-		login = "yes"
-	}
-	fmt.Fprintf(w, "At login:\t%s\nData:\t%s\nLog:\t%s\n", login, s.DataDir, s.LogPath)
-	if err := w.Flush(); err != nil {
+	err = a.daemonResult(m, s, func(out io.Writer) {
+		w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+		fmt.Fprintf(w, "Status:\t%s\n", state)
+		if d := s.Daemon; d != nil {
+			fmt.Fprintf(w, "Address:\t%s\nPID:\t%d\nVersion:\t%s\nUptime:\t%s\n",
+				d.URL, d.PID, d.Version, max(0, time.Since(d.StartedAt)).Round(time.Second))
+		}
+		login := "no"
+		if s.Installed {
+			login = "yes"
+		}
+		fmt.Fprintf(w, "At login:\t%s\nData:\t%s\nLog:\t%s\n", login, s.DataDir, s.LogPath)
+		_ = w.Flush() // to a buffer
+	})
+	if err != nil {
 		return err
 	}
 	if s.Health == nil {

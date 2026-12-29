@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/MartinSimango/ticketer/internal/config"
 )
@@ -193,8 +194,8 @@ func (m *Manager) Install(ctx context.Context) (*Instance, error) {
 	if m.agent == nil {
 		return nil, ErrNoLaunchd
 	}
-	if m.temporary(m.executable) {
-		return nil, fmt.Errorf("%s is a temporary file. Build ticketer, put it where it can stay, and install it from there", m.executable)
+	if m.Temporary() {
+		return nil, fmt.Errorf("%s is a temporary file, or on a disk image. Put it where it can stay, and install it from there", m.executable)
 	}
 	env, err := environment()
 	if err != nil {
@@ -272,8 +273,21 @@ func (m *Manager) Uninstall(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-// temporary reports whether an executable is likely to disappear, such as the
-// one "go run" builds.
+// Temporary reports whether this executable is likely to disappear, so that
+// nothing should be set up to run it later. It is if "go run" built it, or if
+// the app was opened from its disk image. macOS also runs a downloaded app
+// from a temporary read-only copy until someone moves it.
+func (m *Manager) Temporary() bool {
+	return m.temporary(m.executable) || runtime.GOOS == "darwin" && readOnly(m.executable)
+}
+
+// readOnly reports whether a file is on a read-only volume.
+func readOnly(path string) bool {
+	const rdonly = 1 // MNT_RDONLY, which the syscall package lacks
+	var fs syscall.Statfs_t
+	return syscall.Statfs(path, &fs) == nil && fs.Flags&rdonly != 0
+}
+
 func (m *Manager) temporary(exe string) bool {
 	paths := []string{exe}
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {

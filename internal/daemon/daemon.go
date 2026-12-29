@@ -35,7 +35,7 @@ type Manager struct {
 	startTimeout time.Duration
 	stopTimeout  time.Duration
 	agent        *launchAgent // nil where there is no launchd
-	tempDirs     []string     // where Install refuses to install from
+	tempDirs     []string     // where executables don't stay
 }
 
 // New returns a Manager for the daemon with the given data directory, usually

@@ -14,11 +14,7 @@
     "tui": "node bin/ticketer.mjs tui",
     "ticketer": "node bin/ticketer.mjs",
     "mcp": "tsx mcp/server.ts",
-    "bundle:mcp": "node scripts/bundle-mcp.mjs",
-    "bundle:app": "node scripts/bundle-app.mjs",
-    "tauri": "tauri",
-    "app:dev": "tauri dev",
-    "app:build": "pnpm build && pnpm bundle:app && tauri build"
+    "bundle:mcp": "node scripts/bundle-mcp.mjs"
   },
   "dependencies": {
     "@base-ui-components/react": "^1.0.0-beta.1",
@@ -39,7 +35,6 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",
-    "@tauri-apps/cli": "^2.1.0",
     "@types/node": "^22.10.7",
     "@types/react": "^19.0.7",
     "@types/react-dom": "^19.0.3",
