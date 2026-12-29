@@ -1,6 +1,6 @@
 # Ticketer Development Guidelines
 
-Ticketer is a local-first, programmable Kanban board. One Go daemon owns the data; the web UI, CLI, MCP server, TUI and desktop app are its clients. The work is tracked in Ticketer itself, project `TKT`; start from the ticket (`get_ticket`), which lists its scope, dependencies and acceptance criteria.
+Ticketer is a local-first, AI-extensible Kanban ticketing system: agents work on it over MCP, and Lua plugins and automation rules extend it. One Go daemon owns the data; the web UI, CLI, MCP server, TUI and desktop app are its clients. The work is tracked in Ticketer itself, project `TKT`; start from the ticket (`get_ticket`), which lists its scope, dependencies and acceptance criteria.
 
 ## Rules
 

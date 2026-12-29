@@ -77,7 +77,7 @@ func (a *app) root() *cobra.Command {
 	cobra.EnableCommandSorting = false
 	root := &cobra.Command{
 		Use:           "ticketer",
-		Short:         "Ticketer: a local-first, programmable Kanban board.",
+		Short:         "Ticketer: a local-first, AI-extensible Kanban ticketing system.",
 		SilenceErrors: true, // report prints them
 		SilenceUsage:  true,
 	}

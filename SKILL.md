@@ -5,7 +5,7 @@ description: Read, create, update, move and search tickets on the user's local T
 
 # Ticketer
 
-Ticketer is a Kanban board that runs on the user's computer. You reach it with
+Ticketer is an AI-extensible Kanban ticketing system that runs on the user's computer. You reach it with
 the tools of the `ticketer` MCP server. If they aren't there, use the `ticketer`
 command, or tell the user to connect the server:
 `claude mcp add --scope user ticketer -- /absolute/path/to/ticketer mcp`.

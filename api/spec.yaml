@@ -5,7 +5,7 @@ info:
   # each release fill in their own.
   version: 0.0.0
   description: >
-    HTTP API of the Ticketer daemon, a local-first, programmable Kanban board.
+    HTTP API of the daemon of Ticketer, a local-first, AI-extensible Kanban ticketing system.
     This file is the source of truth: `make generate` produces the Go server
     interface and models from it, and clients can be generated from it too. A
     running daemon serves it at `/openapi.yaml`. Any endpoint can also answer

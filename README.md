@@ -1,15 +1,18 @@
 # Ticketer
 
-A Kanban board that runs on your own computer, for you and your AI agents. One
-program, `ticketer`, keeps your tickets in a local SQLite file and serves them to
+An AI-extensible Kanban ticketing system that runs on your own computer. Agents such
+as Claude Code work on the same tickets as you, over MCP. You extend it with Lua
+plugins and automation rules, which an agent can write for you, and none of them runs
+before you allow it.
+
+One program, `ticketer`, keeps your tickets in a local SQLite file and serves them to
 everything that uses them:
 
 - a **web UI** and a **Mac app**, with drag and drop
 - a **command line** and a **board in the terminal**
-- an **MCP server**, so that agents such as Claude Code read and change the same
-  tickets
-- an **HTTP API**, a **live event stream** and **webhooks**
+- an **MCP server** for AI agents, which can also run the actions that plugins offer
 - **Lua plugins** and **automation rules**
+- an **HTTP API**, a **live event stream** and **webhooks**
 
 Whatever changes a ticket, all the others show it at once.
 
@@ -19,14 +22,12 @@ a priority, an assignee, labels, and a status: the column it is in. A new projec
 has Backlog, Todo, In Progress, Under Review and Done. You can add, rename,
 reorder, hide and delete columns.
 
-> Do you have the older Ticketer, the one that needs Node? See
-> [Moving from the old Ticketer](docs/migrate.md).
-
 ## Install
 
 Download it from the
 [latest release](https://github.com/MartinSimango/ticketer/releases/latest). It
-needs nothing else, neither Go nor Node.
+needs nothing else, neither Go nor Node. If you have Go and don't need the web UI,
+you can also use [`go install`](#with-go-install).
 
 | File                          | For                                               |
 |-------------------------------|---------------------------------------------------|
@@ -82,6 +83,23 @@ add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc`, and open a new termina
 macOS doesn't stop a program that you download and unpack in the terminal, as here.
 If you unpack it in the Finder it does, and step 4 above helps.
 
+### With go install
+
+You need Go 1.27 or later:
+
+```bash
+go install github.com/MartinSimango/ticketer/cmd/ticketer@latest
+ticketer version
+```
+
+**This has no web UI**, because Go can't build that part. All the rest is there: the
+command line, the board in the terminal, MCP, the API, plugins and automation rules.
+For the web UI, take a download or [build it](#build-it).
+
+The program goes to `~/go/bin`, unless you set `GOBIN` or `GOPATH`. If the shell
+doesn't find `ticketer`, add `export PATH="$HOME/go/bin:$PATH"` to `~/.zshrc`, and open
+a new terminal.
+
 ### Check a download
 
 In the folder with the download:
@@ -118,8 +136,8 @@ macOS asks again, as the first time. The daemon of the old version is still runn
 then: when you open the app it says so, and offers to restart it. If you say no, it
 goes on with the old one.
 
-**The program alone:** put the new one in place of the old one, as above. The
-daemon runs the old one until you restart it:
+**The program alone:** put the new one in place of the old one, as above, or run
+`go install` again. The daemon runs the old one until you restart it:
 
 ```bash
 ticketer daemon restart
@@ -135,6 +153,7 @@ ticketer daemon uninstall               # only on a Mac: no longer start at logi
 ticketer daemon stop
 claude mcp remove --scope user ticketer # if you added it to Claude Code
 rm ~/.local/bin/ticketer                # the program, or the link to it
+rm ~/go/bin/ticketer                    # the same after go install
 ```
 
 Then move Ticketer.app to the Trash, if you have it.
