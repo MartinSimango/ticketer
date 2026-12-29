@@ -6,10 +6,12 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/MartinSimango/ticketer/internal/config"
@@ -53,6 +55,9 @@ func New(routes http.Handler, cfg config.Config) *Server {
 func (s *Server) Run(ctx context.Context) error {
 	var lc net.ListenConfig
 	l, err := lc.Listen(ctx, "tcp", s.addr)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return fmt.Errorf("another program is using %s. Stop it, or choose another port with TICKETER_PORT or in the settings (%w)", s.addr, err)
+	}
 	if err != nil {
 		return err
 	}

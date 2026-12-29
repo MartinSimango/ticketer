@@ -4,6 +4,7 @@ package main_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -33,7 +34,7 @@ func TestMain(m *testing.M) {
 		}
 		defer os.RemoveAll(dir)
 		binary = filepath.Join(dir, "ticketer")
-		out, err := exec.Command("go", "build", "-ldflags", "-X main.Version=v9.9.9-test", "-o", binary, ".").CombinedOutput()
+		out, err := exec.Command("go", "build", "-ldflags", "-X main.Version=v9.9.9-test -X github.com/MartinSimango/ticketer/internal/daemon.label=com.ticketer.daemon.test", "-o", binary, ".").CombinedOutput()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "build failed: %v\n%s", err, out)
 			return 1
@@ -54,7 +55,8 @@ func command(t *testing.T, port int, args ...string) (*exec.Cmd, *bytes.Buffer) 
 	t.Helper()
 	var out bytes.Buffer
 	cmd := exec.Command(binary, args...)
-	cmd.Env = append(os.Environ(), fmt.Sprintf("TICKETER_PORT=%d", port), "TICKETER_DATA_DIR="+t.TempDir(), "TICKETER_DB=")
+	cmd.Env = append(os.Environ(), fmt.Sprintf("TICKETER_PORT=%d", port), "TICKETER_DATA_DIR="+t.TempDir(), "TICKETER_DB=",
+		"HOME="+t.TempDir()) // so that the user's LaunchAgents are out of reach
 	cmd.Stdout, cmd.Stderr = &out, &out
 	return cmd, &out
 }
@@ -89,8 +91,16 @@ func TestServe(t *testing.T) {
 				return res.StatusCode == http.StatusOK
 			}, 10*time.Second, 20*time.Millisecond)
 
-			_, health := get(t, base+"/health")
-			assert.JSONEq(t, `{"status":"ok","service":"ticketer"}`, health)
+			var health map[string]any
+			_, body := get(t, base+"/health")
+			require.NoError(t, json.Unmarshal([]byte(body), &health))
+			startedAt, err := time.Parse(time.RFC3339, fmt.Sprint(health["started_at"]))
+			require.NoError(t, err)
+			assert.WithinDuration(t, time.Now(), startedAt, time.Minute)
+			assert.Equal(t, map[string]any{
+				"status": "ok", "service": "ticketer", "version": "v9.9.9-test",
+				"pid": float64(cmd.Process.Pid), "started_at": health["started_at"],
+			}, health)
 			status, served := get(t, base+"/openapi.yaml")
 			assert.Equal(t, http.StatusOK, status)
 			assert.Equal(t, string(spec.Spec), served)
@@ -179,7 +189,7 @@ func TestServe_PortInUse(t *testing.T) {
 	var exit *exec.ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, 1, exit.ExitCode())
-	assert.Contains(t, out.String(), "address already in use")
+	assert.Contains(t, out.String(), "ticketer: another program is using "+l.Addr().String())
 }
 
 func TestCommands(t *testing.T) {
@@ -194,6 +204,9 @@ func TestCommands(t *testing.T) {
 		{"no command", nil, 2, "Usage:"},
 		{"unknown command", []string{"nope"}, 2, `unknown command "nope"`},
 		{"unexpected argument", []string{"serve", "extra"}, 2, "Usage:"},
+		{"daemon help", []string{"daemon", "help"}, 0, "Usage: ticketer daemon"},
+		{"daemon without a command", []string{"daemon"}, 2, "Usage: ticketer daemon"},
+		{"unknown daemon command", []string{"daemon", "nope"}, 2, `unknown command "daemon nope"`},
 		{"import help", []string{"import", "-h"}, 0, "Usage: ticketer import"},
 		{"import with an argument", []string{"import", "old.db"}, 2, `unexpected argument "old.db"`},
 		{"import with an unknown flag", []string{"import", "--force"}, 2, "-force"},

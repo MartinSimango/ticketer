@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/daemon"
 	"github.com/MartinSimango/ticketer/internal/importer"
 )
 
@@ -63,6 +64,14 @@ func importData(ctx context.Context, from string, dryRun bool) error {
 	}
 	if err != nil {
 		return err
+	}
+	if !dryRun {
+		// The daemon must be the only writer to its database.
+		lock, err := daemon.Acquire(*cfg, daemon.CommandImport, Version)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Release() }()
 	}
 	fmt.Printf("Source: %s\nTarget: %s\n\n", from, cfg.DatabasePath())
 	res, err := importer.Run(ctx, importer.Options{From: from, To: cfg.DatabasePath(), DryRun: dryRun})

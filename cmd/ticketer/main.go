@@ -16,6 +16,7 @@ const usage = `Ticketer: a local-first, programmable Kanban board.
 Usage: ticketer <command>
 
 Commands:
+  daemon    Run the server in the background (ticketer daemon help)
   serve     Run the server in the foreground
   import    Copy the data of the old app (ticketer import -h)
   version   Print the version
@@ -27,6 +28,9 @@ func main() { os.Exit(run(os.Args[1:])) }
 func run(args []string) int {
 	if len(args) > 0 && args[0] == "import" {
 		return runImport(args[1:])
+	}
+	if len(args) > 0 && args[0] == "daemon" {
+		return runDaemon(args[1:])
 	}
 	if len(args) != 1 {
 		fmt.Fprint(os.Stderr, usage)

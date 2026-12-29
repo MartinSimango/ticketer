@@ -2,12 +2,14 @@ package wire
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/daemon"
 	"github.com/MartinSimango/ticketer/internal/logfile"
 	"github.com/MartinSimango/ticketer/internal/storage"
 )
@@ -18,21 +20,33 @@ const (
 	oldLogs    = 3
 )
 
-// Run loads the configuration and serves until SIGINT or SIGTERM. It returns
-// the process exit code.
+// Run serves until SIGINT or SIGTERM. It returns the process exit code. A
+// failure is explained on stderr, where `ticketer daemon start` looks for it.
 func Run(version string) int {
+	if err := run(version); err != nil {
+		fmt.Fprintln(os.Stderr, "ticketer:", err)
+		return 1
+	}
+	return 0
+}
+
+func run(version string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
 	cfg, err := config.Load()
 	if err != nil {
-		slog.Error("invalid configuration", "error", err)
-		return 1
+		return fmt.Errorf("invalid configuration: %w", err)
 	}
+	// Before anything else is opened: another daemon may be using it.
+	lock, err := daemon.Acquire(*cfg, daemon.CommandServe, version)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Release() }()
 	logs, err := logfile.Open(cfg.LogPath(), maxLogSize, oldLogs)
 	if err != nil {
-		slog.Error("can't write logs", "error", err)
-		return 1
+		return fmt.Errorf("can't write logs: %w", err)
 	}
 	defer func() { _ = logs.Close() }()
 	opts := &slog.HandlerOptions{Level: cfg.LogLevel}
@@ -40,26 +54,26 @@ func Run(version string) int {
 		slog.NewJSONHandler(os.Stdout, opts),
 		slog.NewJSONHandler(logs, opts),
 	)))
-	slog.Info("ticketer starting", "version", version, "dataDir", cfg.DataDir, "database", cfg.DatabasePath())
+	slog.Info("ticketer starting", "version", version, "pid", os.Getpid(), "dataDir", cfg.DataDir, "database", cfg.DatabasePath())
 
-	store, err := storage.Open(ctx, cfg.DatabasePath())
-	if err != nil {
-		slog.Error("can't use the database", "error", err)
-		return 1
-	}
-	defer func() { _ = store.Close() }()
-
-	app := Wire(*cfg, store)
-	if err := app.Events.Start(ctx); err != nil {
-		slog.Error("can't deliver events", "error", err)
-		return 1
-	}
-	err = app.Server.Run(ctx)
-	app.Events.Stop()
-	if err != nil {
-		slog.Error("server failed", "error", err)
-		return 1
+	if err := serve(ctx, *cfg, lock.Instance()); err != nil {
+		slog.Error("ticketer failed", "error", err)
+		return err
 	}
 	slog.Info("stopped")
-	return 0
+	return nil
+}
+
+func serve(ctx context.Context, cfg config.Config, instance daemon.Instance) error {
+	store, err := storage.Open(ctx, cfg.DatabasePath())
+	if err != nil {
+		return fmt.Errorf("can't use the database: %w", err)
+	}
+	defer func() { _ = store.Close() }()
+	app := Wire(cfg, store, instance)
+	if err := app.Events.Start(ctx); err != nil {
+		return fmt.Errorf("can't deliver events: %w", err)
+	}
+	defer app.Events.Stop()
+	return app.Server.Run(ctx)
 }

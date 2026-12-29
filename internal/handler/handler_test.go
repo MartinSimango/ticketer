@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	spec "github.com/MartinSimango/ticketer/api"
+	"github.com/MartinSimango/ticketer/internal/daemon"
 	"github.com/MartinSimango/ticketer/internal/handler"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 )
@@ -23,9 +25,11 @@ type pinger struct{ err error }
 
 func (p pinger) Ping(context.Context) error { return p.err }
 
+var instance = daemon.Instance{Version: "v1.2.3", PID: 42, StartedAt: time.Date(2026, 12, 29, 18, 57, 21, 0, time.UTC)}
+
 func serve(method, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	handler.NewHandler(handler.Services{}, pinger{}).Routes().ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	handler.NewHandler(handler.Services{Instance: instance}, pinger{}).Routes().ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
 }
 
@@ -33,15 +37,15 @@ func TestHandler_GetHealth(t *testing.T) {
 	rec := serve(http.MethodGet, "/health")
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
-	assert.JSONEq(t, `{"status":"ok","service":"ticketer"}`, rec.Body.String())
+	assert.JSONEq(t, `{"status":"ok","service":"ticketer","version":"v1.2.3","pid":42,"started_at":"2026-12-29T18:57:21.000Z"}`, rec.Body.String())
 }
 
 func TestHandler_GetHealth_DatabaseDown(t *testing.T) {
 	rec := httptest.NewRecorder()
-	handler.NewHandler(handler.Services{}, pinger{errors.New("disk on fire")}).Routes().
+	handler.NewHandler(handler.Services{Instance: instance}, pinger{errors.New("disk on fire")}).Routes().
 		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
 	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"status":"degraded","service":"ticketer"}`, rec.Body.String())
+	assert.JSONEq(t, `{"status":"degraded","service":"ticketer","version":"v1.2.3","pid":42,"started_at":"2026-12-29T18:57:21.000Z"}`, rec.Body.String())
 }
 
 func TestHandler_GetOpenapiSpec(t *testing.T) {

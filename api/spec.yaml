@@ -632,7 +632,7 @@ components:
   schemas:
     Health:
       type: object
-      required: [status, service]
+      required: [status, service, version, pid, started_at]
       properties:
         status:
           type: string
@@ -642,6 +642,16 @@ components:
           type: string
           description: Always `ticketer`, so clients can tell the daemon from another program on the port
           example: ticketer
+        version:
+          type: string
+          description: The version of the running daemon, which can be older than the installed one
+          example: v0.2.0
+        pid:
+          type: integer
+          description: The daemon's process ID
+          example: 4242
+        started_at:
+          $ref: "#/components/schemas/Timestamp"
 
     Error:
       type: object

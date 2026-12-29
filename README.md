@@ -261,6 +261,26 @@ curl http://127.0.0.1:7331/health
 curl http://127.0.0.1:7331/openapi.yaml
 ```
 
+To run it in the background instead, build it with `make build` and use:
+
+```bash
+./ticketer daemon start      # returns once it answers; does nothing if it runs
+./ticketer daemon status     # address, pid, version, uptime; exits with 4 if it doesn't answer
+./ticketer daemon restart    # after changing the settings, for example
+./ticketer daemon stop
+./ticketer daemon install    # macOS: start now and at every login
+./ticketer daemon uninstall
+```
+
+`install` creates `~/Library/LaunchAgents/com.ticketer.daemon.plist`, which runs
+the `ticketer` you installed from, with the `TICKETER_*` variables set at that
+moment. Run it again after moving the binary or to change the variables. macOS
+then restarts the daemon if it crashes; `stop` stops it until the next `start`
+or login.
+
+One data directory, and one database, has at most one daemon. `ticketer import`
+needs it to be stopped.
+
 The API is described by [`api/spec.yaml`](api/spec.yaml) (OpenAPI 3.0). It is
 public, so you can generate a client from it directly:
 
@@ -283,7 +303,8 @@ directory. The environment wins over that file, and changes need a restart. The
 daemon refuses to use the current app's `tickets.db`.
 
 Logs go to stdout and to `logs/ticketer.log` in the data directory. They never
-hold ticket contents.
+hold ticket contents. `logs/stderr.log` has the errors that ended a background
+daemon.
 
 The API has no authentication, so it only answers requests addressed to
 `localhost`, `127.0.0.1` or `[::1]`, and web pages can use it only from its own

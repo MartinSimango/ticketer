@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/MartinSimango/ticketer/internal/daemon"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/server/middleware"
 	"github.com/MartinSimango/ticketer/internal/service"
@@ -23,6 +24,8 @@ type Services struct {
 	Tickets  *service.TicketService
 	Settings *service.SettingsService
 	Events   *service.EventService
+	// Instance is the running daemon, for /health.
+	Instance daemon.Instance
 }
 
 // Pinger reports whether the database answers.

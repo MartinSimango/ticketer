@@ -295,6 +295,17 @@ export interface components {
              * @example ticketer
              */
             service: string;
+            /**
+             * @description The version of the running daemon, which can be older than the installed one
+             * @example v0.2.0
+             */
+            version: string;
+            /**
+             * @description The daemon's process ID
+             * @example 4242
+             */
+            pid: number;
+            started_at: components["schemas"]["Timestamp"];
         };
         Error: {
             /**

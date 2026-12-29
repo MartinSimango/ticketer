@@ -208,9 +208,18 @@ type FieldError struct {
 
 // Health defines model for Health.
 type Health struct {
+	// Pid The daemon's process ID
+	Pid int `json:"pid"`
+
 	// Service Always `ticketer`, so clients can tell the daemon from another program on the port
-	Service string       `json:"service"`
-	Status  HealthStatus `json:"status"`
+	Service string `json:"service"`
+
+	// StartedAt UTC, with milliseconds
+	StartedAt Timestamp    `json:"started_at"`
+	Status    HealthStatus `json:"status"`
+
+	// Version The version of the running daemon, which can be older than the installed one
+	Version string `json:"version"`
 }
 
 // HealthStatus defines model for Health.Status.

@@ -52,9 +52,16 @@ func (c Config) DatabasePath() string {
 // LogPath is the daemon's log file.
 func (c Config) LogPath() string { return filepath.Join(c.DataDir, "logs", "ticketer.log") }
 
+// URL is the daemon's address.
+func (c Config) URL() string { return "http://127.0.0.1:" + strconv.Itoa(c.Port) }
+
 // Load reads the configuration and checks it.
 func Load() (*Config, error) {
-	cfg := Config{DataDir: os.Getenv("TICKETER_DATA_DIR"), EventRetentionDays: DefaultEventRetentionDays}
+	dir, err := DataDir()
+	if err != nil {
+		return nil, err
+	}
+	cfg := Config{DataDir: dir, EventRetentionDays: DefaultEventRetentionDays}
 
 	if raw := os.Getenv("TICKETER_LOG_LEVEL"); raw != "" {
 		if err := cfg.LogLevel.UnmarshalText([]byte(raw)); err != nil {
@@ -70,19 +77,6 @@ func Load() (*Config, error) {
 		cfg.EventRetentionDays = days
 	}
 
-	if cfg.DataDir == "" {
-		dir, err := defaultDataDir()
-		if err != nil {
-			return nil, err
-		}
-		cfg.DataDir = dir
-	}
-	dir, err := filepath.Abs(cfg.DataDir)
-	if err != nil {
-		return nil, fmt.Errorf("resolving TICKETER_DATA_DIR: %w", err)
-	}
-	cfg.DataDir = dir
-
 	if cfg.Env, err = envSettings(); err != nil {
 		return nil, err
 	}
@@ -91,6 +85,19 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	return &cfg, nil
+}
+
+// DataDir is the data directory Load uses. It needs no valid settings.
+func DataDir() (string, error) {
+	raw := os.Getenv("TICKETER_DATA_DIR")
+	if raw == "" {
+		return DefaultDataDir()
+	}
+	dir, err := filepath.Abs(raw)
+	if err != nil {
+		return "", fmt.Errorf("resolving TICKETER_DATA_DIR: %w", err)
+	}
+	return dir, nil
 }
 
 // Reload returns the configuration as a daemon started now would have it: the
@@ -152,9 +159,9 @@ func envSettings() (Settings, error) {
 	return s, nil
 }
 
-// defaultDataDir is ~/Library/Application Support/Ticketer on macOS, and
+// DefaultDataDir is ~/Library/Application Support/Ticketer on macOS, and
 // $XDG_DATA_HOME/Ticketer or ~/.local/share/Ticketer elsewhere.
-func defaultDataDir() (string, error) {
+func DefaultDataDir() (string, error) {
 	if runtime.GOOS != "darwin" {
 		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
 			return filepath.Join(xdg, "Ticketer"), nil
