@@ -1,0 +1,46 @@
+VERSION=$(shell git describe --tags --always --dirty)
+
+.DEFAULT_GOAL:=build
+
+.PHONY: run fmt vet build generate lint-spec
+
+# Development data stays in ./.data, away from the installed app's.
+run:
+	TICKETER_DATA_DIR=$(CURDIR)/.data go run ./cmd/ticketer serve
+
+fmt:
+	go fmt ./...
+
+vet: fmt
+	go vet ./...
+
+build: vet
+	go build -ldflags "-X 'main.Version=$(VERSION)'" -o ticketer ./cmd/ticketer
+
+generate:
+	go generate ./...
+
+lint-spec:
+	spectral lint --fail-severity=warn api/spec.yaml
+
+### TESTING
+
+.PHONY: test test-integration
+
+test:
+	go run gotest.tools/gotestsum@v1.13.0 --format testdox -- -race -cover -tags=unit ./...
+
+test-integration:
+	go run gotest.tools/gotestsum@v1.13.0 --format testdox -- -race -cover -tags=integration ./...
+
+### SWAGGER
+
+.PHONY: swagger-ui
+
+swagger-ui:
+	docker run -d -p 8080:8080 \
+	--name ticketer-swagger-ui \
+	--rm \
+	-e SWAGGER_JSON=/app/openapi.yaml \
+	-v $(CURDIR)/api/spec.yaml:/app/openapi.yaml \
+	swaggerapi/swagger-ui

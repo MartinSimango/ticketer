@@ -1,0 +1,168 @@
+//go:build integration
+
+package main_test
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	spec "github.com/MartinSimango/ticketer/api"
+)
+
+// binary is the ticketer executable the tests run, built once by TestMain.
+var binary string
+
+func TestMain(m *testing.M) {
+	os.Exit(func() int {
+		dir, err := os.MkdirTemp("", "ticketer-test")
+		if err != nil {
+			panic(err)
+		}
+		defer os.RemoveAll(dir)
+		binary = filepath.Join(dir, "ticketer")
+		out, err := exec.Command("go", "build", "-ldflags", "-X main.Version=v9.9.9-test", "-o", binary, ".").CombinedOutput()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "build failed: %v\n%s", err, out)
+			return 1
+		}
+		return m.Run()
+	}())
+}
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+func command(t *testing.T, port int, args ...string) (*exec.Cmd, *bytes.Buffer) {
+	t.Helper()
+	var out bytes.Buffer
+	cmd := exec.Command(binary, args...)
+	cmd.Env = append(os.Environ(), fmt.Sprintf("TICKETER_PORT=%d", port), "TICKETER_DATA_DIR="+t.TempDir())
+	cmd.Stdout, cmd.Stderr = &out, &out
+	return cmd, &out
+}
+
+func get(t *testing.T, url string) (int, string) {
+	t.Helper()
+	res, err := http.Get(url)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+	return res.StatusCode, string(body)
+}
+
+func TestServe(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
+		t.Run(sig.String(), func(t *testing.T) {
+			port := freePort(t)
+			base := fmt.Sprintf("http://127.0.0.1:%d", port)
+			cmd, out := command(t, port, "serve")
+			require.NoError(t, cmd.Start())
+			exited := make(chan error, 1)
+			go func() { exited <- cmd.Wait() }()
+			t.Cleanup(func() { _ = cmd.Process.Kill() })
+
+			require.Eventually(t, func() bool {
+				res, err := http.Get(base + "/health")
+				if err != nil {
+					return false
+				}
+				res.Body.Close()
+				return res.StatusCode == http.StatusOK
+			}, 10*time.Second, 20*time.Millisecond)
+
+			_, health := get(t, base+"/health")
+			assert.JSONEq(t, `{"status":"ok","service":"ticketer"}`, health)
+			status, served := get(t, base+"/openapi.yaml")
+			assert.Equal(t, http.StatusOK, status)
+			assert.Equal(t, string(spec.Spec), served)
+
+			require.NoError(t, cmd.Process.Signal(sig))
+			select {
+			case err := <-exited:
+				assert.NoError(t, err, "exit code should be 0; output:\n%s", out)
+			case <-time.After(10 * time.Second):
+				t.Fatal("did not exit after the signal")
+			}
+		})
+	}
+}
+
+func TestServe_LoopbackOnly(t *testing.T) {
+	port := freePort(t)
+	cmd, _ := command(t, port, "serve")
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	require.Eventually(t, func() bool {
+		c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err == nil {
+			c.Close()
+		}
+		return err == nil
+	}, 10*time.Second, 20*time.Millisecond)
+
+	addrs, err := net.InterfaceAddrs()
+	require.NoError(t, err)
+	for _, a := range addrs {
+		ip := a.(*net.IPNet).IP
+		if ip.IsLoopback() || ip.To4() == nil {
+			continue
+		}
+		c, err := net.DialTimeout("tcp", net.JoinHostPort(ip.String(), fmt.Sprint(port)), time.Second)
+		if err == nil {
+			c.Close()
+		}
+		assert.Error(t, err, "should not be reachable on %s", ip)
+	}
+}
+
+func TestServe_PortInUse(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer l.Close()
+	cmd, out := command(t, l.Addr().(*net.TCPAddr).Port, "serve")
+	err = cmd.Run()
+	var exit *exec.ExitError
+	require.ErrorAs(t, err, &exit)
+	assert.Equal(t, 1, exit.ExitCode())
+	assert.Contains(t, out.String(), "address already in use")
+}
+
+func TestCommands(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		code     int
+		contains string
+	}{
+		{"version", []string{"version"}, 0, "v9.9.9-test"},
+		{"help", []string{"help"}, 0, "Usage:"},
+		{"no command", nil, 2, "Usage:"},
+		{"unknown command", []string{"nope"}, 2, `unknown command "nope"`},
+		{"unexpected argument", []string{"serve", "extra"}, 2, "Usage:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd, out := command(t, freePort(t), tc.args...)
+			_ = cmd.Run()
+			assert.Equal(t, tc.code, cmd.ProcessState.ExitCode())
+			assert.Contains(t, out.String(), tc.contains)
+		})
+	}
+}

@@ -249,6 +249,35 @@ curl -X POST localhost:3000/api/tickets \
 
 ---
 
+## Go daemon (in progress)
+
+Ticketer is moving to a single Go daemon that every interface talks to. It lives
+next to the current app, uses its own port, and doesn't touch the current
+app's data. So far it only answers health checks and serves its API spec.
+
+```bash
+make run                                # needs Go 1.27; listens on 127.0.0.1:7331
+curl http://127.0.0.1:7331/health
+curl http://127.0.0.1:7331/openapi.yaml
+```
+
+The API is described by [`api/spec.yaml`](api/spec.yaml) (OpenAPI 3.0). It is
+public, so you can generate a client from it directly:
+
+```
+https://raw.githubusercontent.com/MartinSimango/ticketer/main/api/spec.yaml
+```
+
+| Variable              | Default                                  | What it sets                   |
+|-----------------------|------------------------------------------|--------------------------------|
+| `TICKETER_PORT`       | `7331`                                   | Port, always on 127.0.0.1      |
+| `TICKETER_DATA_DIR`   | `~/Library/Application Support/Ticketer` | Data directory (macOS default) |
+| `TICKETER_LOG_LEVEL`  | `info`                                   | `debug`, `info`, `warn`, `error` |
+
+See [AGENTS.md](AGENTS.md) for the architecture and development commands.
+
+---
+
 ## Project structure
 
 ```

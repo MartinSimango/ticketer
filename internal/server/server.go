@@ -1,0 +1,73 @@
+//go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.5.1 -config cfg.yaml ../../api/spec.yaml
+
+// Package server runs the daemon's HTTP server.
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/server/middleware"
+)
+
+const shutdownTimeout = 5 * time.Second
+
+// Server serves the API on the loopback interface.
+type Server struct {
+	addr string
+	http *http.Server
+}
+
+// New builds a server around the route handler.
+func New(routes http.Handler, cfg config.Config) *Server {
+	stack := middleware.Chain(
+		middleware.RequestID,
+		middleware.Logging,
+		middleware.Recoverer,
+	)
+	return &Server{
+		// Loopback only: the API has no authentication.
+		addr: net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Port)),
+		http: &http.Server{
+			Handler:           stack(routes),
+			ReadHeaderTimeout: 10 * time.Second,
+		},
+	}
+}
+
+// Run serves until ctx is done, then lets requests in progress finish.
+func (s *Server) Run(ctx context.Context) error {
+	var lc net.ListenConfig
+	l, err := lc.Listen(ctx, "tcp", s.addr)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "listening", "url", "http://"+l.Addr().String())
+
+	served := make(chan error, 1)
+	go func() { served <- s.http.Serve(l) }()
+
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+
+	slog.Info("shutting down")
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := s.http.Shutdown(stopCtx); err != nil {
+		_ = s.http.Close()
+		return err
+	}
+	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}

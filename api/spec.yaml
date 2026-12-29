@@ -1,0 +1,105 @@
+openapi: 3.0.3
+info:
+  title: Ticketer API
+  version: 0.1.0
+  description: >
+    HTTP API of the Ticketer daemon, a local-first, programmable Kanban board.
+    This file is the source of truth: `make generate` produces the Go server
+    interface and models from it, and clients can be generated from it too. A
+    running daemon serves it at `/openapi.yaml`.
+
+servers:
+  - url: http://127.0.0.1:7331
+    description: Local daemon
+
+tags:
+  - name: health
+    description: Service health
+  - name: meta
+    description: The API's own description
+
+paths:
+  /health:
+    get:
+      operationId: get-health
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: The daemon is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /openapi.yaml:
+    get:
+      operationId: get-openapi-spec
+      tags: [meta]
+      summary: This OpenAPI document
+      responses:
+        "200":
+          description: The spec the running daemon was built from
+          content:
+            application/yaml:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Error"
+
+components:
+  responses:
+    Error:
+      description: The request failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Health:
+      type: object
+      required: [status, service]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+          example: ok
+        service:
+          type: string
+          description: Always `ticketer`, so clients can tell the daemon from another program on the port
+          example: ticketer
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: >
+            Stable, machine-readable classification for clients to branch on:
+            bad_request, validation_failed, not_found, method_not_allowed,
+            conflict or internal.
+          example: not_found
+        message:
+          type: string
+          description: Human-readable explanation
+          example: ticket TKT-999 not found
+        fields:
+          type: array
+          description: The input fields at fault, for validation_failed
+          items:
+            $ref: "#/components/schemas/FieldError"
+
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          example: title
+        message:
+          type: string
+          example: title is required

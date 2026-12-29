@@ -20,3 +20,9 @@ tickets.db-wal
 .DS_Store
 *.log
 .env*
+
+# Go daemon: binary, development data and test output
+/ticketer
+/.data/
+*.test
+*.out
