@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/MartinSimango/ticketer/internal/db"
+	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/storage"
 )
@@ -114,14 +116,16 @@ func (s *TicketService) Create(ctx context.Context, in api.TicketCreate) (*api.T
 				return err
 			}
 		}
-		_, out, err = getTicket(ctx, q, t.ID)
-		return err
+		if _, out, err = getTicket(ctx, q, t.ID); err != nil {
+			return err
+		}
+		return events.Record(ctx, q, api.TicketCreated, p.Key, t.ID, api.TicketEventData{Ticket: *out})
 	})
 	return out, err
 }
 
 // Update changes the given fields. A new status puts the ticket at the end
-// of that column.
+// of that column. The fields and the status each get their own event.
 func (s *TicketService) Update(ctx context.Context, id string, in api.TicketUpdate) (*api.Ticket, error) {
 	var out *api.Ticket
 	err := s.store.Tx(ctx, func(q *storage.Queries) error {
@@ -129,34 +133,64 @@ func (s *TicketService) Update(ctx context.Context, id string, in api.TicketUpda
 		if err != nil {
 			return err
 		}
-		t := row.Ticket
-		if invalid := applyFields(&t, in.Title, in.Description, in.Type, in.Priority, in.Assignee); len(invalid) > 0 {
-			return NewValidationError(invalid[0], invalid[1:]...)
-		}
-		if err := q.UpdateTicket(ctx, db.UpdateTicketParams{
-			ID: t.ID, Title: t.Title, Description: t.Description, Type: t.Type,
-			Priority: t.Priority, Assignee: t.Assignee, UpdatedAt: storage.Now(),
-		}); err != nil {
+		p, err := q.GetProject(ctx, row.Ticket.ProjectID)
+		if err != nil {
 			return err
 		}
-		if in.Labels != nil {
-			if err := q.SetTicketLabels(ctx, t.ID, NormalizeLabels(*in.Labels)); err != nil {
-				return err
-			}
+		if out, err = updateFields(ctx, q, p.Key, row.Ticket, before, in); err != nil {
+			return err
 		}
 		if in.Status != nil && *in.Status != before.Status {
-			c, err := ticketColumn(ctx, q, t.ProjectID, *in.Status, "status")
-			if err != nil {
-				return err
-			}
-			if err := q.MoveTicket(ctx, t.ID, t.ColumnID, c.ID, -1); err != nil {
-				return err
-			}
+			out, err = moveTicket(ctx, q, p.Key, row, out, *in.Status, -1)
 		}
-		_, out, err = getTicket(ctx, q, t.ID)
 		return err
 	})
 	return out, err
+}
+
+// updateFields changes everything in but the status, and records it. If
+// nothing changes it returns before.
+func updateFields(ctx context.Context, q *storage.Queries, project string, t db.Ticket, before *api.Ticket, in api.TicketUpdate) (*api.Ticket, error) {
+	if invalid := applyFields(&t, in.Title, in.Description, in.Type, in.Priority, in.Assignee); len(invalid) > 0 {
+		return nil, NewValidationError(invalid[0], invalid[1:]...)
+	}
+	previous := api.TicketPrevious{
+		Title:       ifChanged(before.Title, t.Title),
+		Description: ifChanged(before.Description, t.Description),
+		Type:        ifChanged(before.Type, api.TicketType(t.Type)),
+		Priority:    ifChanged(before.Priority, api.TicketPriority(t.Priority)),
+		Assignee:    ifChanged(before.Assignee, t.Assignee),
+	}
+	if in.Labels != nil {
+		if labels := NormalizeLabels(*in.Labels); !slices.Equal(labels, before.Labels) {
+			previous.Labels = &before.Labels
+			if err := q.SetTicketLabels(ctx, t.ID, labels); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if previous == (api.TicketPrevious{}) {
+		return before, nil
+	}
+	if err := q.UpdateTicket(ctx, db.UpdateTicketParams{
+		ID: t.ID, Title: t.Title, Description: t.Description, Type: t.Type,
+		Priority: t.Priority, Assignee: t.Assignee, UpdatedAt: storage.Now(),
+	}); err != nil {
+		return nil, err
+	}
+	_, out, err := getTicket(ctx, q, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	return out, events.Record(ctx, q, api.TicketUpdated, project, t.ID, api.TicketUpdatedData{Ticket: *out, Previous: previous})
+}
+
+// ifChanged is the old value of a field that changed, or nil.
+func ifChanged[T comparable](before, after T) *T {
+	if before == after {
+		return nil
+	}
+	return &before
 }
 
 // Move puts a ticket at a place in a column, or at its end without one.
@@ -169,36 +203,67 @@ func (s *TicketService) Move(ctx context.Context, id string, in api.TicketMove) 
 	}
 	var out *api.Ticket
 	err := s.store.Tx(ctx, func(q *storage.Queries) error {
-		row, _, err := getTicket(ctx, q, id)
+		row, before, err := getTicket(ctx, q, id)
 		if err != nil {
 			return err
 		}
-		t := row.Ticket
-		c, err := ticketColumn(ctx, q, t.ProjectID, in.Status, "status")
+		p, err := q.GetProject(ctx, row.Ticket.ProjectID)
 		if err != nil {
 			return err
 		}
-		if err := q.MoveTicket(ctx, t.ID, t.ColumnID, c.ID, index); err != nil {
-			return err
-		}
-		if err := q.TouchTicket(ctx, db.TouchTicketParams{ID: t.ID, UpdatedAt: storage.Now()}); err != nil {
-			return err
-		}
-		_, out, err = getTicket(ctx, q, t.ID)
+		out, err = moveTicket(ctx, q, p.Key, row, before, in.Status, index)
 		return err
 	})
 	return out, err
 }
 
+// moveTicket puts a ticket at index in the column status, or at its end if
+// index is negative or too high. If that is where it is, it returns before.
+func moveTicket(ctx context.Context, q *storage.Queries, project string, row db.GetTicketRow, before *api.Ticket, status string, index int) (*api.Ticket, error) {
+	c, err := ticketColumn(ctx, q, row.Ticket.ProjectID, status, "status")
+	if err != nil {
+		return nil, err
+	}
+	from, moved, err := q.MoveTicket(ctx, row.Ticket.ID, row.Ticket.ColumnID, c.ID, index)
+	if err != nil {
+		return nil, err
+	}
+	if !moved {
+		return before, nil
+	}
+	return ticketMoved(ctx, q, project, row.Ticket.ID, row.Status, from)
+}
+
+// ticketMoved marks a ticket that has just moved as updated, and records the
+// move. It returns the ticket as it is now.
+func ticketMoved(ctx context.Context, q *storage.Queries, project, id, from string, fromPosition int) (*api.Ticket, error) {
+	if err := q.TouchTicket(ctx, db.TouchTicketParams{ID: id, UpdatedAt: storage.Now()}); err != nil {
+		return nil, err
+	}
+	_, t, err := getTicket(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	return t, events.Record(ctx, q, api.TicketMoved, project, id, api.TicketMovedData{
+		Ticket: *t, From: from, To: t.Status, FromPosition: fromPosition, ToPosition: t.Position,
+	})
+}
+
 // Delete removes a ticket. Its id is never used again.
 func (s *TicketService) Delete(ctx context.Context, id string) error {
 	return s.store.Tx(ctx, func(q *storage.Queries) error {
-		row, _, err := getTicket(ctx, q, id)
+		row, last, err := getTicket(ctx, q, id)
 		if err != nil {
 			return err
 		}
-		_, err = q.DeleteTicket(ctx, row.Ticket.ID)
-		return err
+		p, err := q.GetProject(ctx, row.Ticket.ProjectID)
+		if err != nil {
+			return err
+		}
+		if _, err := q.DeleteTicket(ctx, row.Ticket.ID); err != nil {
+			return err
+		}
+		return events.Record(ctx, q, api.TicketDeleted, p.Key, last.Id, api.TicketEventData{Ticket: *last})
 	})
 }
 

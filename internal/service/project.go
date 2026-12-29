@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/MartinSimango/ticketer/internal/db"
+	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/storage"
 )
@@ -99,7 +100,11 @@ func (s *ProjectService) Create(ctx context.Context, in api.ProjectCreate) (*api
 			}
 		}
 		out = toProject(p)
-		return nil
+		columns, err := listColumns(ctx, q, p.ID)
+		if err != nil {
+			return err
+		}
+		return events.Record(ctx, q, api.ProjectCreated, p.Key, p.ID, api.ProjectCreatedData{Project: out, Columns: columns})
 	})
 	if err != nil {
 		return nil, err
@@ -119,12 +124,17 @@ func (s *ProjectService) Update(ctx context.Context, ref string, in api.ProjectU
 		if err != nil {
 			return err
 		}
-		p, err = q.RenameProject(ctx, db.RenameProjectParams{ID: p.ID, Name: name})
+		if p.Name == name {
+			out = toProject(p)
+			return nil
+		}
+		previous := api.ProjectPrevious{Name: &p.Name}
+		renamed, err := q.RenameProject(ctx, db.RenameProjectParams{ID: p.ID, Name: name})
 		if err != nil {
 			return err
 		}
-		out = toProject(p)
-		return nil
+		out = toProject(renamed)
+		return events.Record(ctx, q, api.ProjectUpdated, p.Key, p.ID, api.ProjectUpdatedData{Project: out, Previous: previous})
 	})
 	if err != nil {
 		return nil, err
@@ -132,7 +142,8 @@ func (s *ProjectService) Update(ctx context.Context, ref string, in api.ProjectU
 	return &out, nil
 }
 
-// Delete removes a project with its columns and tickets.
+// Delete removes a project with its columns and tickets. Its one event covers
+// them all.
 func (s *ProjectService) Delete(ctx context.Context, ref string) error {
 	return s.store.Tx(ctx, func(q *storage.Queries) error {
 		p, err := getProject(ctx, q, ref)
@@ -142,8 +153,10 @@ func (s *ProjectService) Delete(ctx context.Context, ref string) error {
 		if err := q.DeleteProjectTickets(ctx, p.ID); err != nil {
 			return err
 		}
-		_, err = q.DeleteProject(ctx, p.ID)
-		return err
+		if _, err := q.DeleteProject(ctx, p.ID); err != nil {
+			return err
+		}
+		return events.Record(ctx, q, api.ProjectDeleted, p.Key, p.ID, api.ProjectDeletedData{Project: toProject(p)})
 	})
 }
 

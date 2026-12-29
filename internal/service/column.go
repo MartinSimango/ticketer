@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/MartinSimango/ticketer/internal/db"
+	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/storage"
 )
@@ -67,7 +68,7 @@ func (s *ColumnService) Create(ctx context.Context, project string, in api.Colum
 			return err
 		}
 		out = toColumn(c)
-		return nil
+		return events.Record(ctx, q, api.ColumnCreated, p.Key, c.Slug, api.ColumnEventData{Column: out})
 	})
 	if err != nil {
 		return nil, err
@@ -87,20 +88,26 @@ func (s *ColumnService) Update(ctx context.Context, project, slug string, in api
 		if err != nil {
 			return err
 		}
+		before := c
+		var previous api.ColumnPrevious
 		if in.Name != nil {
 			if c.Name = strings.TrimSpace(*in.Name); c.Name == "" {
 				return NewValidationError(FieldError{"name", "name can't be empty"})
 			}
+			previous.Name = ifChanged(before.Name, c.Name)
 		}
 		if in.OnBoard != nil {
 			c.OnBoard = *in.OnBoard
-		}
-		c, err = q.UpdateColumn(ctx, db.UpdateColumnParams{ID: c.ID, Name: c.Name, OnBoard: c.OnBoard})
-		if err != nil {
-			return err
+			previous.OnBoard = ifChanged(before.OnBoard, c.OnBoard)
 		}
 		out = toColumn(c)
-		return nil
+		if previous == (api.ColumnPrevious{}) {
+			return nil
+		}
+		if _, err := q.UpdateColumn(ctx, db.UpdateColumnParams{ID: c.ID, Name: c.Name, OnBoard: c.OnBoard}); err != nil {
+			return err
+		}
+		return events.Record(ctx, q, api.ColumnUpdated, p.Key, c.Slug, api.ColumnUpdatedData{Column: out, Previous: previous})
 	})
 	if err != nil {
 		return nil, err
@@ -127,18 +134,27 @@ func (s *ColumnService) Reorder(ctx context.Context, project string, slugs []str
 		if len(slugs) != len(cols) {
 			return badOrder(cols)
 		}
+		order, changed := make([]int64, len(cols)), false
 		for i, slug := range slugs {
 			id, ok := ids[slug]
 			if !ok { // unknown, or named twice
 				return badOrder(cols)
 			}
 			delete(ids, slug)
-			if err := q.SetColumnPosition(ctx, db.SetColumnPositionParams{ID: id, Position: int64(i)}); err != nil {
-				return err
+			changed = changed || slug != cols[i].Slug
+			order[i] = id
+		}
+		if changed {
+			for i, id := range order {
+				if err := q.SetColumnPosition(ctx, db.SetColumnPositionParams{ID: id, Position: int64(i)}); err != nil {
+					return err
+				}
 			}
 		}
-		out, err = listColumns(ctx, q, p.ID)
-		return err
+		if out, err = listColumns(ctx, q, p.ID); err != nil || !changed {
+			return err
+		}
+		return events.Record(ctx, q, api.ColumnReordered, p.Key, p.ID, api.ColumnsReorderedData{Columns: out})
 	})
 	return out, err
 }
@@ -181,17 +197,18 @@ func (s *ColumnService) Delete(ctx context.Context, project, slug, moveTo string
 			if err := q.MoveAllTickets(ctx, c.ID, target.ID); err != nil {
 				return err
 			}
-			now := storage.Now()
-			for _, t := range tickets {
-				if err := q.TouchTicket(ctx, db.TouchTicketParams{ID: t.ID, UpdatedAt: now}); err != nil {
+			for i, t := range tickets {
+				if _, err := ticketMoved(ctx, q, p.Key, t.ID, c.Slug, i); err != nil {
 					return err
 				}
 			}
 		} else if len(tickets) > 0 {
 			return NewError(CodeConflict, fmt.Sprintf("column %s has %d ticket(s); say where they go with move_to", c.Slug, len(tickets)), nil)
 		}
-		_, err = q.DeleteColumn(ctx, c.ID)
-		return err
+		if _, err := q.DeleteColumn(ctx, c.ID); err != nil {
+			return err
+		}
+		return events.Record(ctx, q, api.ColumnDeleted, p.Key, c.Slug, api.ColumnEventData{Column: toColumn(c)})
 	})
 }
 

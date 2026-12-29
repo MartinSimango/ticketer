@@ -6,10 +6,26 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 
 	"github.com/oapi-codegen/runtime"
+)
+
+// Defines values for EventType.
+const (
+	ColumnCreated   EventType = "column.created"
+	ColumnDeleted   EventType = "column.deleted"
+	ColumnReordered EventType = "column.reordered"
+	ColumnUpdated   EventType = "column.updated"
+	ProjectCreated  EventType = "project.created"
+	ProjectDeleted  EventType = "project.deleted"
+	ProjectUpdated  EventType = "project.updated"
+	TicketCreated   EventType = "ticket.created"
+	TicketDeleted   EventType = "ticket.deleted"
+	TicketMoved     EventType = "ticket.moved"
+	TicketUpdated   EventType = "ticket.updated"
 )
 
 // Defines values for HealthStatus.
@@ -53,16 +69,41 @@ type ColumnCreate struct {
 	OnBoard *bool  `json:"on_board,omitempty"`
 }
 
+// ColumnEventData Data of column.created and column.deleted
+type ColumnEventData struct {
+	Column Column `json:"column"`
+}
+
 // ColumnOrder defines model for ColumnOrder.
 type ColumnOrder struct {
 	// Slugs Every column of the project, once each, in the new order
 	Slugs []string `json:"slugs"`
 }
 
+// ColumnPrevious The fields that changed, with their old values
+type ColumnPrevious struct {
+	Name    *string `json:"name,omitempty"`
+	OnBoard *bool   `json:"on_board,omitempty"`
+}
+
 // ColumnUpdate defines model for ColumnUpdate.
 type ColumnUpdate struct {
 	Name    *string `json:"name,omitempty"`
 	OnBoard *bool   `json:"on_board,omitempty"`
+}
+
+// ColumnUpdatedData Data of column.updated
+type ColumnUpdatedData struct {
+	Column Column `json:"column"`
+
+	// Previous The fields that changed, with their old values
+	Previous ColumnPrevious `json:"previous"`
+}
+
+// ColumnsReorderedData Data of column.reordered
+type ColumnsReorderedData struct {
+	// Columns Every column of the project, in the new order
+	Columns []Column `json:"columns"`
 }
 
 // Error defines model for Error.
@@ -76,6 +117,88 @@ type Error struct {
 	// Message Human-readable explanation
 	Message string `json:"message"`
 }
+
+// Event Something that changed. Events may be delivered more than once, so consumers should skip ids they have seen.
+type Event struct {
+	// Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, or ColumnsReorderedData. Everything is as it was right after the change, or right before it for deletions.
+	Data Event_Data `json:"data"`
+
+	// Depth 0 for a change by a person or agent. A change made in response to an event has that event's depth plus one, so loops can be stopped
+	Depth int `json:"depth"`
+
+	// EntityId What changed: a ticket's id, a project's id or a column's slug. For column.reordered, the project's id
+	EntityId string `json:"entity_id"`
+
+	// Id A whole number that is higher for later events. Compare ids as numbers, not as text
+	Id string `json:"id"`
+
+	// Origin Who made the change. `api` for people and agents, over HTTP or MCP; `plugin:<name>` for scripts
+	Origin string `json:"origin"`
+
+	// Project Key of the project it happened in, if any
+	Project *string `json:"project,omitempty"`
+
+	// Timestamp UTC, with milliseconds
+	Timestamp Timestamp `json:"timestamp"`
+
+	// Type A change that changes nothing makes no event.
+	//
+	// - `ticket.created`
+	// - `ticket.updated`: fields other than the status changed
+	// - `ticket.moved`: the ticket changed column, or place within its
+	//   column. An update of both fields and status gives ticket.updated,
+	//   then ticket.moved. Tickets that only make room get no event
+	//
+	// - `ticket.deleted`
+	// - `project.created`: also covers the columns it starts with
+	// - `project.updated`
+	// - `project.deleted`: also covers its columns and tickets, which get no
+	//   events of their own
+	//
+	// - `column.created`
+	// - `column.updated`
+	// - `column.reordered`: one event for the whole new order
+	// - `column.deleted`: comes after a ticket.moved for each ticket the
+	//   column had
+	Type EventType `json:"type"`
+
+	// Version Version of the shape of data. It goes up only when a change could break consumers
+	Version int `json:"version"`
+}
+
+// Event_Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, or ColumnsReorderedData. Everything is as it was right after the change, or right before it for deletions.
+type Event_Data struct {
+	union json.RawMessage
+}
+
+// EventType A change that changes nothing makes no event.
+//
+//   - `ticket.created`
+//
+//   - `ticket.updated`: fields other than the status changed
+//
+//   - `ticket.moved`: the ticket changed column, or place within its
+//     column. An update of both fields and status gives ticket.updated,
+//     then ticket.moved. Tickets that only make room get no event
+//
+//   - `ticket.deleted`
+//
+//   - `project.created`: also covers the columns it starts with
+//
+//   - `project.updated`
+//
+//   - `project.deleted`: also covers its columns and tickets, which get no
+//     events of their own
+//
+//   - `column.created`
+//
+//   - `column.updated`
+//
+//   - `column.reordered`: one event for the whole new order
+//
+//   - `column.deleted`: comes after a ticket.moved for each ticket the
+//     column had
+type EventType string
 
 // FieldError defines model for FieldError.
 type FieldError struct {
@@ -117,9 +240,33 @@ type ProjectCreate struct {
 	Name string `json:"name"`
 }
 
+// ProjectCreatedData Data of project.created
+type ProjectCreatedData struct {
+	// Columns The columns it starts with
+	Columns []Column `json:"columns"`
+	Project Project  `json:"project"`
+}
+
+// ProjectDeletedData Data of project.deleted
+type ProjectDeletedData struct {
+	Project Project `json:"project"`
+}
+
+// ProjectPrevious The fields that changed, with their old values
+type ProjectPrevious struct {
+	Name *string `json:"name,omitempty"`
+}
+
 // ProjectUpdate defines model for ProjectUpdate.
 type ProjectUpdate struct {
 	Name string `json:"name"`
+}
+
+// ProjectUpdatedData Data of project.updated
+type ProjectUpdatedData struct {
+	// Previous The fields that changed, with their old values
+	Previous ProjectPrevious `json:"previous"`
+	Project  Project         `json:"project"`
 }
 
 // Settings defines model for Settings.
@@ -194,6 +341,11 @@ type TicketCreate struct {
 	Type   *TicketType `json:"type,omitempty"`
 }
 
+// TicketEventData Data of ticket.created and ticket.deleted
+type TicketEventData struct {
+	Ticket Ticket `json:"ticket"`
+}
+
 // TicketMove defines model for TicketMove.
 type TicketMove struct {
 	// Position Place in the column, from 0. The end if left out or too high
@@ -201,6 +353,32 @@ type TicketMove struct {
 
 	// Status Slug of the column to move to; may be the current one
 	Status string `json:"status"`
+}
+
+// TicketMovedData Data of ticket.moved. Taking the ticket out of from and putting it in to at to_position gives the new order of both columns.
+type TicketMovedData struct {
+	// From Slug of the column it left. The same as to for a move within a column
+	From string `json:"from"`
+
+	// FromPosition Its old place in the column, counted from 0
+	FromPosition int    `json:"from_position"`
+	Ticket       Ticket `json:"ticket"`
+
+	// To Slug of the column it is in now
+	To string `json:"to"`
+
+	// ToPosition Its new place in the column, counted from 0
+	ToPosition int `json:"to_position"`
+}
+
+// TicketPrevious The fields that changed, with their old values
+type TicketPrevious struct {
+	Assignee    *string         `json:"assignee,omitempty"`
+	Description *string         `json:"description,omitempty"`
+	Labels      *[]string       `json:"labels,omitempty"`
+	Priority    *TicketPriority `json:"priority,omitempty"`
+	Title       *string         `json:"title,omitempty"`
+	Type        *TicketType     `json:"type,omitempty"`
 }
 
 // TicketPriority defines model for TicketPriority.
@@ -220,6 +398,13 @@ type TicketUpdate struct {
 	Status   *string         `json:"status,omitempty"`
 	Title    *string         `json:"title,omitempty"`
 	Type     *TicketType     `json:"type,omitempty"`
+}
+
+// TicketUpdatedData Data of ticket.updated
+type TicketUpdatedData struct {
+	// Previous The fields that changed, with their old values
+	Previous TicketPrevious `json:"previous"`
+	Ticket   Ticket         `json:"ticket"`
 }
 
 // Timestamp UTC, with milliseconds
@@ -245,6 +430,20 @@ type NotFound = Error
 
 // SettingsFileInvalid defines model for SettingsFileInvalid.
 type SettingsFileInvalid = Error
+
+// ListEventsParams defines parameters for ListEvents.
+type ListEventsParams struct {
+	// After Only events after the one with this id. From the oldest if left out
+	After *string    `form:"after,omitempty" json:"after,omitempty"`
+	Type  *EventType `form:"type,omitempty" json:"type,omitempty"`
+
+	// Project Project key or id. A deleted project's key works too
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// EntityId The event's entity_id, in any case
+	EntityId *string `form:"entity_id,omitempty" json:"entity_id,omitempty"`
+	Limit    *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // ListLabelsParams defines parameters for ListLabels.
 type ListLabelsParams struct {
@@ -300,8 +499,255 @@ type UpdateTicketJSONRequestBody = TicketUpdate
 // MoveTicketJSONRequestBody defines body for MoveTicket for application/json ContentType.
 type MoveTicketJSONRequestBody = TicketMove
 
+// AsTicketEventData returns the union data inside the Event_Data as a TicketEventData
+func (t Event_Data) AsTicketEventData() (TicketEventData, error) {
+	var body TicketEventData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTicketEventData overwrites any union data inside the Event_Data as the provided TicketEventData
+func (t *Event_Data) FromTicketEventData(v TicketEventData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTicketEventData performs a merge with any union data inside the Event_Data, using the provided TicketEventData
+func (t *Event_Data) MergeTicketEventData(v TicketEventData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTicketUpdatedData returns the union data inside the Event_Data as a TicketUpdatedData
+func (t Event_Data) AsTicketUpdatedData() (TicketUpdatedData, error) {
+	var body TicketUpdatedData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTicketUpdatedData overwrites any union data inside the Event_Data as the provided TicketUpdatedData
+func (t *Event_Data) FromTicketUpdatedData(v TicketUpdatedData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTicketUpdatedData performs a merge with any union data inside the Event_Data, using the provided TicketUpdatedData
+func (t *Event_Data) MergeTicketUpdatedData(v TicketUpdatedData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTicketMovedData returns the union data inside the Event_Data as a TicketMovedData
+func (t Event_Data) AsTicketMovedData() (TicketMovedData, error) {
+	var body TicketMovedData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTicketMovedData overwrites any union data inside the Event_Data as the provided TicketMovedData
+func (t *Event_Data) FromTicketMovedData(v TicketMovedData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTicketMovedData performs a merge with any union data inside the Event_Data, using the provided TicketMovedData
+func (t *Event_Data) MergeTicketMovedData(v TicketMovedData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsProjectCreatedData returns the union data inside the Event_Data as a ProjectCreatedData
+func (t Event_Data) AsProjectCreatedData() (ProjectCreatedData, error) {
+	var body ProjectCreatedData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProjectCreatedData overwrites any union data inside the Event_Data as the provided ProjectCreatedData
+func (t *Event_Data) FromProjectCreatedData(v ProjectCreatedData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProjectCreatedData performs a merge with any union data inside the Event_Data, using the provided ProjectCreatedData
+func (t *Event_Data) MergeProjectCreatedData(v ProjectCreatedData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsProjectUpdatedData returns the union data inside the Event_Data as a ProjectUpdatedData
+func (t Event_Data) AsProjectUpdatedData() (ProjectUpdatedData, error) {
+	var body ProjectUpdatedData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProjectUpdatedData overwrites any union data inside the Event_Data as the provided ProjectUpdatedData
+func (t *Event_Data) FromProjectUpdatedData(v ProjectUpdatedData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProjectUpdatedData performs a merge with any union data inside the Event_Data, using the provided ProjectUpdatedData
+func (t *Event_Data) MergeProjectUpdatedData(v ProjectUpdatedData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsProjectDeletedData returns the union data inside the Event_Data as a ProjectDeletedData
+func (t Event_Data) AsProjectDeletedData() (ProjectDeletedData, error) {
+	var body ProjectDeletedData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProjectDeletedData overwrites any union data inside the Event_Data as the provided ProjectDeletedData
+func (t *Event_Data) FromProjectDeletedData(v ProjectDeletedData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProjectDeletedData performs a merge with any union data inside the Event_Data, using the provided ProjectDeletedData
+func (t *Event_Data) MergeProjectDeletedData(v ProjectDeletedData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsColumnEventData returns the union data inside the Event_Data as a ColumnEventData
+func (t Event_Data) AsColumnEventData() (ColumnEventData, error) {
+	var body ColumnEventData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromColumnEventData overwrites any union data inside the Event_Data as the provided ColumnEventData
+func (t *Event_Data) FromColumnEventData(v ColumnEventData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeColumnEventData performs a merge with any union data inside the Event_Data, using the provided ColumnEventData
+func (t *Event_Data) MergeColumnEventData(v ColumnEventData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsColumnUpdatedData returns the union data inside the Event_Data as a ColumnUpdatedData
+func (t Event_Data) AsColumnUpdatedData() (ColumnUpdatedData, error) {
+	var body ColumnUpdatedData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromColumnUpdatedData overwrites any union data inside the Event_Data as the provided ColumnUpdatedData
+func (t *Event_Data) FromColumnUpdatedData(v ColumnUpdatedData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeColumnUpdatedData performs a merge with any union data inside the Event_Data, using the provided ColumnUpdatedData
+func (t *Event_Data) MergeColumnUpdatedData(v ColumnUpdatedData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsColumnsReorderedData returns the union data inside the Event_Data as a ColumnsReorderedData
+func (t Event_Data) AsColumnsReorderedData() (ColumnsReorderedData, error) {
+	var body ColumnsReorderedData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromColumnsReorderedData overwrites any union data inside the Event_Data as the provided ColumnsReorderedData
+func (t *Event_Data) FromColumnsReorderedData(v ColumnsReorderedData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeColumnsReorderedData performs a merge with any union data inside the Event_Data, using the provided ColumnsReorderedData
+func (t *Event_Data) MergeColumnsReorderedData(v ColumnsReorderedData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t Event_Data) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *Event_Data) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// List events
+	// (GET /api/v1/events)
+	ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams)
 	// List labels with their ticket counts
 	// (GET /api/v1/labels)
 	ListLabels(w http.ResponseWriter, r *http.Request, params ListLabelsParams)
@@ -375,6 +821,65 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEventsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "after", r.URL.Query(), &params.After)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "type" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "type", r.URL.Query(), &params.Type)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "type", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "project" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "project", r.URL.Query(), &params.Project)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "entity_id" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "entity_id", r.URL.Query(), &params.EntityId)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity_id", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "limit", r.URL.Query(), &params.Limit)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListLabels operation middleware
 func (siw *ServerInterfaceWrapper) ListLabels(w http.ResponseWriter, r *http.Request) {
@@ -1001,6 +1506,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/events", wrapper.ListEvents)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/labels", wrapper.ListLabels)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/projects", wrapper.ListProjects)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/projects", wrapper.CreateProject)

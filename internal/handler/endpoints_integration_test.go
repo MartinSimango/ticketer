@@ -27,6 +27,7 @@ func routes(t *testing.T) http.Handler {
 		Columns:  service.NewColumnService(s),
 		Tickets:  service.NewTicketService(s),
 		Settings: service.NewSettingsService(cfg),
+		Events:   service.NewEventService(s),
 	}, s).Routes()
 }
 
@@ -36,6 +37,7 @@ func TestEndpoints(t *testing.T) {
 	h := routes(t)
 	const P, C, T = "/api/v1/projects", "/api/v1/projects/WEB/columns", "/api/v1/tickets"
 	const S = "/api/v1/settings"
+	const E = "/api/v1/events"
 	for _, tc := range []struct {
 		method, path, body string
 		status             int
@@ -102,6 +104,14 @@ func TestEndpoints(t *testing.T) {
 		{"DELETE", P + "/WEB", "", 204, ``},
 		{"DELETE", P + "/WEB", "", 404, `{"code":"not_found"}`},
 		{"GET", T, "", 200, `[]`},
+
+		{"GET", E + "?limit=2", "", 200, `[{"id":"1","type":"project.created","project":"WEB","entity_id":"PROJ-1","version":1,"origin":"api","depth":0,"data":{"project":{"key":"WEB"}}},{"id":"2","type":"project.updated","data":{"previous":{"name":"Web"}}}]`},
+		{"GET", E + "?after=2&limit=1", "", 200, `[{"id":"3","type":"column.created","entity_id":"blocked"}]`},
+		{"GET", E + "?type=ticket.moved&project=web&entity_id=web-001", "", 200, `[{"type":"ticket.moved","data":{"from":"blocked","to":"done","from_position":1,"to_position":1,"ticket":{"id":"WEB-001","status":"done"}}}]`},
+		{"GET", E + "?after=999", "", 200, `[]`},
+		{"GET", E + "?after=x", "", 400, `{"code":"validation_failed","fields":[{"field":"after"}]}`},
+		{"GET", E + "?limit=501&type=nope", "", 400, `{"code":"validation_failed","fields":[{"field":"type"},{"field":"limit"}]}`},
+		{"GET", E + "?limit=x", "", 400, `{"code":"bad_request"}`},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()

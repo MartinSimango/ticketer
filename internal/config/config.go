@@ -15,6 +15,9 @@ import (
 // DefaultPort is deliberately not the TypeScript app's 5164, so both can run.
 const DefaultPort = 7331
 
+// DefaultEventRetentionDays is how long events are kept.
+const DefaultEventRetentionDays = 30
+
 // Config is the full application configuration.
 type Config struct {
 	// Port is the loopback port the daemon listens on (TICKETER_PORT).
@@ -30,6 +33,9 @@ type Config struct {
 	AllowedOrigins []string
 	// LogLevel is debug, info, warn or error (TICKETER_LOG_LEVEL).
 	LogLevel slog.Level
+	// EventRetentionDays is how long events are kept
+	// (TICKETER_EVENT_RETENTION_DAYS).
+	EventRetentionDays int
 	// Env holds the settings the environment fixes.
 	Env Settings
 }
@@ -48,12 +54,20 @@ func (c Config) LogPath() string { return filepath.Join(c.DataDir, "logs", "tick
 
 // Load reads the configuration and checks it.
 func Load() (*Config, error) {
-	cfg := Config{DataDir: os.Getenv("TICKETER_DATA_DIR")}
+	cfg := Config{DataDir: os.Getenv("TICKETER_DATA_DIR"), EventRetentionDays: DefaultEventRetentionDays}
 
 	if raw := os.Getenv("TICKETER_LOG_LEVEL"); raw != "" {
 		if err := cfg.LogLevel.UnmarshalText([]byte(raw)); err != nil {
 			return nil, fmt.Errorf("TICKETER_LOG_LEVEL must be debug, info, warn or error, got %q", raw)
 		}
+	}
+
+	if raw := os.Getenv("TICKETER_EVENT_RETENTION_DAYS"); raw != "" {
+		days, err := strconv.Atoi(raw)
+		if err != nil || days < 1 || days > 36500 {
+			return nil, fmt.Errorf("TICKETER_EVENT_RETENTION_DAYS must be a number between 1 and 36500, got %q", raw)
+		}
+		cfg.EventRetentionDays = days
 	}
 
 	if cfg.DataDir == "" {

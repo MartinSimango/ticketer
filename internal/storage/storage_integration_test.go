@@ -121,11 +121,20 @@ func TestTx_RollsBack(t *testing.T) {
 	assert.Empty(t, projects)
 }
 
+// The writers use several stores, as several processes would.
 func TestTx_ConcurrentWriters(t *testing.T) {
-	s := testsupport.NewStore(t)
+	path := filepath.Join(t.TempDir(), "ticketer.db")
+	stores := make([]*storage.Store, 4)
+	for i := range stores {
+		var err error
+		stores[i], err = storage.Open(t.Context(), path)
+		require.NoError(t, err)
+		defer stores[i].Close()
+	}
 	const writers, each = 16, 10
 	var wg sync.WaitGroup
-	for range writers {
+	for i := range writers {
+		s := stores[i%len(stores)]
 		wg.Go(func() {
 			for range each {
 				// Reads before it writes, which is what breaks without an
@@ -141,7 +150,7 @@ func TestTx_ConcurrentWriters(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	n, err := s.NextProjectNumber(t.Context())
+	n, err := stores[0].NextProjectNumber(t.Context())
 	require.NoError(t, err)
 	assert.EqualValues(t, writers*each+1, n)
 }

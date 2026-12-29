@@ -17,7 +17,7 @@ import (
 // which it points at a temporary one. It returns that directory.
 func isolate(t *testing.T) string {
 	t.Helper()
-	for _, k := range []string{"TICKETER_PORT", "TICKETER_DATABASE", "TICKETER_ALLOWED_ORIGINS", "TICKETER_LOG_LEVEL"} {
+	for _, k := range []string{"TICKETER_PORT", "TICKETER_DATABASE", "TICKETER_ALLOWED_ORIGINS", "TICKETER_LOG_LEVEL", "TICKETER_EVENT_RETENTION_DAYS"} {
 		t.Setenv(k, "")
 		require.NoError(t, os.Unsetenv(k))
 	}
@@ -39,6 +39,7 @@ func TestLoad(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 7331, cfg.Port)
 		assert.Equal(t, "INFO", cfg.LogLevel.String())
+		assert.Equal(t, 30, cfg.EventRetentionDays)
 		assert.Equal(t, filepath.Join(dir, "ticketer.db"), cfg.DatabasePath())
 		assert.Empty(t, cfg.AllowedOrigins)
 		assert.NoDirExists(t, filepath.Join(dir, "config"), "loading writes nothing")
@@ -63,12 +64,14 @@ func TestLoad(t *testing.T) {
 		writeSettings(t, dir, `{"port":8001,"database_path":"/data/file.db"}`)
 		t.Setenv("TICKETER_PORT", "8123")
 		t.Setenv("TICKETER_LOG_LEVEL", "debug")
+		t.Setenv("TICKETER_EVENT_RETENTION_DAYS", "7")
 		cfg, err := config.Load()
 		require.NoError(t, err)
 		assert.Equal(t, 8123, cfg.Port, "environment")
 		assert.Equal(t, "/data/file.db", cfg.DatabasePath(), "file")
 		assert.Empty(t, cfg.AllowedOrigins, "default")
 		assert.Equal(t, "DEBUG", cfg.LogLevel.String())
+		assert.Equal(t, 7, cfg.EventRetentionDays)
 	})
 
 	t.Run("everything from the environment", func(t *testing.T) {
@@ -110,6 +113,7 @@ func TestLoad(t *testing.T) {
 		"unknown log level": {"TICKETER_LOG_LEVEL", "loud"},
 		"old database":      {"TICKETER_DATABASE", "/x/tickets.db"},
 		"wildcard origin":   {"TICKETER_ALLOWED_ORIGINS", "*"},
+		"no retention":      {"TICKETER_EVENT_RETENTION_DAYS", "0"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			isolate(t)

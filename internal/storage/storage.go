@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pressly/goose/v3"
@@ -28,11 +30,16 @@ import (
 type Store struct {
 	*Queries
 	sql *sql.DB
+	// writing is held during a write transaction. SQLite allows one at a time
+	// anyway, but makes the others poll for their turn with growing sleeps.
+	writing  sync.Mutex
+	onEvents atomic.Pointer[func()]
 }
 
 // Queries runs queries, on the database or in a transaction.
 type Queries struct {
 	*db.Queries
+	addedEvents bool
 }
 
 // Open opens the database at path, creating it if needed, and brings its
@@ -71,7 +78,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("updating the database schema of %s: %w", path, err)
 	}
-	return &Store{Queries: &Queries{db.New(conn)}, sql: conn}, nil
+	return &Store{Queries: &Queries{Queries: db.New(conn)}, sql: conn}, nil
 }
 
 // checkOurs refuses a file that isn't this daemon's database, such as the
@@ -131,6 +138,8 @@ func (s *Store) Ping(ctx context.Context) error {
 // Tx runs fn in a write transaction: it commits if fn returns nil, and rolls
 // back otherwise. Inside fn, use only the queries it is given.
 func (s *Store) Tx(ctx context.Context, fn func(*Queries) error) error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
 	return s.tx(ctx, nil, fn)
 }
 
@@ -146,10 +155,27 @@ func (s *Store) tx(ctx context.Context, opts *sql.TxOptions, fn func(*Queries) e
 		return err
 	}
 	defer func() { _ = tx.Rollback() }() // does nothing after a commit
-	if err := fn(&Queries{db.New(tx)}); err != nil {
+	q := &Queries{Queries: db.New(tx)}
+	if err := fn(q); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if fn := s.onEvents.Load(); q.addedEvents && fn != nil {
+		(*fn)()
+	}
+	return nil
+}
+
+// OnEvents makes the store call fn after each commit that added events. It
+// replaces the previous fn; fn must not block.
+func (s *Store) OnEvents(fn func()) { s.onEvents.Store(&fn) }
+
+// AddEvent adds an event. Use it only inside Tx.
+func (q *Queries) AddEvent(ctx context.Context, e db.InsertEventParams) error {
+	q.addedEvents = true
+	return q.InsertEvent(ctx, e)
 }
 
 // IsNotFound reports whether a query found no row.

@@ -14,6 +14,7 @@ import (
 
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/service"
+	"github.com/MartinSimango/ticketer/internal/storage"
 	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
@@ -22,12 +23,16 @@ type fixture struct {
 	projects *service.ProjectService
 	columns  *service.ColumnService
 	tickets  *service.TicketService
+	events   *service.EventService
 }
 
 // setup returns the services with one project, WEB.
 func setup(t *testing.T) fixture {
-	s := testsupport.NewStore(t)
-	f := fixture{t, service.NewProjectService(s), service.NewColumnService(s), service.NewTicketService(s)}
+	return fixtureOn(t, testsupport.NewStore(t))
+}
+
+func fixtureOn(t *testing.T, s *storage.Store) fixture {
+	f := fixture{t, service.NewProjectService(s), service.NewColumnService(s), service.NewTicketService(s), service.NewEventService(s)}
 	f.project("WEB")
 	return f
 }

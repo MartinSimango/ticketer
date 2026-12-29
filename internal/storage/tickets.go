@@ -21,29 +21,40 @@ func (q *Queries) SetTicketLabels(ctx context.Context, ticketID string, labels [
 }
 
 // MoveTicket puts a ticket at index in column to, or at its end if index is
-// negative or too high. It renumbers both columns from 0 without gaps.
-func (q *Queries) MoveTicket(ctx context.Context, ticketID string, from, to int64, index int) error {
-	order, err := q.ListColumnOrder(ctx, to)
+// negative or too high. It renumbers both columns from 0 without gaps. It
+// returns the ticket's old place in its column, counted from 0, and whether it
+// moved; if not, nothing is written.
+func (q *Queries) MoveTicket(ctx context.Context, ticketID string, from, to int64, index int) (old int, moved bool, err error) {
+	isTicket := func(r db.ListColumnOrderRow) bool { return r.ID == ticketID }
+	rest, err := q.ListColumnOrder(ctx, from)
 	if err != nil {
-		return err
+		return 0, false, err
 	}
-	order = slices.DeleteFunc(order, func(r db.ListColumnOrderRow) bool { return r.ID == ticketID })
+	old = slices.IndexFunc(rest, isTicket)
+	rest = slices.DeleteFunc(rest, isTicket)
+	order := rest
+	if from != to {
+		if order, err = q.ListColumnOrder(ctx, to); err != nil {
+			return 0, false, err
+		}
+	}
 	if index < 0 || index > len(order) {
 		index = len(order)
+	}
+	if from == to && index == old {
+		return old, false, nil
 	}
 	// Position -1 makes sure the ticket itself is written.
 	order = slices.Insert(order, index, db.ListColumnOrderRow{ID: ticketID, Position: -1})
 	if err := q.renumber(ctx, to, order); err != nil {
-		return err
+		return 0, false, err
 	}
-	if from == to {
-		return nil
+	if from != to {
+		if err := q.renumber(ctx, from, rest); err != nil {
+			return 0, false, err
+		}
 	}
-	rest, err := q.ListColumnOrder(ctx, from)
-	if err != nil {
-		return err
-	}
-	return q.renumber(ctx, from, rest)
+	return old, true, nil
 }
 
 // MoveAllTickets puts every ticket of column from at the end of column to.

@@ -22,6 +22,7 @@ type Services struct {
 	Columns  *service.ColumnService
 	Tickets  *service.TicketService
 	Settings *service.SettingsService
+	Events   *service.EventService
 }
 
 // Pinger reports whether the database answers.

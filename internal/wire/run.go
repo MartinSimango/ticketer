@@ -49,7 +49,14 @@ func Run(version string) int {
 	}
 	defer func() { _ = store.Close() }()
 
-	if err := Wire(*cfg, store).Server.Run(ctx); err != nil {
+	app := Wire(*cfg, store)
+	if err := app.Events.Start(ctx); err != nil {
+		slog.Error("can't deliver events", "error", err)
+		return 1
+	}
+	err = app.Server.Run(ctx)
+	app.Events.Stop()
+	if err != nil {
 		slog.Error("server failed", "error", err)
 		return 1
 	}

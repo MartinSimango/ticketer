@@ -27,6 +27,8 @@ tags:
     description: Tickets and their labels
   - name: settings
     description: The daemon's settings
+  - name: events
+    description: What changed, whichever client changed it
 
 paths:
   /health:
@@ -512,6 +514,63 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v1/events:
+    get:
+      operationId: list-events
+      tags: [events]
+      summary: List events
+      description: >
+        Events that match every filter given, oldest first. To read on, pass
+        the last event's id as after. Old events are deleted after a while (30
+        days by default).
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Only events after the one with this id. From the oldest if left out
+          schema:
+            type: string
+            example: "41"
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/EventType"
+        - name: project
+          in: query
+          required: false
+          description: Project key or id. A deleted project's key works too
+          schema:
+            type: string
+        - name: entity_id
+          in: query
+          required: false
+          description: The event's entity_id, in any case
+          schema:
+            type: string
+            example: WEB-001
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Matching events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Event"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   parameters:
     ProjectRef:
@@ -863,3 +922,244 @@ components:
           items:
             type: string
             example: http://localhost:5173
+
+    EventType:
+      type: string
+      description: >
+        A change that changes nothing makes no event.
+
+
+        - `ticket.created`
+
+        - `ticket.updated`: fields other than the status changed
+
+        - `ticket.moved`: the ticket changed column, or place within its
+          column. An update of both fields and status gives ticket.updated,
+          then ticket.moved. Tickets that only make room get no event
+
+        - `ticket.deleted`
+
+        - `project.created`: also covers the columns it starts with
+
+        - `project.updated`
+
+        - `project.deleted`: also covers its columns and tickets, which get no
+          events of their own
+
+        - `column.created`
+
+        - `column.updated`
+
+        - `column.reordered`: one event for the whole new order
+
+        - `column.deleted`: comes after a ticket.moved for each ticket the
+          column had
+      enum:
+        - ticket.created
+        - ticket.updated
+        - ticket.moved
+        - ticket.deleted
+        - project.created
+        - project.updated
+        - project.deleted
+        - column.created
+        - column.updated
+        - column.reordered
+        - column.deleted
+
+    Event:
+      type: object
+      description: >
+        Something that changed. Events may be delivered more than once, so
+        consumers should skip ids they have seen.
+      required: [id, type, timestamp, entity_id, version, origin, depth, data]
+      properties:
+        id:
+          type: string
+          description: >
+            A whole number that is higher for later events. Compare ids as
+            numbers, not as text
+          example: "42"
+        type:
+          $ref: "#/components/schemas/EventType"
+        timestamp:
+          $ref: "#/components/schemas/Timestamp"
+        project:
+          type: string
+          description: Key of the project it happened in, if any
+          example: WEB
+        entity_id:
+          type: string
+          description: >
+            What changed: a ticket's id, a project's id or a column's slug. For
+            column.reordered, the project's id
+          example: WEB-001
+        version:
+          type: integer
+          description: Version of the shape of data. It goes up only when a change could break consumers
+          example: 1
+        origin:
+          type: string
+          description: Who made the change. `api` for people and agents, over HTTP or MCP; `plugin:<name>` for scripts
+          example: api
+        depth:
+          type: integer
+          description: >
+            0 for a change by a person or agent. A change made in response to
+            an event has that event's depth plus one, so loops can be stopped
+          example: 0
+        data:
+          description: >
+            Depends on type: TicketEventData for ticket.created and
+            ticket.deleted, TicketUpdatedData, TicketMovedData,
+            ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData,
+            ColumnEventData for column.created and column.deleted,
+            ColumnUpdatedData, or ColumnsReorderedData. Everything is as it was
+            right after the change, or right before it for deletions.
+          anyOf:
+            - $ref: "#/components/schemas/TicketEventData"
+            - $ref: "#/components/schemas/TicketUpdatedData"
+            - $ref: "#/components/schemas/TicketMovedData"
+            - $ref: "#/components/schemas/ProjectCreatedData"
+            - $ref: "#/components/schemas/ProjectUpdatedData"
+            - $ref: "#/components/schemas/ProjectDeletedData"
+            - $ref: "#/components/schemas/ColumnEventData"
+            - $ref: "#/components/schemas/ColumnUpdatedData"
+            - $ref: "#/components/schemas/ColumnsReorderedData"
+
+    TicketEventData:
+      type: object
+      description: Data of ticket.created and ticket.deleted
+      required: [ticket]
+      properties:
+        ticket:
+          $ref: "#/components/schemas/Ticket"
+
+    TicketUpdatedData:
+      type: object
+      description: Data of ticket.updated
+      required: [ticket, previous]
+      properties:
+        ticket:
+          $ref: "#/components/schemas/Ticket"
+        previous:
+          $ref: "#/components/schemas/TicketPrevious"
+
+    TicketPrevious:
+      type: object
+      description: The fields that changed, with their old values
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        type:
+          $ref: "#/components/schemas/TicketType"
+        priority:
+          $ref: "#/components/schemas/TicketPriority"
+        assignee:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+
+    TicketMovedData:
+      type: object
+      description: >
+        Data of ticket.moved. Taking the ticket out of from and putting it in
+        to at to_position gives the new order of both columns.
+      required: [ticket, from, to, from_position, to_position]
+      properties:
+        ticket:
+          $ref: "#/components/schemas/Ticket"
+        from:
+          type: string
+          description: Slug of the column it left. The same as to for a move within a column
+          example: todo
+        to:
+          type: string
+          description: Slug of the column it is in now
+          example: in_progress
+        from_position:
+          type: integer
+          description: Its old place in the column, counted from 0
+        to_position:
+          type: integer
+          description: Its new place in the column, counted from 0
+
+    ProjectCreatedData:
+      type: object
+      description: Data of project.created
+      required: [project, columns]
+      properties:
+        project:
+          $ref: "#/components/schemas/Project"
+        columns:
+          type: array
+          description: The columns it starts with
+          items:
+            $ref: "#/components/schemas/Column"
+
+    ProjectUpdatedData:
+      type: object
+      description: Data of project.updated
+      required: [project, previous]
+      properties:
+        project:
+          $ref: "#/components/schemas/Project"
+        previous:
+          $ref: "#/components/schemas/ProjectPrevious"
+
+    ProjectPrevious:
+      type: object
+      description: The fields that changed, with their old values
+      properties:
+        name:
+          type: string
+
+    ProjectDeletedData:
+      type: object
+      description: Data of project.deleted
+      required: [project]
+      properties:
+        project:
+          $ref: "#/components/schemas/Project"
+
+    ColumnEventData:
+      type: object
+      description: Data of column.created and column.deleted
+      required: [column]
+      properties:
+        column:
+          $ref: "#/components/schemas/Column"
+
+    ColumnUpdatedData:
+      type: object
+      description: Data of column.updated
+      required: [column, previous]
+      properties:
+        column:
+          $ref: "#/components/schemas/Column"
+        previous:
+          $ref: "#/components/schemas/ColumnPrevious"
+
+    ColumnPrevious:
+      type: object
+      description: The fields that changed, with their old values
+      properties:
+        name:
+          type: string
+        on_board:
+          type: boolean
+
+    ColumnsReorderedData:
+      type: object
+      description: Data of column.reordered
+      required: [columns]
+      properties:
+        columns:
+          type: array
+          description: Every column of the project, in the new order
+          items:
+            $ref: "#/components/schemas/Column"

@@ -275,6 +275,7 @@ https://raw.githubusercontent.com/MartinSimango/ticketer/main/api/spec.yaml
 | `TICKETER_DATABASE`   | `ticketer.db` in the data directory      | Database file                  |
 | `TICKETER_ALLOWED_ORIGINS` | none                                | Other web origins that may use the API, separated by commas |
 | `TICKETER_LOG_LEVEL`  | `info`                                   | `debug`, `info`, `warn`, `error` |
+| `TICKETER_EVENT_RETENTION_DAYS` | `30`                           | How long events are kept       |
 
 The port, database and allowed origins can also be set with
 `PATCH /api/v1/settings`, which saves them in `config/settings.json` in the data

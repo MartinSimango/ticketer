@@ -18,6 +18,31 @@ type Counter struct {
 	Next int64
 }
 
+type Event struct {
+	ID        int64
+	Type      string
+	Project   *string
+	EntityID  string
+	Version   int64
+	Origin    string
+	Depth     int64
+	CreatedAt string
+	Data      string
+}
+
+type EventConsumer struct {
+	Name        string
+	LastEventID int64
+}
+
+type EventFailure struct {
+	EventID       int64
+	Consumer      string
+	Attempts      int64
+	NextAttemptAt *string
+	LastError     string
+}
+
 type Project struct {
 	ID               string
 	Key              string

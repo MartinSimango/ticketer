@@ -1,0 +1,19 @@
+meta {
+  name: List Events
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/events?project=DEMO&after=0&limit=100
+  body: none
+  auth: none
+}
+
+params:query {
+  project: DEMO
+  after: 0
+  limit: 100
+  ~type: ticket.moved
+  ~entity_id: DEMO-001
+}
