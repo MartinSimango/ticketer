@@ -81,8 +81,8 @@ func (s Settings) Normalize() (Settings, []FieldError) {
 	return s, invalid
 }
 
-// normalizeDatabasePath refuses tickets.db: the old app uses it, and this
-// daemon must never write to it. storage.Open refuses a renamed one.
+// normalizeDatabasePath refuses tickets.db: it is the old app's, kept as a
+// backup, and this daemon must never write to it. storage.Open refuses a renamed one.
 func normalizeDatabasePath(raw string) (string, error) {
 	path := strings.TrimSpace(raw)
 	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {

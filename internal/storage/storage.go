@@ -81,8 +81,8 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	return &Store{Queries: &Queries{Queries: db.New(conn)}, sql: conn}, nil
 }
 
-// checkOurs refuses a file that isn't this daemon's database, such as the
-// TypeScript app's under another name, before anything is written to it.
+// checkOurs refuses a file that isn't this daemon's database, such as the old
+// app's under another name, before anything is written to it.
 func checkOurs(ctx context.Context, path string) error {
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -193,7 +193,8 @@ func IsDuplicate(err error) bool {
 		(e.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE || e.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY)
 }
 
-// timeFormat is what the TypeScript app wrote (Date.toISOString).
+// timeFormat is that of JavaScript's Date.toISOString, which the imported
+// tickets have too.
 const timeFormat = "2006-01-02T15:04:05.000Z"
 
 // Now is the current time as the database stores it.

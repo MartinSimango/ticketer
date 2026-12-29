@@ -1,5 +1,6 @@
-// Package importer copies the TypeScript app's database, tickets.db, into the
-// daemon's. It only ever reads the old one.
+// Package importer copies the database of the old app, tickets.db, into the
+// daemon's. The old app is Ticketer as it was before this daemon, written in
+// TypeScript. Its database is only ever read.
 package importer
 
 import (

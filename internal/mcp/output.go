@@ -9,9 +9,9 @@ import (
 	"github.com/MartinSimango/ticketer/internal/server/api"
 )
 
-// The types below are the API's, with the fields in the order that the
-// TypeScript MCP server wrote them. Scripts parse this output, and agents
-// have seen it many times.
+// The types below are the API's, with the fields in the order that the first,
+// TypeScript MCP server wrote them. Scripts parse this output, and agents have
+// seen it many times.
 
 type project struct {
 	ID        string `json:"id"`

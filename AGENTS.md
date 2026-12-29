@@ -1,14 +1,13 @@
 # Ticketer Development Guidelines
 
-Ticketer is a local-first, programmable Kanban board. It is moving from a Next.js app to one Go daemon that owns the data, with the web UI, CLI, MCP server, TUI and desktop app as its clients. The work is tracked in Ticketer itself, project `TKT`; start from the ticket (`get_ticket`), which lists its scope, dependencies and acceptance criteria.
+Ticketer is a local-first, programmable Kanban board. One Go daemon owns the data; the web UI, CLI, MCP server, TUI and desktop app are its clients. The work is tracked in Ticketer itself, project `TKT`; start from the ticket (`get_ticket`), which lists its scope, dependencies and acceptance criteria.
 
 ## Rules
 
-- **Never write to the live database.** `~/Library/Application Support/Ticketer/tickets.db` holds real work and is in use by the installed app and its MCP servers. The Go code uses its own `ticketer.db`; run it with `TICKETER_DATA_DIR=./.data` (`make run` does). Only `ticketer import` reads the old file, read-only.
+- **Never write to the user's data.** `~/Library/Application Support/Ticketer` holds real work. `ticketer.db` is in use by the installed daemon. `tickets.db` is from the old app, which Ticketer was before the Go version, and is the user's backup: nothing here may write to it, and only `ticketer import` reads it. While developing, set `TICKETER_DATA_DIR=./.data` (`make run` does).
 - **Spec first.** Change `api/spec.yaml`, run `make generate` (and `pnpm generate` in `apps/web`), write the tests, then the code. Update `api/bruno/` in the same change.
 - **Rules live in services.** Handlers, MCP tools, CLI commands and scripts translate; they don't decide.
-- **Leave the TypeScript app working from source** (`app/`, `components/`, `lib/`, `mcp/`, `tui/`, `bin/`) until TKT-017 removes it. `src-tauri/` is no longer part of it: the desktop app now belongs to the daemon.
-- **Never touch `/Applications/Ticketer.app`.** It is the old app, in use, and has the new one's name and bundle id. Try the desktop app under its test name; see [Desktop app](#desktop-app).
+- **Never touch `/Applications/Ticketer.app`.** It is the user's, and in use. Try the desktop app under its test name; see [Desktop app](#desktop-app).
 - **Test services against a real database** (`testsupport.NewStore`), not mocks. It is fast and covers the SQL.
 - **Keep dependencies few.** Prefer the standard library.
 
@@ -50,6 +49,8 @@ internal/
   safetext/         makes text of others safe to print in a terminal
   testsupport/      test helpers: NewStore opens a fresh database, StartInTerminal runs a program in a pseudo-terminal
 docs/lua.md         the plugins' documentation, for those who write them
+docs/migrate.md     how to move from the old app to this one, and back
+assets/             the logo, which the icons in apps/web and src-tauri are made from
 apps/web/           the web UI: Vite, React Router, Tailwind; its own pnpm project
   src/api/          typed fetch client; schema.gen.ts is generated from the spec, don't edit
   src/store/        server state: one store per project, plus the project list
@@ -68,7 +69,7 @@ src-tauri/          the desktop app: a window for the daemon's page, with `ticke
 - Services return the generated `api` types, so HTTP, MCP and Lua share one shape. Fields missing from a PATCH are nil pointers and stay unchanged.
 - A service that writes calls `events.Record` for what it changed, inside the same `store.Tx`; see [Events](#events). Handlers never do.
 - Never edit a migration that is on `main`; add a new one, with a working down migration.
-- JSON fields are snake_case. MCP tool names stay as they are today: other repos' hooks and commands call them.
+- JSON fields are snake_case. MCP tool names never change: other repos' hooks and commands call them.
 - The server binds to 127.0.0.1 only and has no permissive CORS. `middleware.Guard` refuses foreign `Host` and `Origin` headers on every route; a web dev server's origin goes in `TICKETER_ALLOWED_ORIGINS` or the settings.
 - Only one process may write to a database. Anything that opens it for writing takes `daemon.Acquire` first, as `serve` and `import` do; everything else goes through the daemon.
 - `internal/daemon` is a library and prints nothing. `Manager.Start` is safe to call when the daemon may be running already. Trust a pid only from `daemon.Current`, which checks that the lock is held.
@@ -102,7 +103,7 @@ Every change writes its event in the same transaction, so there is never one wit
 
 `internal/mcp` serves the tools at `/mcp` with the official Go SDK, behind the same middleware as the API. `ticketer mcp` is for clients that start a command: it passes each line on to the daemon, starting it if needed, and never opens the database.
 
-- **Compatibility:** hooks and commands in other repositories parse the first ten tools' output. Their names, parameters, field order and `JSON.stringify(data, null, 2)` text must not change. `TestContract` compares them with the recorded answers of the TypeScript server and lists every intended difference with its reason. After changing its calls, run `make record-mcp-contract`.
+- **Compatibility:** hooks and commands in other repositories parse the first ten tools' output. Their names, parameters, field order and `JSON.stringify(data, null, 2)` text must not change. `TestContract` compares them with recorded answers of the first server, which was written in TypeScript, and lists every intended difference with its reason. That server is gone, so the recording and the test's calls stay as they are; test anything new in `tools_test.go`.
 - **Results:** the first text is always the JSON, alone. Anything else an agent should know, such as "there are more", goes in a second one. Failures are `{"error": "..."}` with `isError`.
 - **A new tool** goes in `tools` in `tools.go`. Its description should say when to use it. Its `effect` sets the annotations, and also tells the bridge whether it may repeat a call: only tools that change nothing are `reads`.
 - **No sessions:** each request stands alone and the server never sends anything by itself, so a daemon restart goes unnoticed and no open stream delays the shutdown.

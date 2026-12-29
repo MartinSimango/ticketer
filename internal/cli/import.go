@@ -22,9 +22,10 @@ func (a *app) importCommand() *cobra.Command {
 	var dryRun bool
 	cmd := &cobra.Command{
 		Use:   "import",
-		Short: "Copy the data of the old app",
-		Long: "Copy the projects and tickets of the old app into an empty Ticketer database.\n" +
-			"The old database is only read, and the old app can stay open.",
+		Short: "Copy the data of the old Ticketer app",
+		Long: "Copy the projects and tickets of the old Ticketer app, which kept them in\n" +
+			"tickets.db, into an empty database. The old database is only read, and the old\n" +
+			"app can stay open.",
 		Args: arguments(),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, cancel := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)

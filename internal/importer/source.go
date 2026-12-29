@@ -19,7 +19,7 @@ import (
 	"github.com/MartinSimango/ticketer/internal/db"
 )
 
-// DefaultSource is the database the old app uses, found as lib/settings.ts
+// DefaultSource is the database the old app uses, found the way that app
 // finds it: TICKETER_DB, else dbPath in dataDir's settings.json, else
 // tickets.db in dataDir.
 func DefaultSource(dataDir string) (string, error) {

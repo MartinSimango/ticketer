@@ -57,7 +57,7 @@ INSERT INTO tickets VALUES
   ('API-999', 'PROJ-7', 'Doing', 'd', 'task', 'in_progress', 'high', '', 'x,y', 5, '2025-01-02T10:00:01.000Z', '2025-01-02T10:00:01.000Z'),
   ('API-002', 'PROJ-7', 'Next', 'd', 'task', 'todo', 'high', '', '', 2, '2025-01-02T10:00:01.000Z', '2025-01-02T10:00:01.000Z');`
 
-// oldApp opens a database as the TypeScript app does. It stays open, as the
+// oldApp opens a database as the old app does. It stays open, as the
 // app's would, until the test ends or closes it.
 func oldApp(t *testing.T, path string, statements ...string) *sql.DB {
 	t.Helper()

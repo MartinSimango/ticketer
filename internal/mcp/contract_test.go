@@ -3,12 +3,8 @@
 package mcp_test
 
 import (
-	"bytes"
 	"encoding/json"
-	"flag"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -18,14 +14,10 @@ import (
 )
 
 // The contract test makes the calls in contractCalls and compares the answers
-// with those of the TypeScript server, mcp/server.ts, on the same data. Its
-// answers are in testdata/contract.json, so that the test needs no Node and
-// outlives that server. After changing the calls, record them again, which
-// needs `pnpm install` first:
-//
-//	make record-mcp-contract
-var record = flag.Bool("record", false, "ask the TypeScript MCP server for the answers in testdata/contract.json")
-
+// with those of the first MCP server, which was written in TypeScript. They
+// were recorded before it was removed (commit 20d0429 still has it), so the
+// recording and the calls belong together and can't change any more. Only what
+// is expected to differ can: now and why. Test anything new in tools_test.go.
 const goldenFile = "testdata/contract.json"
 
 // golden is what the TypeScript server answered.
@@ -210,20 +202,17 @@ func listTools(t *testing.T, c *stdioClient) []goldenTool {
 }
 
 func TestContract(t *testing.T) {
-	if *record {
-		recordGolden(t)
-	}
 	raw, err := os.ReadFile(goldenFile)
 	require.NoError(t, err)
 	var old golden
 	require.NoError(t, json.Unmarshal(raw, &old))
-	require.Len(t, old.Answers, len(contractCalls), "record the answers again")
+	require.Len(t, old.Answers, len(contractCalls), "the calls no longer match the recording")
 
 	c := connect(t)
 	for i, call := range contractCalls {
 		want := old.Answers[i]
-		require.Equal(t, call.tool, want.Tool, "record the answers again")
-		require.Equal(t, decoded(t, call.args), want.Arguments, "record the answers again")
+		require.Equal(t, call.tool, want.Tool, "the calls no longer match the recording")
+		require.Equal(t, decoded(t, call.args), want.Arguments, "the calls no longer match the recording")
 		got := ask(t, c, call)
 
 		if call.now != nil {
@@ -274,43 +263,4 @@ func TestContract(t *testing.T) {
 			}
 		}
 	})
-}
-
-// recordGolden runs the TypeScript server on a new database and writes its
-// answers to the golden file.
-func recordGolden(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	require.NoError(t, err)
-	dir := t.TempDir()
-	cmd := exec.Command(filepath.Join(root, "node_modules", ".bin", "tsx"), filepath.Join(root, "mcp", "server.ts"))
-	cmd.Env = append(os.Environ(), "TICKETER_DATA_DIR="+dir, "TICKETER_DB="+filepath.Join(dir, "tickets.db"))
-	cmd.Stderr = os.Stderr
-	in, err := cmd.StdinPipe()
-	require.NoError(t, err)
-	out, err := cmd.StdoutPipe()
-	require.NoError(t, err)
-	require.NoError(t, cmd.Start())
-	t.Cleanup(func() { _ = cmd.Process.Kill() })
-
-	c := newStdioClient(t, in, out)
-	c.initialize()
-	// It starts with demo data. Without that it gives out the same ids as an
-	// empty database.
-	for _, id := range []string{"PROJ-1", "PROJ-2"} {
-		require.Contains(t, c.call("delete_project", map[string]string{"id": id}).text(t), "true")
-	}
-	g := golden{Tools: listTools(t, c)}
-	for _, call := range contractCalls {
-		g.Answers = append(g.Answers, ask(t, c, call))
-	}
-	require.NoError(t, in.Close())
-	require.NoError(t, cmd.Wait())
-
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	require.NoError(t, enc.Encode(g))
-	require.NoError(t, os.MkdirAll(filepath.Dir(goldenFile), 0o755))
-	require.NoError(t, os.WriteFile(goldenFile, b.Bytes(), 0o644))
 }

@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// DefaultPort is deliberately not the TypeScript app's 5164, so both can run.
+// DefaultPort isn't the old app's 5164, so that both can run during a move.
 const DefaultPort = 7331
 
 // DefaultEventRetentionDays is how long events are kept.
@@ -43,8 +43,8 @@ type Config struct {
 	Env Settings
 }
 
-// DatabasePath is the daemon's database. It is never the TypeScript app's
-// tickets.db, which only the importer reads.
+// DatabasePath is the daemon's database. It is never the old app's tickets.db,
+// which only the importer reads.
 func (c Config) DatabasePath() string {
 	if c.Database != "" {
 		return c.Database
