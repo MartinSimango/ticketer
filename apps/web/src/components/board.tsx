@@ -24,8 +24,12 @@ const dragInstructions = {
 };
 
 export function Board() {
-  const { store, project, columns, tickets } = useProject();
-  const { openNew, openEdit, dialog } = useTicketDialog(store, columns);
+  const live = useProject();
+  // A drag happens on the board as it was when it began: cards that others
+  // move would make it miss.
+  const [held, setHeld] = React.useState<typeof live | null>(null);
+  const { store, project, columns, tickets } = held ?? live;
+  const { openNew, openEdit, dialog } = useTicketDialog();
   const [grouped, setGrouped] = React.useState(false);
   const [chosenLabel, setChosenLabel] = React.useState<string | null>(null);
   const [columnsOpen, setColumnsOpen] = React.useState(false);
@@ -84,6 +88,7 @@ export function Board() {
 
   function handleDragEnd(event: DragEndEvent) {
     setDrop(null);
+    setHeld(null);
     const target = findMove(event);
     if (!target) return;
     const id = String(event.active.id);
@@ -92,7 +97,7 @@ export function Board() {
     void store.moveTicket(
       id,
       target.column,
-      fullPosition(others(tickets), others(boardTickets), target.index)
+      fullPosition(others(live.tickets), others(boardTickets), target.index)
     );
   }
 
@@ -178,9 +183,13 @@ export function Board() {
           sensors={sensors}
           collisionDetection={findDrop}
           accessibility={{ screenReaderInstructions: dragInstructions }}
+          onDragStart={() => setHeld(live)}
           onDragMove={handleDragMove}
           onDragEnd={handleDragEnd}
-          onDragCancel={() => setDrop(null)}
+          onDragCancel={() => {
+            setDrop(null);
+            setHeld(null);
+          }}
         >
           {grouped ? (
             <div className="space-y-6">

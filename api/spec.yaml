@@ -790,6 +790,83 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v1/events/stream:
+    get:
+      operationId: stream-events
+      tags: [events]
+      summary: Follow events as they happen
+      description: |
+        A stream of Server-Sent Events that stays open. It has three kinds of
+        blocks, each ended by an empty line:
+
+        ```
+        id: 42
+        data: {"id":"42","type":"ticket.moved", ...}
+
+        event: reset
+        id: 42
+        data: {}
+
+        : heartbeat
+        ```
+
+        - A block without an event name is an Event, as JSON on one line.
+          Events come in order, each once, and its id is also the block's id.
+        - `reset` means: read everything you show from the API again, now.
+          What changed before it isn't sent; what changes after it is. It only
+          ever comes first.
+        - A heartbeat comes after 15 seconds without events. After 45 seconds
+          of silence, take the connection for lost.
+
+        To follow the events: connect without Last-Event-ID, which always gives
+        a reset. Keep the id of the last block that had one, also a reset's.
+        When the stream ends or breaks, wait a second and connect again with
+        that id in Last-Event-ID. The events you missed come first, then new
+        ones. If they can't be sent, because they are too many (over 1000), are
+        already deleted, or the id isn't one of this daemon's, you get a reset
+        instead of an error. Browsers' EventSource does all this by itself, but
+        gives up after an answer that isn't 200, so then open a new one.
+
+        The daemon ends the stream when it stops, and when the client reads too
+        slowly. At most 100 streams can be open; one more gets a 503.
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: >
+            Only events of this project. Key or id; a deleted project's key
+            works too
+          schema:
+            type: string
+            example: WEB
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: The id of the last block received
+          schema:
+            type: string
+            example: "42"
+      responses:
+        "200":
+          description: The stream
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "503":
+          description: Too many streams are open
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   parameters:
     ProjectRef:
@@ -895,8 +972,8 @@ components:
           description: >
             Stable, machine-readable classification for clients to branch on:
             bad_request, validation_failed, not_found, method_not_allowed,
-            conflict, forbidden, payload_too_large, unsupported_media_type or
-            internal.
+            conflict, forbidden, payload_too_large, unsupported_media_type,
+            unavailable or internal.
           example: not_found
         message:
           type: string

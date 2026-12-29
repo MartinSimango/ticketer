@@ -122,7 +122,7 @@ type ColumnsReorderedData struct {
 
 // Error defines model for Error.
 type Error struct {
-	// Code Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict, forbidden, payload_too_large, unsupported_media_type or internal.
+	// Code Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict, forbidden, payload_too_large, unsupported_media_type, unavailable or internal.
 	Code string `json:"code"`
 
 	// Fields The input fields at fault, for validation_failed
@@ -597,6 +597,15 @@ type ListEventsParams struct {
 	Limit    *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// StreamEventsParams defines parameters for StreamEvents.
+type StreamEventsParams struct {
+	// Project Only events of this project. Key or id; a deleted project's key works too
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// LastEventID The id of the last block received
+	LastEventID *string `json:"Last-Event-ID,omitempty"`
+}
+
 // ListLabelsParams defines parameters for ListLabels.
 type ListLabelsParams struct {
 	// Project Project key or id
@@ -915,6 +924,9 @@ type ServerInterface interface {
 	// List events
 	// (GET /api/v1/events)
 	ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams)
+	// Follow events as they happen
+	// (GET /api/v1/events/stream)
+	StreamEvents(w http.ResponseWriter, r *http.Request, params StreamEventsParams)
 	// List labels with their ticket counts
 	// (GET /api/v1/labels)
 	ListLabels(w http.ResponseWriter, r *http.Request, params ListLabelsParams)
@@ -1063,6 +1075,54 @@ func (siw *ServerInterfaceWrapper) ListEvents(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamEvents operation middleware
+func (siw *ServerInterfaceWrapper) StreamEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StreamEventsParams
+
+	// ------------- Optional query parameter "project" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "project", r.URL.Query(), &params.Project)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Last-Event-ID" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Last-Event-ID")]; found {
+		var LastEventID string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Last-Event-ID", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Last-Event-ID", valueList[0], &LastEventID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Last-Event-ID", Err: err})
+			return
+		}
+
+		params.LastEventID = &LastEventID
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamEvents(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1912,6 +1972,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/events", wrapper.ListEvents)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/events/stream", wrapper.StreamEvents)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/labels", wrapper.ListLabels)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/projects", wrapper.ListProjects)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/projects", wrapper.CreateProject)

@@ -3,7 +3,13 @@ import { ApiError, errorMessage } from "@/api/client";
 
 export type Snapshot<D> =
   | { status: "loading" }
-  | { status: "failed"; code: string; message: string }
+  | {
+      status: "failed";
+      code: string;
+      message: string;
+      /** What it was, if it was deleted while the page had it. */
+      last: D | null;
+    }
   | {
       status: "ready";
       data: D;
@@ -22,6 +28,7 @@ export type Snapshot<D> =
  */
 export abstract class ServerStore<D> {
   private data: D | null = null;
+  private last: D | null = null;
   private loadError: ApiError | null = null;
   private saveError: string | null = null;
   private refreshError: string | null = null;
@@ -43,6 +50,11 @@ export abstract class ServerStore<D> {
 
   getSnapshot = () => this.snapshot;
 
+  /** Whether a component shows it. */
+  get inUse() {
+    return this.listeners.size > 0;
+  }
+
   /** Reads the server's state again. Calls made while one waits share it. */
   refresh(): Promise<void> {
     this.waitingRefresh ??= this.enqueue(async () => {
@@ -58,6 +70,7 @@ export abstract class ServerStore<D> {
         if (this.data !== null && error.code !== "not_found") {
           this.refreshError = `Couldn't refresh. ${error.message}`;
         } else {
+          this.last = this.data ?? this.last;
           this.data = null;
           this.loadError = error;
         }
@@ -125,7 +138,7 @@ export abstract class ServerStore<D> {
       };
     } else if (this.loadError) {
       const { code, message } = this.loadError;
-      this.snapshot = { status: "failed", code, message };
+      this.snapshot = { status: "failed", code, message, last: this.last };
     }
     for (const listener of this.listeners) listener();
   }

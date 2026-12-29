@@ -150,10 +150,16 @@ test("offers to try again when the server can't be reached", async ({
   page,
   project,
 }) => {
-  await page.route(/\/api\/v1\//, (route) => route.abort());
+  let down = true;
+  await page.route(/\/api\/v1\//, (route) =>
+    // Never the event stream: with it, the page recovers by itself.
+    down || route.request().url().includes("/events/")
+      ? route.abort()
+      : route.fallback()
+  );
   await page.goto(`/projects/${project.key}`);
   await expect(page.getByRole("alert")).toContainText("Can't reach Ticketer");
-  await page.unrouteAll();
+  down = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(
     page.getByRole("heading", { name: `${project.name} · Board` })

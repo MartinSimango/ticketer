@@ -63,18 +63,10 @@ func (s *EventService) List(ctx context.Context, f EventFilter) ([]api.Event, er
 
 	var rows []db.Event
 	err := s.store.ReadTx(ctx, func(q *storage.Queries) error {
-		// The project may have been deleted, so an unknown one is taken for
-		// its key.
-		project := strings.ToUpper(strings.TrimSpace(f.Project))
-		if project != "" {
-			p, err := q.GetProject(ctx, project)
-			if err == nil {
-				project = p.Key
-			} else if !storage.IsNotFound(err) {
-				return err
-			}
+		project, err := eventProject(ctx, q, f.Project)
+		if err != nil {
+			return err
 		}
-		var err error
 		rows, err = q.ListEvents(ctx, db.ListEventsParams{
 			After: after, Type: optional(string(f.Type)), Project: optional(project),
 			EntityID: optional(strings.TrimSpace(f.EntityID)), Max: int64(limit),
@@ -91,4 +83,18 @@ func (s *EventService) List(ctx context.Context, f EventFilter) ([]api.Event, er
 		}
 	}
 	return out, nil
+}
+
+// eventProject returns the key that events have for a project's key or id. The
+// project may have been deleted, so an unknown one is taken for its key.
+func eventProject(ctx context.Context, q *storage.Queries, ref string) (string, error) {
+	ref = strings.ToUpper(strings.TrimSpace(ref))
+	if ref == "" {
+		return "", nil
+	}
+	p, err := q.GetProject(ctx, ref)
+	if storage.IsNotFound(err) {
+		return ref, nil
+	}
+	return p.Key, err
 }

@@ -314,9 +314,11 @@ func TestDispatcher_Retention(t *testing.T) {
 			assert.Equal(t, ids(3, 3), stored(f))
 			time.Sleep(retention)
 			synctest.Wait()
-			assert.Empty(t, stored(f))
+			assert.Equal(t, ids(3, 3), stored(f), "the newest stays, however old")
 			f.add(1)
-			assert.Equal(t, ids(4, 4), stored(f), "ids aren't reused")
+			time.Sleep(2 * time.Hour)
+			synctest.Wait()
+			assert.Equal(t, ids(4, 4), stored(f))
 		})
 	})
 
@@ -342,7 +344,7 @@ func TestDispatcher_Retention(t *testing.T) {
 			close(release)
 			time.Sleep(time.Hour)
 			synctest.Wait()
-			assert.Empty(t, stored(f))
+			assert.Equal(t, ids(4, 4), stored(f))
 		})
 	})
 
@@ -350,13 +352,13 @@ func TestDispatcher_Retention(t *testing.T) {
 		bubble(t, func(t *testing.T, f fixture) {
 			a := &consumer{name: "a", handle: func(context.Context, api.Event) error { return errors.New("down") }}
 			defer f.start(time.Minute, a).Stop()
-			f.add(1)
+			f.add(2)
 			time.Sleep(time.Hour + time.Minute)
 			synctest.Wait()
-			assert.Equal(t, ids(2, 2), stored(f))
+			assert.Equal(t, ids(2, 3), stored(f))
 			time.Sleep(5 * time.Hour)
 			synctest.Wait()
-			assert.Empty(t, stored(f))
+			assert.Equal(t, ids(3, 3), stored(f))
 		})
 	})
 }

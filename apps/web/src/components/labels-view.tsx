@@ -6,8 +6,8 @@ import { TicketCard } from "./ticket-card";
 import { useTicketDialog } from "./use-ticket-dialog";
 
 export function LabelsView() {
-  const { store, project, columns, tickets } = useProject();
-  const { openEdit, dialog } = useTicketDialog(store, columns);
+  const { project, tickets } = useProject();
+  const { openEdit, dialog } = useTicketDialog();
 
   const groups = React.useMemo(
     () =>

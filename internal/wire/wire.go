@@ -31,12 +31,14 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 	retention := time.Duration(cfg.EventRetentionDays) * 24 * time.Hour
 	client := safehttp.New(safehttp.Options{OwnPort: cfg.Port})
 	hooks := webhooks.NewSender(store, client, instance.Version, retention)
+	dispatcher := events.NewDispatcher(store, retention, hooks)
 	svc := handler.Services{
 		Projects: service.NewProjectService(store),
 		Columns:  service.NewColumnService(store),
 		Tickets:  service.NewTicketService(store),
 		Settings: service.NewSettingsService(cfg),
 		Events:   service.NewEventService(store),
+		Streams:  service.NewEventStreamService(store, dispatcher),
 		Webhooks: service.NewWebhookService(store, client, hooks),
 		Instance: instance,
 	}
@@ -46,7 +48,7 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 	}, instance.Version)
 	return &App{
 		Server:   server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
-		Events:   events.NewDispatcher(store, retention, hooks),
+		Events:   dispatcher,
 		Webhooks: hooks,
 	}
 }

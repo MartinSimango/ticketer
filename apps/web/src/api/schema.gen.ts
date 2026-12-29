@@ -401,6 +401,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow events as they happen
+         * @description A stream of Server-Sent Events that stays open. It has three kinds of
+         *     blocks, each ended by an empty line:
+         *
+         *     ```
+         *     id: 42
+         *     data: {"id":"42","type":"ticket.moved", ...}
+         *
+         *     event: reset
+         *     id: 42
+         *     data: {}
+         *
+         *     : heartbeat
+         *     ```
+         *
+         *     - A block without an event name is an Event, as JSON on one line.
+         *       Events come in order, each once, and its id is also the block's id.
+         *     - `reset` means: read everything you show from the API again, now.
+         *       What changed before it isn't sent; what changes after it is. It only
+         *       ever comes first.
+         *     - A heartbeat comes after 15 seconds without events. After 45 seconds
+         *       of silence, take the connection for lost.
+         *
+         *     To follow the events: connect without Last-Event-ID, which always gives
+         *     a reset. Keep the id of the last block that had one, also a reset's.
+         *     When the stream ends or breaks, wait a second and connect again with
+         *     that id in Last-Event-ID. The events you missed come first, then new
+         *     ones. If they can't be sent, because they are too many (over 1000), are
+         *     already deleted, or the id isn't one of this daemon's, you get a reset
+         *     instead of an error. Browsers' EventSource does all this by itself, but
+         *     gives up after an answer that isn't 200, so then open a new one.
+         *
+         *     The daemon ends the stream when it stops, and when the client reads too
+         *     slowly. At most 100 streams can be open; one more gets a 503.
+         */
+        get: operations["stream-events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -430,7 +482,7 @@ export interface components {
         };
         Error: {
             /**
-             * @description Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict, forbidden, payload_too_large, unsupported_media_type or internal.
+             * @description Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict, forbidden, payload_too_large, unsupported_media_type, unavailable or internal.
              * @example not_found
              */
             code: string;
@@ -1728,6 +1780,43 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             409: components["responses"]["WebhookDisabled"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "stream-events": {
+        parameters: {
+            query?: {
+                /** @description Only events of this project. Key or id; a deleted project's key works too */
+                project?: string;
+            };
+            header?: {
+                /** @description The id of the last block received */
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stream */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Too many streams are open */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };

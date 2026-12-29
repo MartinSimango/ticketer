@@ -7,6 +7,10 @@ import {
 } from "@playwright/test";
 import type { components } from "../../src/api/schema.gen";
 
+/** The daemon itself, without `vite preview` in front of it. */
+const daemonURL =
+  process.env.E2E_BASE_URL ?? `http://127.0.0.1:${process.env.E2E_API_PORT}`;
+
 type Schemas = components["schemas"];
 type NewTicket = Omit<Schemas["TicketCreate"], "project">;
 
@@ -43,10 +47,25 @@ export class TestProject {
     return this.send("get", `/projects/${this.key}/columns`);
   }
 
-  async send(method: "get" | "post" | "patch", path: string, data?: object) {
+  async send(method: "get" | "post" | "patch" | "delete", path: string, data?: object) {
     const res = await this.api[method](`/api/v1${path}`, { data });
     expect(res.ok(), `${method} ${path}: ${await res.text()}`).toBe(true);
-    return res.json();
+    return res.status() === 204 ? undefined : res.json();
+  }
+
+  /** Changes something the way an AI agent does. */
+  async callTool(name: string, args: object) {
+    const res = await this.api.post(`${daemonURL}/mcp`, {
+      headers: { Accept: "application/json, text/event-stream" },
+      data: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args },
+      },
+    });
+    const { result } = await res.json();
+    expect(result?.isError ?? !result, JSON.stringify(result)).toBe(false);
   }
 }
 

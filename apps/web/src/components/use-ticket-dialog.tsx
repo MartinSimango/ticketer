@@ -1,68 +1,46 @@
 import * as React from "react";
-import { TicketDialog, type DraftTicket } from "@/components/ticket-dialog";
-import type { Column, Ticket } from "@/lib/types";
-import type { ProjectStore } from "@/store/project";
+import { TicketDialog, type TicketFields } from "@/components/ticket-dialog";
+import type { Ticket } from "@/lib/types";
+import { useProject } from "./project-layout";
 
-/** The dialog that creates, edits and deletes a project's tickets. */
-export function useTicketDialog(store: ProjectStore, columns: Column[]) {
+/** The dialog that creates, edits and deletes the project's tickets. */
+export function useTicketDialog() {
+  const { store, columns, tickets, deleted } = useProject();
   const [open, setOpen] = React.useState(false);
   const [opened, setOpened] = React.useState(0);
-  const [initial, setInitial] = React.useState<DraftTicket>(() =>
-    emptyDraft("")
+  const [initial, setInitial] = React.useState<TicketFields | Ticket>(() =>
+    emptyTicket("")
   );
+  const id = "id" in initial ? initial.id : undefined;
 
-  function openWith(draft: DraftTicket) {
-    setInitial(draft);
+  function openWith(ticket: TicketFields | Ticket) {
+    setInitial(ticket);
     setOpened((n) => n + 1);
     setOpen(true);
-  }
-
-  function openNew(status: string) {
-    openWith(emptyDraft(status));
-  }
-
-  function openEdit(t: Ticket) {
-    openWith({
-      id: t.id,
-      title: t.title,
-      description: t.description,
-      type: t.type,
-      status: t.status,
-      priority: t.priority,
-      assignee: t.assignee,
-      labels: t.labels,
-    });
-  }
-
-  async function save({ id, ...draft }: DraftTicket) {
-    if (!id) {
-      await store.createTicket(draft);
-      return;
-    }
-    // Only what was edited, so a change made elsewhere meanwhile isn't undone.
-    const changes = Object.fromEntries(
-      Object.entries(draft).filter(
-        ([field, value]) => value !== initial[field as keyof typeof draft]
-      )
-    ) as Partial<typeof draft>;
-    if (Object.keys(changes).length > 0) await store.updateTicket(id, changes);
   }
 
   const dialog = (
     <TicketDialog
       key={opened}
       open={open}
+      id={id}
       initial={initial}
+      current={deleted ? undefined : tickets.find((t) => t.id === id)}
       columns={columns}
       onClose={() => setOpen(false)}
-      onSave={save}
+      onCreate={(fields) => store.createTicket(fields)}
+      onUpdate={(id, changes) => store.updateTicket(id, changes)}
       onDelete={(id) => store.deleteTicket(id)}
     />
   );
-  return { openNew, openEdit, dialog };
+  return {
+    openNew: (status: string) => openWith(emptyTicket(status)),
+    openEdit: openWith as (ticket: Ticket) => void,
+    dialog,
+  };
 }
 
-function emptyDraft(status: string): DraftTicket {
+function emptyTicket(status: string): TicketFields {
   return {
     title: "",
     description: "",

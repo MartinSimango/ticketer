@@ -11,7 +11,7 @@ import { useTicketDialog } from "./use-ticket-dialog";
 /** The columns that aren't on the board, usually just Backlog. */
 export function Backlog() {
   const { store, project, columns, tickets } = useProject();
-  const { openNew, openEdit, dialog } = useTicketDialog(store, columns);
+  const { openNew, openEdit, dialog } = useTicketDialog();
 
   const reduceMotion = useReducedMotion();
 

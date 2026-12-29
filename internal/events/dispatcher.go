@@ -162,14 +162,14 @@ func (d *Dispatcher) prune(ctx context.Context) {
 }
 
 // deleteOldEvents only considers the consumers this dispatcher has. One that
-// is gone for good must not keep events forever.
+// is gone for good must not keep events forever. The newest event always
+// stays: its id tells clients of the event stream if they missed anything.
 func (d *Dispatcher) deleteOldEvents(ctx context.Context) (deleted int64, err error) {
 	err = d.store.Tx(ctx, func(q *storage.Queries) error {
 		before, err := q.LastEventID(ctx)
 		if err != nil {
 			return err
 		}
-		before++
 		for _, w := range d.workers {
 			first, err := q.FirstUnfinishedEvent(ctx, w.consumer.Name())
 			if err != nil {

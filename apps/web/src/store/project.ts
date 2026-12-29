@@ -22,6 +22,12 @@ export class ProjectStore extends ServerStore<ProjectData> {
     this.ref = ref;
   }
 
+  /** The project's key once it is loaded; ref can also be its id. */
+  get key() {
+    const state = this.getSnapshot();
+    return state.status === "ready" ? state.data.project.key : undefined;
+  }
+
   protected async load(): Promise<ProjectData> {
     const path = { project: this.ref };
     const [project, columns, tickets] = await Promise.all([
@@ -177,4 +183,16 @@ export function getProjectStore(key: string): ProjectStore {
 /** Drops a deleted project's store, so a new one with its key starts clean. */
 export function forgetProjectStore(key: string) {
   stores.delete(key.toUpperCase());
+}
+
+/**
+ * Refreshes the project with this key, or all of them, if a page shows it. The
+ * others are read again when a page does.
+ */
+export function refreshShownProjects(key?: string) {
+  for (const [ref, store] of stores) {
+    if (store.inUse && (!key || ref === key || store.key === key)) {
+      void store.refresh();
+    }
+  }
 }

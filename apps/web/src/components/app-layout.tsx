@@ -2,12 +2,14 @@ import * as React from "react";
 import { Outlet } from "react-router";
 import { ErrorMessage } from "@/components/message";
 import { Sidebar } from "@/components/sidebar";
+import { followEvents } from "@/store/live";
 import { projectsStore } from "@/store/projects";
 import { useStore } from "@/store/server-store";
 
 export function AppLayout() {
   const projects = useStore(projectsStore);
   React.useEffect(() => void projectsStore.refresh(), []);
+  React.useEffect(followEvents, []);
 
   return (
     <div className="flex">

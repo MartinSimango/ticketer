@@ -1,0 +1,26 @@
+meta {
+  name: Stream Events
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/events/stream?project=DEMO
+  body: none
+  auth: none
+}
+
+params:query {
+  project: DEMO
+}
+
+headers {
+  Accept: text/event-stream
+  ~Last-Event-ID: 42
+}
+
+docs {
+  The answer doesn't end by itself: change something in the project to see its
+  event, and cancel the request when done. Without Last-Event-ID the first
+  block is a reset.
+}

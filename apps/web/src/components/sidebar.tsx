@@ -10,6 +10,7 @@ import {
   Trash2,
   Settings as SettingsIcon,
 } from "lucide-react";
+import { ConnectionStatus } from "@/components/connection-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
@@ -199,6 +200,7 @@ export function Sidebar({ projects }: { projects: Project[] }) {
         })}
       </nav>
 
+      <ConnectionStatus />
       <div className="border-t border-border p-2">
         <Link
           to="/settings"

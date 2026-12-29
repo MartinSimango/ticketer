@@ -30,17 +30,19 @@ export function placeTicket(
 
 /**
  * Turns a place among a column's visible cards into a place among all of them,
- * since a label filter can hide some. Neither list has the ticket being moved.
+ * since a label filter can hide some, and others may have changed them since the
+ * drag began. Neither list has the ticket being moved.
  */
 export function fullPosition(
   all: Ticket[],
   visible: Ticket[],
   index: number
 ): number {
-  const next = visible[index];
-  if (next) return all.findIndex((t) => t.id === next.id);
-  const last = visible.at(-1);
-  return last ? all.findIndex((t) => t.id === last.id) + 1 : all.length;
+  const places = new Map(all.map((t, i) => [t.id, i]));
+  const next = visible.slice(index).find((t) => places.has(t.id));
+  if (next) return places.get(next.id)!;
+  const last = visible.findLast((t) => places.has(t.id));
+  return last ? places.get(last.id)! + 1 : all.length;
 }
 
 /** Tickets by label. One with several labels is in several groups. */

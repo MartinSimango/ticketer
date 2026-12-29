@@ -16,6 +16,7 @@ const (
 	CodeForbidden            Code = "forbidden"
 	CodePayloadTooLarge      Code = "payload_too_large"
 	CodeUnsupportedMediaType Code = "unsupported_media_type"
+	CodeUnavailable          Code = "unavailable"
 )
 
 // FieldError names an input field at fault.

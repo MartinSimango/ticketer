@@ -19,6 +19,13 @@ const toDaemon: ProxyOptions = {
         proxyReq.setHeader("origin", new URL(daemon).origin);
       }
     });
+    // Vite leaves the browser waiting when the daemon dies in the middle of an
+    // answer. The event stream has to notice.
+    proxy.on("proxyRes", (proxyRes, _req, res) => {
+      proxyRes.on("close", () => {
+        if (!proxyRes.complete) res.destroy();
+      });
+    });
   },
 };
 

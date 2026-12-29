@@ -333,6 +333,10 @@ go run ./cmd/ticketer import            # --from <path> for another database
 The old database is only read, and the current app can stay open. If a row
 doesn't fit, the import names it and writes nothing.
 
+Open pages follow what others do: when an agent, the command line or another tab
+changes a ticket, the board, backlog, labels and sidebar show it at once. After
+the daemon was away, they catch up by themselves.
+
 To work on the web UI, which is in [`apps/web`](apps/web), run the daemon with
 its data in `./.data`, and Vite next to it:
 
@@ -413,6 +417,19 @@ claude mcp add ticketer-next -- /absolute/path/to/ticketer mcp
 
 `ticketer mcp` passes everything on to the daemon, and starts it if it isn't
 running.
+
+### Follow changes live
+
+```bash
+curl -N http://127.0.0.1:7331/api/v1/events/stream              # ?project=WEB for one project
+```
+
+This is a stream of [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events),
+which browsers read with `EventSource`. Each is an event as `GET /api/v1/events`
+shows it. An event named `reset` comes first when you are new or were away for
+too long: read what you need from the API then, and go on from there. To
+continue after a disconnect without missing anything, send the last id you got
+as `Last-Event-ID`. [`api/spec.yaml`](api/spec.yaml) has the details.
 
 ### Webhooks
 
