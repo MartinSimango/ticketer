@@ -144,3 +144,27 @@ func (q *Queries) RenameProject(ctx context.Context, arg RenameProjectParams) (P
 	)
 	return i, err
 }
+
+const setNextProjectNumber = `-- name: SetNextProjectNumber :exec
+UPDATE counters SET next = ?1 WHERE name = 'project' AND next < ?1
+`
+
+// Never goes back, so numbers already handed out stay used.
+func (q *Queries) SetNextProjectNumber(ctx context.Context, next int64) error {
+	_, err := q.db.ExecContext(ctx, setNextProjectNumber, next)
+	return err
+}
+
+const setNextTicketNumber = `-- name: SetNextTicketNumber :exec
+UPDATE projects SET next_ticket_number = ? WHERE id = ?
+`
+
+type SetNextTicketNumberParams struct {
+	NextTicketNumber int64
+	ID               string
+}
+
+func (q *Queries) SetNextTicketNumber(ctx context.Context, arg SetNextTicketNumberParams) error {
+	_, err := q.db.ExecContext(ctx, setNextTicketNumber, arg.NextTicketNumber, arg.ID)
+	return err
+}

@@ -54,7 +54,7 @@ func command(t *testing.T, port int, args ...string) (*exec.Cmd, *bytes.Buffer) 
 	t.Helper()
 	var out bytes.Buffer
 	cmd := exec.Command(binary, args...)
-	cmd.Env = append(os.Environ(), fmt.Sprintf("TICKETER_PORT=%d", port), "TICKETER_DATA_DIR="+t.TempDir())
+	cmd.Env = append(os.Environ(), fmt.Sprintf("TICKETER_PORT=%d", port), "TICKETER_DATA_DIR="+t.TempDir(), "TICKETER_DB=")
 	cmd.Stdout, cmd.Stderr = &out, &out
 	return cmd, &out
 }
@@ -194,6 +194,10 @@ func TestCommands(t *testing.T) {
 		{"no command", nil, 2, "Usage:"},
 		{"unknown command", []string{"nope"}, 2, `unknown command "nope"`},
 		{"unexpected argument", []string{"serve", "extra"}, 2, "Usage:"},
+		{"import help", []string{"import", "-h"}, 0, "Usage: ticketer import"},
+		{"import with an argument", []string{"import", "old.db"}, 2, `unexpected argument "old.db"`},
+		{"import with an unknown flag", []string{"import", "--force"}, 2, "-force"},
+		{"import without an old database", []string{"import"}, 1, "tickets.db: no such file"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd, out := command(t, freePort(t), tc.args...)

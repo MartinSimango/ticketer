@@ -23,6 +23,12 @@ func NewProjectService(store *storage.Store) *ProjectService {
 
 var projectKey = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
 
+// ValidProjectKey reports whether key can be a project's key, e.g. WEB.
+func ValidProjectKey(key string) bool { return projectKey.MatchString(key) }
+
+// ProjectID builds a project's id, e.g. PROJ-1.
+func ProjectID(number int64) string { return fmt.Sprintf("PROJ-%d", number) }
+
 // DefaultColumns are what a new project starts with.
 var DefaultColumns = []api.Column{
 	{Slug: "backlog", Name: "Backlog", Position: 0, OnBoard: false},
@@ -60,7 +66,7 @@ func (s *ProjectService) Create(ctx context.Context, in api.ProjectCreate) (*api
 	key := strings.ToUpper(strings.TrimSpace(in.Key))
 	name := strings.TrimSpace(in.Name)
 	var invalid []FieldError
-	if !projectKey.MatchString(key) {
+	if !ValidProjectKey(key) {
 		invalid = append(invalid, FieldError{"key", "key must be 2-10 chars, start with a letter, and be alphanumeric (e.g. WEB)"})
 	}
 	if name == "" {
@@ -77,7 +83,7 @@ func (s *ProjectService) Create(ctx context.Context, in api.ProjectCreate) (*api
 			return err
 		}
 		p, err := q.CreateProject(ctx, db.CreateProjectParams{
-			ID: fmt.Sprintf("PROJ-%d", n), Key: key, Name: name, CreatedAt: storage.Now(),
+			ID: ProjectID(n), Key: key, Name: name, CreatedAt: storage.Now(),
 		})
 		if storage.IsDuplicate(err) {
 			return NewError(CodeConflict, "Project key already exists: "+key, err)

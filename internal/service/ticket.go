@@ -236,18 +236,12 @@ func applyFields(t *db.Ticket, title, description *string, typ *api.TicketType, 
 		t.Description = *description
 	}
 	if typ != nil {
-		switch *typ {
-		case api.Story, api.Task, api.Bug, api.Epic:
-			t.Type = string(*typ)
-		default:
+		if t.Type = string(*typ); !ValidType(t.Type) {
 			invalid = append(invalid, FieldError{"type", fmt.Sprintf("Invalid type: %q (use one of: story, task, bug, epic)", *typ)})
 		}
 	}
 	if priority != nil {
-		switch *priority {
-		case api.Low, api.Medium, api.High, api.Urgent:
-			t.Priority = string(*priority)
-		default:
+		if t.Priority = string(*priority); !ValidPriority(t.Priority) {
 			invalid = append(invalid, FieldError{"priority", fmt.Sprintf("Invalid priority: %q (use one of: low, medium, high, urgent)", *priority)})
 		}
 	}
@@ -255,6 +249,24 @@ func applyFields(t *db.Ticket, title, description *string, typ *api.TicketType, 
 		t.Assignee = strings.TrimSpace(*assignee)
 	}
 	return invalid
+}
+
+// ValidType reports whether s is a ticket type.
+func ValidType(s string) bool {
+	switch api.TicketType(s) {
+	case api.Story, api.Task, api.Bug, api.Epic:
+		return true
+	}
+	return false
+}
+
+// ValidPriority reports whether s is a ticket priority.
+func ValidPriority(s string) bool {
+	switch api.TicketPriority(s) {
+	case api.Low, api.Medium, api.High, api.Urgent:
+		return true
+	}
+	return false
 }
 
 // newTicketColumn is the column a new ticket goes in: the one asked for, else

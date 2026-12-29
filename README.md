@@ -288,6 +288,16 @@ The API has no authentication, so it only answers requests addressed to
 `localhost`, `127.0.0.1` or `[::1]`, and web pages can use it only from its own
 origin or an allowed one. Request bodies must be `application/json`, up to 5 MiB.
 
+To copy your tickets from the current app into the daemon's empty database:
+
+```bash
+go run ./cmd/ticketer import --dry-run  # check it and show the counts
+go run ./cmd/ticketer import            # --from <path> for another database
+```
+
+The old database is only read, and the current app can stay open. If a row
+doesn't fit, the import names it and writes nothing.
+
 See [AGENTS.md](AGENTS.md) for the architecture and development commands.
 
 ---

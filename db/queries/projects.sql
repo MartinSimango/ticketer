@@ -19,3 +19,10 @@ DELETE FROM projects WHERE id = ?;
 
 -- name: NextTicketNumber :one
 UPDATE projects SET next_ticket_number = next_ticket_number + 1 WHERE id = ? RETURNING CAST(next_ticket_number - 1 AS INTEGER) AS number;
+
+-- name: SetNextTicketNumber :exec
+UPDATE projects SET next_ticket_number = ? WHERE id = ?;
+
+-- name: SetNextProjectNumber :exec
+-- Never goes back, so numbers already handed out stay used.
+UPDATE counters SET next = sqlc.arg(next) WHERE name = 'project' AND next < sqlc.arg(next);

@@ -17,6 +17,7 @@ Usage: ticketer <command>
 
 Commands:
   serve     Run the server in the foreground
+  import    Copy the data of the old app (ticketer import -h)
   version   Print the version
   help      Show this help
 `
@@ -24,6 +25,9 @@ Commands:
 func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
+	if len(args) > 0 && args[0] == "import" {
+		return runImport(args[1:])
+	}
 	if len(args) != 1 {
 		fmt.Fprint(os.Stderr, usage)
 		return 2
