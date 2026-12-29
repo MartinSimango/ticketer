@@ -50,6 +50,7 @@ type fixture struct {
 	columns    *service.ColumnService
 	tickets    *service.TicketService
 	history    *service.EventService
+	actions    *scripting.Actions
 	dir        string // the config directory
 
 	mu    sync.Mutex
@@ -86,8 +87,9 @@ func (f *fixture) start(opts safehttp.Options) {
 	}
 	f.dispatcher = events.NewDispatcher(f.store, month)
 	require.NoError(f, f.dispatcher.Start(f.Context()))
+	f.actions = &scripting.Actions{}
 	lua := luaapi.New(luaapi.Services{
-		Projects: f.projects, Columns: f.columns, Tickets: f.tickets, Events: f.dispatcher,
+		Projects: f.projects, Columns: f.columns, Tickets: f.tickets, Events: f.dispatcher, Actions: f.actions,
 		HTTP: safehttp.New(opts), UserAgent: "Ticketer/test",
 	})
 	f.manager = scripting.NewManager(scripting.Options{

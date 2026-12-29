@@ -28,6 +28,7 @@ const (
 	adds                   // creates something each time
 	changes                // overwrites; the same call again changes nothing more
 	destroys               // deletes; the same call again changes nothing more
+	runs                   // up to a plugin, also outside Ticketer; the same call again does it again
 )
 
 // output is what a tool answers with.
@@ -56,6 +57,7 @@ var (
 	text    = kind{map[string]any{"type": "string"}, "a string"}
 	integer = kind{map[string]any{"type": "integer", "minimum": 0}, "a whole number"}
 	boolean = kind{map[string]any{"type": "boolean"}, "true or false"}
+	object  = kind{map[string]any{"type": "object"}, "an object"}
 	texts   = kind{map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "an array of strings"}
 )
 
@@ -100,9 +102,9 @@ func (t tool) definition() *sdk.Tool {
 		InputSchema: schema,
 		Annotations: &sdk.ToolAnnotations{
 			ReadOnlyHint:    t.effect == reads,
-			DestructiveHint: new(t.effect == changes || t.effect == destroys),
-			IdempotentHint:  t.effect != adds,
-			OpenWorldHint:   new(false),
+			DestructiveHint: new(t.effect == changes || t.effect == destroys || t.effect == runs),
+			IdempotentHint:  t.effect != adds && t.effect != runs,
+			OpenWorldHint:   new(t.effect == runs),
 		},
 	}
 }
@@ -139,6 +141,8 @@ func (k kind) accepts(v jsontext.Value) bool {
 		return v.Kind() == jsontext.KindString
 	case boolean.name:
 		return v.Kind() == jsontext.KindTrue || v.Kind() == jsontext.KindFalse
+	case object.name:
+		return v.Kind() == jsontext.KindBeginObject
 	case integer.name:
 		var n int
 		return json.Unmarshal(v, &n) == nil && n >= 0

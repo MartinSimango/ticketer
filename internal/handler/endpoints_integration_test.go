@@ -21,12 +21,13 @@ import (
 	"github.com/MartinSimango/ticketer/internal/webhooks"
 )
 
-func routes(t *testing.T) http.Handler {
+func routes(t *testing.T, pluginTimeout time.Duration) (http.Handler, *testsupport.Plugins) {
 	s := testsupport.NewStore(t)
 	cfg, err := config.Config{DataDir: t.TempDir()}.Reload()
 	require.NoError(t, err)
 	client := safehttp.New(safehttp.Options{OwnPort: cfg.Port})
 	sender := webhooks.NewSender(s, client, "test", time.Hour)
+	plugins := testsupport.NewPlugins(t, s, pluginTimeout)
 	return handler.NewHandler(handler.Services{
 		Projects: service.NewProjectService(s),
 		Columns:  service.NewColumnService(s),
@@ -34,17 +35,25 @@ func routes(t *testing.T) http.Handler {
 		Settings: service.NewSettingsService(cfg),
 		Events:   service.NewEventService(s),
 		Webhooks: service.NewWebhookService(s, client, sender),
-	}, s).Routes()
+		Plugins:  plugins.Service,
+		Actions:  plugins.Actions,
+	}, s).Routes(), plugins
 }
 
 // TestEndpoints walks through every endpoint in order on one database. want
 // is the expected JSON body with only the fields that matter.
 func TestEndpoints(t *testing.T) {
-	h := routes(t)
+	h, plugins := routes(t, 20*time.Second)
+	plugins.Write(t, "a", `
+		ticketer.plugin{ permissions = { "tickets:read" } }
+		ticketer.action.register("a.title", function(ticket, config) return { title = ticket.title, add = config.add } end)
+		ticketer.action.register("a.fail", function() return nil, "it can't" end)`)
+	plugins.Write(t, "broken", `x = = 1`)
 	const P, C, T = "/api/v1/projects", "/api/v1/projects/WEB/columns", "/api/v1/tickets"
 	const S = "/api/v1/settings"
 	const E = "/api/v1/events"
 	const W = "/api/v1/webhooks"
+	const L, A, R = "/api/v1/plugins", "/api/v1/actions", "/api/v1/scripts/run"
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusGone) }))
 	defer receiver.Close()
 	for _, tc := range []struct {
@@ -146,6 +155,37 @@ func TestEndpoints(t *testing.T) {
 		{"GET", W + "/2/deliveries", "", 404, `{"code":"not_found"}`},
 		{"DELETE", W + "/1", "", 204, ``},
 		{"DELETE", W + "/1", "", 404, `{"code":"not_found"}`},
+
+		{"GET", L, "", 200, `[{"name":"a","file":"plugins/a.lua","state":"disabled","permissions":["tickets:read"],"granted":[]},{"name":"broken","state":"failed","error":"plugins/broken.lua:1: syntax error near '='","permissions":[]}]`},
+		{"GET", L + "/a", "", 200, `{"name":"a","state":"disabled"}`},
+		{"GET", L + "/nope", "", 404, `{"code":"not_found","message":"Plugin not found: nope"}`},
+		{"GET", A, "", 200, `[]`},
+		{"POST", L + "/a/enable", "", 400, `{"code":"bad_request"}`},
+		{"POST", L + "/a/enable", `{}`, 400, `{"fields":[{"field":"permissions"}]}`},
+		{"POST", L + "/a/enable", `{"permissions":[]}`, 409, `{"code":"conflict"}`},
+		{"POST", L + "/a/enable", `{"permissions":["x"]}`, 400, `{"fields":[{"field":"permissions"}]}`},
+		{"POST", L + "/a/reload", "", 200, `{"state":"disabled"}`},
+		{"POST", L + "/a/enable", `{"permissions":["tickets:read"]}`, 200, `{"name":"a","state":"running","granted":["tickets:read"]}`},
+		{"POST", L + "/broken/enable", `{"permissions":[]}`, 409, `{"code":"conflict"}`},
+		{"POST", L + "/nope/enable", `{"permissions":[]}`, 404, `{"code":"not_found"}`},
+		{"POST", L + "/a/reload", "", 200, `{"state":"running"}`},
+		{"POST", L + "/nope/reload", "", 404, `{"code":"not_found"}`},
+		{"POST", L + "/reload", "", 200, `[{"name":"a","state":"running"},{"name":"broken","state":"failed"}]`},
+		{"GET", A, "", 200, `[{"name":"a.fail","plugin":"a"},{"name":"a.title","plugin":"a"}]`},
+		{"POST", P, `{"key":"NEW","name":"New"}`, 201, `{"key":"NEW"}`},
+		{"POST", T, `{"project":"NEW","title":"One"}`, 201, `{"id":"NEW-001"}`},
+		{"POST", A + "/a.title/run", `{"ticket":"new-001","config":{"add":[1,"x"]}}`, 200, `{"action":"a.title","plugin":"a","ticket":"NEW-001","result":{"title":"One","add":[1,"x"]}}`},
+		{"POST", A + "/a.title/run", `{"ticket":"NEW-001"}`, 200, `{"result":{"title":"One"}}`},
+		{"POST", A + "/a.title/run", `{"ticket":"NEW-009"}`, 404, `{"message":"Ticket not found: NEW-009"}`},
+		{"POST", A + "/a.title/run", `{"ticket":"NEW-001","config":[]}`, 400, `{"code":"bad_request"}`},
+		{"POST", A + "/a.nope/run", `{"ticket":"NEW-001"}`, 404, `{"message":"Action not found: a.nope"}`},
+		{"POST", A + "/a.fail/run", `{"ticket":"NEW-001"}`, 422, `{"code":"script_failed","message":"The action a.fail failed: it can't"}`},
+		{"POST", R, `{"source":"print(1); error('no')","name":"x.lua"}`, 200, `{"error":"x.lua:1: no","log":[{"level":"info","message":"1"}],"dropped":0}`},
+		{"POST", R, `{"source":"print(#ticketer.ticket.list())","permissions":["tickets:read"]}`, 200, `{"log":[{"level":"info","message":"1"}]}`},
+		{"POST", R, `{"source":"","permissions":["all"]}`, 400, `{"fields":[{"field":"permissions"}]}`},
+		{"POST", L + "/a/disable", "", 200, `{"name":"a","state":"disabled"}`},
+		{"POST", L + "/nope/disable", "", 404, `{"code":"not_found"}`},
+		{"POST", A + "/a.title/run", `{"ticket":"NEW-001"}`, 404, `{"message":"Action not found: a.title"}`},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -184,4 +224,43 @@ func assertContains(t *testing.T, want, got any, at string) {
 	default:
 		assert.Equal(t, want, got, at)
 	}
+}
+
+// An action that never ends is stopped, and everything else goes on.
+func TestRunAction_TimesOut(t *testing.T) {
+	h, plugins := routes(t, 2*time.Second)
+	send := func(method, path, body string) (int, string) {
+		req := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code, w.Body.String()
+	}
+	plugins.Run(t, "a", `
+		ticketer.plugin{ permissions = { "tickets:read" } }
+		ticketer.action.register("a.loop", function()
+			while true do pcall(function() while true do end end) end
+		end)
+		ticketer.action.register("a.title", function(ticket) return ticket.title end)`)
+	status, body := send("POST", "/projects", `{"key":"WEB","name":"Web"}`)
+	require.Equal(t, 201, status, body)
+	status, body = send("POST", "/tickets", `{"project":"WEB","title":"One"}`)
+	require.Equal(t, 201, status, body)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		status, body := send("POST", "/actions/a.loop/run", `{"ticket":"WEB-001"}`)
+		assert.Equal(t, 422, status)
+		assert.Contains(t, body, `"code":"script_failed"`)
+		assert.Contains(t, body, "stopped after 2s")
+	}()
+	status, _ = send("GET", "/tickets/WEB-001", "") // most likely while it runs
+	assert.Equal(t, 200, status)
+	<-done
+	status, body = send("POST", "/actions/a.title/run", `{"ticket":"WEB-001"}`)
+	assert.Equal(t, 200, status)
+	assert.Contains(t, body, `"result":"One"`)
+	_, body = send("GET", "/plugins/a", "")
+	assert.Contains(t, body, `"state":"running"`)
 }

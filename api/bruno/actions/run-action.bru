@@ -1,0 +1,18 @@
+meta {
+  name: Run Action
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/actions/notify.send/run
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "ticket": "DEMO-001",
+    "config": { "channel": "#dev" }
+  }
+}

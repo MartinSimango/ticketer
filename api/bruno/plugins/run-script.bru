@@ -1,0 +1,19 @@
+meta {
+  name: Run Script
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/scripts/run
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "source": "for _, t in ipairs(ticketer.ticket.list{ status = 'todo' }) do print(t.id, t.title) end",
+    "name": "todo.lua",
+    "permissions": ["tickets:read"]
+  }
+}

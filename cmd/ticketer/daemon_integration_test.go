@@ -25,12 +25,13 @@ import (
 type instance struct {
 	t    *testing.T
 	dir  string
+	lua  string // the config directory
 	port int
 }
 
 // newInstance stops the daemon when the test ends.
 func newInstance(t *testing.T) *instance {
-	i := &instance{t: t, dir: filepath.Join(t.TempDir(), "data dir"), port: freePort(t)}
+	i := &instance{t: t, dir: filepath.Join(t.TempDir(), "data dir"), lua: t.TempDir(), port: freePort(t)}
 	t.Cleanup(func() { i.run("daemon", "stop") })
 	return i
 }
@@ -38,7 +39,7 @@ func newInstance(t *testing.T) *instance {
 func (i *instance) run(args ...string) (int, string) {
 	i.t.Helper()
 	cmd, out := command(i.t, i.port, args...)
-	cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+i.dir)
+	cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+i.dir, "TICKETER_CONFIG_DIR="+i.lua)
 	_ = cmd.Run()
 	return cmd.ProcessState.ExitCode(), out.String()
 }

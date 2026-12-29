@@ -16,7 +16,7 @@ const (
 	logEvery = 200 * time.Millisecond
 )
 
-// scriptLog writes what a plugin logs. The text is the plugin author's own, so
+// scriptLog is the output of a plugin: the daemon's log. The text is the plugin author's own, so
 // it may hold ticket contents; nothing else in the log does. Only the plugin's
 // goroutine uses it.
 type scriptLog struct {

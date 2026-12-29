@@ -109,7 +109,7 @@ func (f *found) read(dir string) {
 				f.err = fmt.Errorf("%s: permissions must be a list of texts", f.file)
 				return
 			}
-			if f.permissions, err = normalizePermissions(list); err != nil {
+			if f.permissions, err = NormalizePermissions(list); err != nil {
 				f.err = fmt.Errorf("%s: %w", f.file, err)
 				return
 			}

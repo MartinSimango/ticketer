@@ -31,6 +31,10 @@ tags:
     description: What changed, whichever client changed it
   - name: webhooks
     description: Sending events to other programs, as they happen
+  - name: plugins
+    description: Lua plugins and scripts, and what they may do
+  - name: actions
+    description: What plugins offer to do with a ticket
 
 paths:
   /health:
@@ -867,6 +871,249 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v1/plugins:
+    get:
+      operationId: list-plugins
+      tags: [plugins]
+      summary: List plugins
+      description: >
+        The plugins in the config directory, as their files are now. Reading
+        them runs nothing.
+      responses:
+        "200":
+          description: Every plugin, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Plugin"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/plugins/reload:
+    post:
+      operationId: reload-plugins
+      tags: [plugins]
+      summary: Load all plugins again
+      description: >
+        Loads the enabled plugins as their files are now, and stops those whose
+        files are gone. One that can't be loaded keeps running as it was, and
+        its error says why.
+      responses:
+        "200":
+          description: Every plugin, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Plugin"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/plugins/{plugin}:
+    parameters:
+      - $ref: "#/components/parameters/PluginName"
+    get:
+      operationId: get-plugin
+      tags: [plugins]
+      summary: Get a plugin
+      responses:
+        "200":
+          description: The plugin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plugin"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/plugins/{plugin}/enable:
+    parameters:
+      - $ref: "#/components/parameters/PluginName"
+    post:
+      operationId: enable-plugin
+      tags: [plugins]
+      summary: Grant a plugin its permissions, and load it
+      description: >
+        Only for a person who was shown the permissions: send exactly those. If
+        the plugin asks for others by now, nothing changes and the answer is
+        409. The answer is 200 also if the plugin is enabled but can't be
+        loaded; see its state and error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PluginEnable"
+      responses:
+        "200":
+          description: The plugin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plugin"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            The plugin doesn't ask for these permissions, its file has a
+            mistake, or the file with the grants isn't valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/plugins/{plugin}/disable:
+    parameters:
+      - $ref: "#/components/parameters/PluginName"
+    post:
+      operationId: disable-plugin
+      tags: [plugins]
+      summary: Stop a plugin at once, until it is enabled again
+      responses:
+        "200":
+          description: The plugin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plugin"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/plugins/{plugin}/reload:
+    parameters:
+      - $ref: "#/components/parameters/PluginName"
+    post:
+      operationId: reload-plugin
+      tags: [plugins]
+      summary: Load a plugin again
+      description: >
+        Does for one plugin what reloading all does. It grants nothing: a
+        plugin that asks for more than before stops.
+      responses:
+        "200":
+          description: The plugin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plugin"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/scripts/run:
+    post:
+      operationId: run-script
+      tags: [plugins]
+      summary: Run a Lua script once
+      description: >
+        Runs the script in the sandbox of plugins, with their limits and only
+        the permissions given here. The answer comes when it has ended, after 5
+        seconds or so at most, and is 200 also if the script failed. Its changes
+        have the origin `script`. What it logs is only in the answer. At most 4
+        scripts run at once; one more gets a 503.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScriptRun"
+      responses:
+        "200":
+          description: What the script logged, and whether it failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScriptResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/actions:
+    get:
+      operationId: list-actions
+      tags: [actions]
+      summary: List actions
+      responses:
+        "200":
+          description: The actions of the running plugins, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Action"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/actions/{action}/run:
+    parameters:
+      - name: action
+        in: path
+        required: true
+        description: Name of the action
+        schema:
+          type: string
+          example: github.create_branch
+    post:
+      operationId: run-action
+      tags: [actions]
+      summary: Run an action on a ticket
+      description: >
+        Calls the plugin's function with the ticket and the config, and waits
+        for it. What the plugin did before a failure stays done.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActionRun"
+      responses:
+        "200":
+          description: The action succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: The action failed, or took too long. The code is script_failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   parameters:
     ProjectRef:
@@ -900,6 +1147,14 @@ components:
       schema:
         type: string
         example: "1"
+    PluginName:
+      name: plugin
+      in: path
+      required: true
+      description: Name of the plugin
+      schema:
+        type: string
+        example: notify
 
   responses:
     BadRequest:
@@ -922,6 +1177,18 @@ components:
             $ref: "#/components/schemas/Error"
     SettingsFileInvalid:
       description: The settings file was edited by hand and isn't valid any more
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    GrantsFileInvalid:
+      description: The file that says which plugins are allowed was edited by hand and isn't valid any more
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unavailable:
+      description: Too much is going on, or plugins are being loaded. Try again
       content:
         application/json:
           schema:
@@ -973,7 +1240,7 @@ components:
             Stable, machine-readable classification for clients to branch on:
             bad_request, validation_failed, not_found, method_not_allowed,
             conflict, forbidden, payload_too_large, unsupported_media_type,
-            unavailable or internal.
+            script_failed, unavailable or internal.
           example: not_found
         message:
           type: string
@@ -1320,7 +1587,7 @@ components:
           example: 1
         origin:
           type: string
-          description: How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for scripts
+          description: How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for plugins, and `script` for scripts that were run once
           example: api
         depth:
           type: integer
@@ -1676,3 +1943,157 @@ components:
           description: >
             Start of the last answer's body, at most 1 KiB. The secret and
             header values are taken out if the receiver repeats them
+
+    PluginState:
+      type: string
+      description: >
+        disabled: not enabled by the user. needs_permission: enabled, but it
+        asks for more than was granted, or is another file than the one that was
+        enabled. failed: it couldn't be loaded, or failed too often. not_loaded:
+        it may run, and will after a reload.
+      enum: [running, disabled, needs_permission, failed, not_loaded]
+      x-enum-varnames: [PluginRunning, PluginDisabled, PluginNeedsPermission, PluginFailed, PluginNotLoaded]
+
+    Plugin:
+      type: object
+      required: [name, file, state, permissions, granted]
+      properties:
+        name:
+          type: string
+          description: Unique, except that a file which takes a name in use is listed too, as failed
+          example: notify
+        file:
+          type: string
+          description: The script, from the config directory. Empty if it is gone
+          example: plugins/notify.lua
+        state:
+          $ref: "#/components/schemas/PluginState"
+        permissions:
+          type: array
+          description: What the file asks for now
+          items:
+            $ref: "#/components/schemas/PluginPermission"
+        granted:
+          type: array
+          description: What the user granted when they last enabled it
+          items:
+            $ref: "#/components/schemas/PluginPermission"
+        error:
+          type: string
+          description: >
+            The last thing that went wrong since it was loaded. It can also be
+            set while the plugin runs, for example if a reload failed
+        error_at:
+          description: When it went wrong. Left out if the file has a mistake now, which keeps it from being enabled
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+
+    PluginPermission:
+      type: string
+      description: >
+        tickets:read, tickets:write, projects:read, projects:write,
+        network:<host> (ports 80 and 443) or network:<host>:<port>
+      example: tickets:read
+      x-go-type: string
+
+    PluginEnable:
+      type: object
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          description: All that the plugin asks for, as the person was shown
+          items:
+            $ref: "#/components/schemas/PluginPermission"
+
+    ScriptRun:
+      type: object
+      required: [source]
+      properties:
+        source:
+          type: string
+          description: The Lua script, up to 256 KiB
+          example: print("hello")
+        name:
+          type: string
+          description: What error messages call the script, up to 100 characters
+          default: script.lua
+          example: cleanup.lua
+        permissions:
+          type: array
+          description: What it may do. Nothing by default
+          items:
+            $ref: "#/components/schemas/PluginPermission"
+
+    ScriptResult:
+      type: object
+      required: [log, dropped]
+      properties:
+        error:
+          type: string
+          description: Why the script failed. Left out if it didn't
+          example: "cleanup.lua:3: Ticket not found: WEB-009"
+        log:
+          type: array
+          description: What the script printed and logged, in order
+          items:
+            $ref: "#/components/schemas/ScriptMessage"
+        dropped:
+          type: integer
+          description: How many messages were left out because there were too many
+          example: 0
+
+    ScriptMessage:
+      type: object
+      required: [level, message]
+      properties:
+        level:
+          type: string
+          enum: [info, warn, error]
+          x-enum-varnames: [LogInfo, LogWarn, LogError]
+        message:
+          type: string
+
+    Action:
+      type: object
+      required: [name, plugin]
+      properties:
+        name:
+          type: string
+          example: github.create_branch
+        plugin:
+          type: string
+          description: Name of the plugin that does it
+          example: github
+
+    ActionRun:
+      type: object
+      required: [ticket]
+      properties:
+        ticket:
+          type: string
+          description: Id of the ticket to run it on
+          example: WEB-001
+        config:
+          type: object
+          description: What the action needs to know besides the ticket, up to 64 KiB. The plugin's author says what
+          additionalProperties: true
+          example: { base: main }
+
+    ActionResult:
+      type: object
+      required: [action, plugin, ticket, result]
+      properties:
+        action:
+          type: string
+          example: github.create_branch
+        plugin:
+          type: string
+          example: github
+        ticket:
+          type: string
+          description: Id of the ticket
+          example: WEB-001
+        result:
+          description: What the plugin's function returned, up to 64 KiB as JSON. null if nothing
+          nullable: true

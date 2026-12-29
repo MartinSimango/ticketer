@@ -68,6 +68,8 @@ func FromRow(row db.Event) (api.Event, error) {
 const (
 	OriginAPI = "api" // over HTTP
 	OriginMCP = "mcp"
+	// OriginScript is a script that was run once, by `ticketer run`.
+	OriginScript = "script"
 )
 
 type cause struct {

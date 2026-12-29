@@ -31,6 +31,7 @@ type Services struct {
 	Columns  *service.ColumnService
 	Tickets  *service.TicketService
 	Events   *service.EventService
+	Actions  *service.ActionService
 }
 
 // NewHandler serves the tools over MCP's Streamable HTTP transport.

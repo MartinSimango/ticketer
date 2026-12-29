@@ -453,6 +453,192 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List plugins
+         * @description The plugins in the config directory, as their files are now. Reading them runs nothing.
+         */
+        get: operations["list-plugins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load all plugins again
+         * @description Loads the enabled plugins as their files are now, and stops those whose files are gone. One that can't be loaded keeps running as it was, and its error says why.
+         */
+        post: operations["reload-plugins"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{plugin}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the plugin */
+                plugin: components["parameters"]["PluginName"];
+            };
+            cookie?: never;
+        };
+        /** Get a plugin */
+        get: operations["get-plugin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{plugin}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the plugin */
+                plugin: components["parameters"]["PluginName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grant a plugin its permissions, and load it
+         * @description Only for a person who was shown the permissions: send exactly those. If the plugin asks for others by now, nothing changes and the answer is 409. The answer is 200 also if the plugin is enabled but can't be loaded; see its state and error.
+         */
+        post: operations["enable-plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{plugin}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the plugin */
+                plugin: components["parameters"]["PluginName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a plugin at once, until it is enabled again */
+        post: operations["disable-plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{plugin}/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the plugin */
+                plugin: components["parameters"]["PluginName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load a plugin again
+         * @description Does for one plugin what reloading all does. It grants nothing: a plugin that asks for more than before stops.
+         */
+        post: operations["reload-plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scripts/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a Lua script once
+         * @description Runs the script in the sandbox of plugins, with their limits and only the permissions given here. The answer comes when it has ended, after 5 seconds or so at most, and is 200 also if the script failed. Its changes have the origin `script`. What it logs is only in the answer. At most 4 scripts run at once; one more gets a 503.
+         */
+        post: operations["run-script"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List actions */
+        get: operations["list-actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/actions/{action}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the action */
+                action: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run an action on a ticket
+         * @description Calls the plugin's function with the ticket and the config, and waits for it. What the plugin did before a failure stays done.
+         */
+        post: operations["run-action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -482,7 +668,7 @@ export interface components {
         };
         Error: {
             /**
-             * @description Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict, forbidden, payload_too_large, unsupported_media_type, unavailable or internal.
+             * @description Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict, forbidden, payload_too_large, unsupported_media_type, script_failed, unavailable or internal.
              * @example not_found
              */
             code: string;
@@ -696,7 +882,7 @@ export interface components {
              */
             version: number;
             /**
-             * @description How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for scripts
+             * @description How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for plugins, and `script` for scripts that were run once
              * @example api
              */
             origin: string;
@@ -917,6 +1103,113 @@ export interface components {
             /** @description Start of the last answer's body, at most 1 KiB. The secret and header values are taken out if the receiver repeats them */
             response_body?: string;
         };
+        /**
+         * @description disabled: not enabled by the user. needs_permission: enabled, but it asks for more than was granted, or is another file than the one that was enabled. failed: it couldn't be loaded, or failed too often. not_loaded: it may run, and will after a reload.
+         * @enum {string}
+         */
+        PluginState: "running" | "disabled" | "needs_permission" | "failed" | "not_loaded";
+        Plugin: {
+            /**
+             * @description Unique, except that a file which takes a name in use is listed too, as failed
+             * @example notify
+             */
+            name: string;
+            /**
+             * @description The script, from the config directory. Empty if it is gone
+             * @example plugins/notify.lua
+             */
+            file: string;
+            state: components["schemas"]["PluginState"];
+            /** @description What the file asks for now */
+            permissions: components["schemas"]["PluginPermission"][];
+            /** @description What the user granted when they last enabled it */
+            granted: components["schemas"]["PluginPermission"][];
+            /** @description The last thing that went wrong since it was loaded. It can also be set while the plugin runs, for example if a reload failed */
+            error?: string;
+            /** @description When it went wrong. Left out if the file has a mistake now, which keeps it from being enabled */
+            error_at?: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443) or network:<host>:<port>
+         * @example tickets:read
+         */
+        PluginPermission: string;
+        PluginEnable: {
+            /** @description All that the plugin asks for, as the person was shown */
+            permissions: components["schemas"]["PluginPermission"][];
+        };
+        ScriptRun: {
+            /**
+             * @description The Lua script, up to 256 KiB
+             * @example print("hello")
+             */
+            source: string;
+            /**
+             * @description What error messages call the script, up to 100 characters
+             * @default script.lua
+             * @example cleanup.lua
+             */
+            name?: string;
+            /** @description What it may do. Nothing by default */
+            permissions?: components["schemas"]["PluginPermission"][];
+        };
+        ScriptResult: {
+            /**
+             * @description Why the script failed. Left out if it didn't
+             * @example cleanup.lua:3: Ticket not found: WEB-009
+             */
+            error?: string;
+            /** @description What the script printed and logged, in order */
+            log: components["schemas"]["ScriptMessage"][];
+            /**
+             * @description How many messages were left out because there were too many
+             * @example 0
+             */
+            dropped: number;
+        };
+        ScriptMessage: {
+            /** @enum {string} */
+            level: "info" | "warn" | "error";
+            message: string;
+        };
+        Action: {
+            /** @example github.create_branch */
+            name: string;
+            /**
+             * @description Name of the plugin that does it
+             * @example github
+             */
+            plugin: string;
+        };
+        ActionRun: {
+            /**
+             * @description Id of the ticket to run it on
+             * @example WEB-001
+             */
+            ticket: string;
+            /**
+             * @description What the action needs to know besides the ticket, up to 64 KiB. The plugin's author says what
+             * @example {
+             *       "base": "main"
+             *     }
+             */
+            config?: {
+                [key: string]: unknown;
+            };
+        };
+        ActionResult: {
+            /** @example github.create_branch */
+            action: string;
+            /** @example github */
+            plugin: string;
+            /**
+             * @description Id of the ticket
+             * @example WEB-001
+             */
+            ticket: string;
+            /** @description What the plugin's function returned, up to 64 KiB as JSON. null if nothing */
+            result: unknown;
+        };
     };
     responses: {
         /** @description The request is invalid; for validation_failed, fields names what to fix */
@@ -955,6 +1248,24 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The file that says which plugins are allowed was edited by hand and isn't valid any more */
+        GrantsFileInvalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Too much is going on, or plugins are being loaded. Try again */
+        Unavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description The webhook is disabled, so it sends nothing */
         WebhookDisabled: {
             headers: {
@@ -982,6 +1293,8 @@ export interface components {
         TicketID: string;
         /** @description Webhook id */
         WebhookID: string;
+        /** @description Name of the plugin */
+        PluginName: string;
     };
     requestBodies: never;
     headers: never;
@@ -1817,6 +2130,255 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    "list-plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every plugin, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plugin"][];
+                };
+            };
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "reload-plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every plugin, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plugin"][];
+                };
+            };
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "get-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the plugin */
+                plugin: components["parameters"]["PluginName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plugin"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "enable-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the plugin */
+                plugin: components["parameters"]["PluginName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginEnable"];
+            };
+        };
+        responses: {
+            /** @description The plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plugin"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description The plugin doesn't ask for these permissions, its file has a mistake, or the file with the grants isn't valid */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    "disable-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the plugin */
+                plugin: components["parameters"]["PluginName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plugin"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "reload-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the plugin */
+                plugin: components["parameters"]["PluginName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plugin"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "run-script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScriptRun"];
+            };
+        };
+        responses: {
+            /** @description What the script logged, and whether it failed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            503: components["responses"]["Unavailable"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "list-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The actions of the running plugins, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Action"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    "run-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the action */
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionRun"];
+            };
+        };
+        responses: {
+            /** @description The action succeeded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description The action failed, or took too long. The code is script_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["Unavailable"];
             default: components["responses"]["Error"];
         };
     };

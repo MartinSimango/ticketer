@@ -18,9 +18,9 @@ const (
 	networkPrefix = "network:"
 )
 
-// normalizePermissions checks permissions, and returns them sorted, each once
+// NormalizePermissions checks permissions, and returns them sorted, each once
 // and in one spelling, so that they can be compared as text.
-func normalizePermissions(list []string) ([]string, error) {
+func NormalizePermissions(list []string) ([]string, error) {
 	out := make([]string, 0, len(list))
 	for _, p := range list {
 		switch p {

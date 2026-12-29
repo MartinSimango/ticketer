@@ -21,7 +21,8 @@ import (
 )
 
 const (
-	// answerTimeout is ample: the daemon answers in milliseconds.
+	// answerTimeout is ample: the daemon answers in milliseconds, or within
+	// 25 s if a plugin takes its time over an action.
 	answerTimeout = 30 * time.Second
 	// quitTimeout is how long the bridge still works on what it has read when
 	// its input closes.

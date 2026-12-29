@@ -1,5 +1,5 @@
 // Package luaapi is what plugins can call: tickets, projects, columns, events,
-// timers and HTTP. It translates between Lua and the services; the rules live
+// timers, actions and HTTP. It translates between Lua and the services; the rules live
 // in the services. scripting has the sandbox, the permissions and the limits.
 //
 // docs/lua.md is the reference for those who write plugins.
@@ -36,6 +36,8 @@ type Services struct {
 	Columns  *service.ColumnService
 	Tickets  *service.TicketService
 	Events   *events.Dispatcher
+	// Actions is where plugins register theirs.
+	Actions *scripting.Actions
 	// HTTP sends requests, with HTTPTimeout.
 	HTTP *safehttp.Client
 	// UserAgent is what requests say they come from.
@@ -55,8 +57,9 @@ func New(svc Services) scripting.API {
 			a.function("project.get", scripting.ProjectsRead, a.getProject),
 			a.function("project.list", scripting.ProjectsRead, a.listProjects),
 			a.function("column.list", scripting.ProjectsRead, a.listColumns),
-			a.function("on", "", a.on),
-			a.function("timer.every", "", a.every),
+			a.lasting("on", a.on),
+			a.lasting("timer.every", a.every),
+			a.lasting("action.register", a.register),
 			a.function("webhook.post", "", a.post),
 		}
 	}
@@ -79,6 +82,28 @@ func (a *pluginAPI) function(name, permission string, run func(ctx context.Conte
 		}
 		return []any{out}, nil
 	}}
+}
+
+// lasting is function for one that has the plugin called later. It checks the
+// permission itself.
+func (a *pluginAPI) lasting(name string, run func(ctx context.Context, in arguments) (any, error)) scripting.Function {
+	f := a.function(name, "", run)
+	f.Lasting = true
+	return f
+}
+
+// register offers a function as an action. The rules are those of
+// scripting.Actions.
+func (a *pluginAPI) register(_ context.Context, in arguments) (any, error) {
+	name, err := in.text(1, `an action's name, such as "github.create_branch"`)
+	if err != nil {
+		return nil, err
+	}
+	cb, err := in.callback(2)
+	if err != nil {
+		return nil, err
+	}
+	return nil, a.svc.Actions.Register(a.plugin, name, cb)
 }
 
 // explain turns a service's error, if there is one, into what the script gets.

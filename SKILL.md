@@ -34,6 +34,7 @@ command, or tell the user to connect the server:
 | `list_labels` | See the labels in use, with counts |
 | `list_columns`, `create_column`, `update_column` | See and change a project's columns |
 | `list_events` | See what changed, and when |
+| `list_actions`, `run_action` | See and run what the user's plugins can do with a ticket, such as sending it to a chat. It can reach other programs, so run one only if the user wants it |
 | `create_project` | Create a project |
 | `delete_ticket`, `delete_project` | Delete for good. A project goes with all its tickets |
 

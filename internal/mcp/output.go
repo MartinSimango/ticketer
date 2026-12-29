@@ -85,6 +85,24 @@ func toEvent(e api.Event) event {
 	}
 }
 
+type action struct {
+	Name   string `json:"name"`
+	Plugin string `json:"plugin"`
+}
+
+func toAction(a api.Action) action { return action{Name: a.Name, Plugin: a.Plugin} }
+
+type actionResult struct {
+	Action string `json:"action"`
+	Plugin string `json:"plugin"`
+	Ticket string `json:"ticket"`
+	Result any    `json:"result"`
+}
+
+func toActionResult(r api.ActionResult) actionResult {
+	return actionResult{Action: r.Action, Plugin: r.Plugin, Ticket: r.Ticket, Result: r.Result}
+}
+
 type deletion struct {
 	Deleted bool   `json:"deleted"`
 	ID      string `json:"id"`

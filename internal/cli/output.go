@@ -124,8 +124,16 @@ func (a *app) confirmed(cmd *cobra.Command) (bool, error) {
 	return yes, nil
 }
 
-// confirm asks a question. Any answer but yes is an error.
+// confirm asks whether to delete something. Any answer but yes is an error.
 func (a *app) confirm(question string) error {
+	if !a.agrees(question) {
+		return errors.New("nothing was deleted")
+	}
+	return nil
+}
+
+// agrees asks a question, and reports whether the answer is yes.
+func (a *app) agrees(question string) bool {
 	fmt.Fprintf(a.errOut, "%s [y/N] ", cleanLine(question))
 	answer, err := bufio.NewReader(a.in).ReadString('\n')
 	if err != nil { // Ctrl+D
@@ -133,7 +141,7 @@ func (a *app) confirm(question string) error {
 	}
 	switch strings.ToLower(strings.TrimSpace(answer)) {
 	case "y", "yes":
-		return nil
+		return true
 	}
-	return errors.New("nothing was deleted")
+	return false
 }

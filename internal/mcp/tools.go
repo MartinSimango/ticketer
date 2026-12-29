@@ -55,6 +55,9 @@ var fieldParams = []param{
 
 // tools are all the tools. The first ten are called by the hooks and commands
 // of other repositories: keep their names, parameters and output.
+//
+// None may enable or reload a plugin, grant it permissions or run a script: an
+// agent could widen its own access with it.
 var tools = []tool{
 	define(tool{
 		name:        "list_projects",
@@ -270,6 +273,33 @@ var tools = []tool{
 			out.note = fmt.Sprintf("There may be more. Call again with after %q for the next ones.", found[limit-1].Id)
 		}
 		return out, nil
+	}),
+
+	define(tool{
+		name: "list_actions",
+		description: "List the actions of the user's plugins: things to do with a ticket, such as github.create_branch. " +
+			"run_action runs one. Only the user can add plugins.",
+		effect: reads,
+	}, func(_ context.Context, svc Services, _ struct{}) (output, error) {
+		return output{data: convert(svc.Actions.List(), toAction)}, nil
+	}),
+
+	define(tool{
+		name: "run_action",
+		description: "Run an action of a plugin on a ticket, and wait for its result. It can change tickets and call other " +
+			"programs, and what it did before a failure stays done.",
+		effect: runs,
+		params: []param{
+			{name: "action", kind: text, required: true, description: "The action's name, e.g. github.create_branch; see list_actions"},
+			ticketID("The ticket to run it on"),
+			{name: "config", kind: object, description: "What the action needs to know besides the ticket, if anything. The plugin's author says what"},
+		},
+	}, func(ctx context.Context, svc Services, in struct {
+		idArg
+		Action string         `json:"action"`
+		Config map[string]any `json:"config"`
+	}) (output, error) {
+		return one(toActionResult)(svc.Actions.Run(ctx, in.Action, api.ActionRun{Ticket: in.ID, Config: &in.Config}))
 	}),
 }
 

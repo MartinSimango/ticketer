@@ -272,6 +272,62 @@ func (c *Client) RedeliverWebhookDelivery(ctx context.Context, id, delivery stri
 	return decode[api.WebhookDelivery](c, res, err)
 }
 
+// ListPlugins returns every plugin, by name.
+func (c *Client) ListPlugins(ctx context.Context) ([]api.Plugin, error) {
+	res, err := c.gen.ListPlugins(ctx)
+	return decode[[]api.Plugin](c, res, err)
+}
+
+// GetPlugin returns a plugin.
+func (c *Client) GetPlugin(ctx context.Context, name string) (api.Plugin, error) {
+	res, err := c.gen.GetPlugin(ctx, name)
+	return decode[api.Plugin](c, res, err)
+}
+
+// EnablePlugin grants a plugin the permissions that the user was shown, and
+// loads it. That it can't be loaded is not an error: see its state.
+func (c *Client) EnablePlugin(ctx context.Context, name string, permissions []string) (api.Plugin, error) {
+	res, err := c.gen.EnablePlugin(ctx, name, api.PluginEnable{Permissions: append([]string{}, permissions...)})
+	return decode[api.Plugin](c, res, err)
+}
+
+// DisablePlugin stops a plugin until it is enabled again.
+func (c *Client) DisablePlugin(ctx context.Context, name string) (api.Plugin, error) {
+	res, err := c.gen.DisablePlugin(ctx, name)
+	return decode[api.Plugin](c, res, err)
+}
+
+// ReloadPlugin loads a plugin again. See EnablePlugin about failures.
+func (c *Client) ReloadPlugin(ctx context.Context, name string) (api.Plugin, error) {
+	res, err := c.gen.ReloadPlugin(ctx, name)
+	return decode[api.Plugin](c, res, err)
+}
+
+// ReloadPlugins loads all plugins again, and returns them.
+func (c *Client) ReloadPlugins(ctx context.Context) ([]api.Plugin, error) {
+	res, err := c.gen.ReloadPlugins(ctx)
+	return decode[[]api.Plugin](c, res, err)
+}
+
+// RunScript runs a script once. That the script failed is not an error: see the
+// result.
+func (c *Client) RunScript(ctx context.Context, in api.ScriptRun) (api.ScriptResult, error) {
+	res, err := c.gen.RunScript(ctx, in)
+	return decode[api.ScriptResult](c, res, err)
+}
+
+// ListActions returns the actions of the running plugins, by name.
+func (c *Client) ListActions(ctx context.Context) ([]api.Action, error) {
+	res, err := c.gen.ListActions(ctx)
+	return decode[[]api.Action](c, res, err)
+}
+
+// RunAction runs an action on a ticket.
+func (c *Client) RunAction(ctx context.Context, action string, in api.ActionRun) (api.ActionResult, error) {
+	res, err := c.gen.RunAction(ctx, action, in)
+	return decode[api.ActionResult](c, res, err)
+}
+
 // decode reads the result of a request.
 func decode[T any](c *Client, res *http.Response, err error) (T, error) {
 	var out T

@@ -3,10 +3,11 @@
 Ticketer can run your own Lua scripts, called plugins. The daemon runs them,
 each in a sandbox of its own.
 
-A plugin can react to changes, work on tickets by itself every now and then, and
-tell other programs. [Functions](#functions) lists all it can do. Complete
-plugins to start from are in [plugins/](plugins). The commands to enable, disable
-and reload a plugin come with a later version.
+A plugin can react to changes, work on tickets by itself every now and then, tell
+other programs, and offer [actions](#actions) that you or an agent run on a
+ticket. [Functions](#functions) lists all it can do. Complete plugins to start from
+are in [plugins/](plugins). A script that you only need now and then doesn't have to
+be a plugin: see [Running a script once](#running-a-script-once).
 
 ## Files
 
@@ -47,6 +48,17 @@ it, the plugin has the name of its file or directory, and no permissions. Its
 values must be written out, because Ticketer reads them **without running the
 script**. Nothing in a plugin runs before you have enabled it.
 
+Put this in `~/.config/ticketer/plugins/notify.lua`, and enable it:
+
+```
+$ ticketer plugin enable notify
+The plugin notify, plugins/notify.lua, asks to:
+  - send anything it can read to hooks.example.com, on ports 80 and 443 (network:hooks.example.com)
+  - read all tickets, and see each change to them (tickets:read)
+Whoever can change this file can use what you grant, without you being asked again.
+Enable it? [y/N]
+```
+
 A name has up to 64 letters, digits, dots, dashes and underscores. If two files
 use the same name, the one you enabled keeps it.
 
@@ -60,6 +72,25 @@ The log is `logs/ticketer.log` in the data directory. A message is cut off after
 many were dropped. Ticketer itself keeps ticket contents out of its log, and
 what you log is up to you. The message of an error that your script throws is
 logged too, so don't put a ticket's text or a secret address in it.
+
+## Commands
+
+| Command | |
+| --- | --- |
+| `ticketer plugin list` | The plugins, their state, what they ask for and what is wrong |
+| `ticketer plugin enable <plugin>` | Show the permissions, ask, and load it |
+| `ticketer plugin disable <plugin>` | Stop it at once, until it is enabled again |
+| `ticketer plugin reload [plugin]` | Load it again after a change, or all plugins |
+| `ticketer run <script>` | Run a script that isn't a plugin, [once](#running-a-script-once) |
+
+All take `--json`. `enable` and `reload` exit with 1 if the plugin doesn't work.
+
+Without a terminal, `enable` can't ask. Then name exactly what the plugin asks for,
+or it is refused: `--allow tickets:read --allow network:hooks.example.com`, or
+`--allow none` if it asks for nothing.
+
+Agents can't do any of this over MCP. They can only see and run the actions of
+plugins that you enabled.
 
 ## Settings
 
@@ -116,6 +147,7 @@ names it.
 | [`ticketer.project.list()`](#projects-and-columns) | `projects:read` |
 | [`ticketer.column.list(project)`](#projects-and-columns) | `projects:read` |
 | [`ticketer.timer.every(seconds, callback)`](#timers) | none |
+| [`ticketer.action.register(name, callback)`](#actions) | `tickets:read` |
 | [`ticketer.webhook.post(url, payload)`](#http) | `network:<host>` |
 
 They do what the HTTP API does, by the same rules. Tickets, projects, columns and
@@ -305,6 +337,63 @@ end)
   shorter one, and look at the clock with `os.date`.
 - A run that fails isn't repeated; the next one comes at its time.
 
+### Actions
+
+`ticketer.action.register(name, callback)` offers something to do with a ticket. It
+runs when a person or an agent asks for it. Use it while the plugin loads.
+
+This plugin sends a ticket to a chat:
+
+```lua
+ticketer.plugin{
+  name = "notifier",
+  permissions = { "tickets:read", "network:hooks.example.com" },
+}
+
+ticketer.action.register("notify.send", function(ticket, config)
+  local channel = config.channel or "#general"
+  local answer, err = ticketer.webhook.post("https://hooks.example.com/chat", {
+    channel = channel,
+    text = ticket.id .. " is " .. ticket.status .. ": " .. ticket.title,
+  })
+  if not answer then
+    return nil, "can't send it: " .. err
+  end
+  return { channel = channel }
+end)
+```
+
+The function gets the ticket as it is now, and `config`, a table with whatever the
+one who runs it gives along, or an empty one. Don't confuse it with
+`ticketer.config`, your settings.
+
+Agents see actions with the MCP tool `list_actions` and run them with `run_action`.
+Over HTTP:
+
+```bash
+curl http://127.0.0.1:7331/api/v1/actions
+curl http://127.0.0.1:7331/api/v1/actions/notify.send/run \
+  -H 'Content-Type: application/json' -d '{"ticket": "WEB-001", "config": {"channel": "#dev"}}'
+```
+
+- **The result** is the first value that the function returns: a text, a number, a
+  table and so on, up to 64 KiB as JSON. So the one who runs the action can read
+  what is in it.
+- **Failing:** return `nil` and a message for what can go wrong, such as a branch
+  that exists already. The message goes to the one who ran the action. Throwing an
+  error does that too, but it is also logged, and 5 in a row stop the plugin. A
+  failed action isn't tried again by itself.
+- **Whoever runs it**, an action can do what you granted the plugin, no more and no
+  less. Keep in mind that agents can run it with any ticket and any `config`.
+- **A name** has up to 64 lower case letters, digits, dashes and underscores, with
+  dots between its parts. Names that start with `ticket.`, `project.`, `column.`,
+  `webhook.` or `ticketer.` are kept for Ticketer.
+- **A name belongs to one plugin.** A plugin that wants the name of another one's
+  action isn't loaded, and its status says so. If it ran before, the old version
+  goes on. The plugin that you enabled first keeps the name, also after a restart.
+- **During a reload** the old version's actions stay until the new one takes over.
+  If the new one has an error, they just stay.
+
 ### HTTP
 
 `ticketer.webhook.post(url, payload)` sends a table as JSON. If the answer has a
@@ -343,7 +432,8 @@ the most.** The next change is refused: the function returns `nil` and a message
 and the error is in the log and in the plugin's status. The plugin goes on, and
 still gets every event.
 
-What a plugin does on a timer or while it loads has depth 1.
+What a plugin does on a timer or while it loads has depth 1, and so has an action
+that a person or agent runs.
 
 The limit is a safety net, and it can't catch everything. It ends a chain, but
 doesn't count how many changes each step makes. It also can't see that a timer
@@ -363,10 +453,41 @@ ticketer.on("ticket.updated", function(event)
 end)
 ```
 
+## Running a script once
+
+`ticketer run` sends a script to the daemon, which runs it once and gives back what
+it logged:
+
+```bash
+ticketer run ./todo.lua --allow tickets:read
+```
+
+```lua
+-- ticketer run --allow tickets:read
+for _, ticket in ipairs(assert(ticketer.ticket.list{ status = "todo" })) do
+  print(ticket.id, ticket.title)
+end
+```
+
+`print` and `ticketer.log.info` go to stdout, warnings and errors to stderr. If the
+script throws an error, that is printed last, and the command exits with 1. What the
+script did before stays done. Use `-` to read the script from stdin.
+
+- It has only the permissions that you give with `--allow`, one for each, and none
+  without. There is nothing to enable, and nothing of it stays.
+- It has the sandbox and the [limits](#limits) of a plugin, such as 5 seconds. At
+  most 4 scripts run at once.
+- It has no `ticketer.on`, `ticketer.timer.every` or `ticketer.action.register`,
+  because nothing could call it later, no `ticketer.plugin{...}` and no modules, and
+  `ticketer.config` is empty. It can't reach plugins or their settings.
+- What it changes has the `origin` `script` and depth 1. Plugins get those events.
+- What it logs is only given to you, and not written to the daemon's log. After 1
+  MiB or 10,000 messages the rest is left out, and it says so.
+
 ## Reloading
 
-Ticketer doesn't watch the files: changes are used after a reload, or a restart
-of the daemon. The new version is loaded completely, then the old one is stopped
+Ticketer doesn't watch the files: changes are used after `ticketer plugin reload`,
+or a restart of the daemon. The new version is loaded completely, then the old one is stopped
 and the new one takes over. If the new version has an error, the old one keeps
 running and the plugin's status says what is wrong. A plugin whose file is gone
 is stopped. A function that is running may finish first, unless you disable the
@@ -405,9 +526,10 @@ can't reach each other.
 | Failures | After 5 calls in a row that fail, the plugin is stopped until it is reloaded. Another try with the same event doesn't count |
 | Chain of reactions | 5; see [Loops](#loops) |
 | Timers | 16, each from 5 seconds to 30 days |
+| Actions | 50; 64 KiB as JSON each for `config` and the result |
 | A request | 4 seconds, 5 MiB; 64 KiB of the answer |
 | A table given to a function | 5 MiB as JSON, 100,000 items, 32 tables inside each other |
-| Waiting calls | 32; more are refused |
+| Waiting calls | 32; more are refused. An action is given up after 25 seconds, waiting included |
 | Call depth | 200, and 50 coroutines inside each other |
 | Blocks and expressions inside each other | 200 |
 | A script file | 256 KiB, and 16,384 different names, numbers and texts |

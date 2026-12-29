@@ -26,6 +26,8 @@ type Services struct {
 	Events   *service.EventService
 	Webhooks *service.WebhookService
 	Streams  *service.EventStreamService
+	Plugins  *service.PluginService
+	Actions  *service.ActionService
 	// Instance is the running daemon, for /health.
 	Instance daemon.Instance
 }
@@ -154,6 +156,8 @@ func (h *Handler) fail(ctx context.Context, w http.ResponseWriter, err error) {
 		status = http.StatusRequestEntityTooLarge
 	case service.CodeUnsupportedMediaType:
 		status = http.StatusUnsupportedMediaType
+	case service.CodeScriptFailed:
+		status = http.StatusUnprocessableEntity
 	case service.CodeUnavailable:
 		status = http.StatusServiceUnavailable
 	default:

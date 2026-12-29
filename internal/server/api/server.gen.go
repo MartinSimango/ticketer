@@ -34,6 +34,22 @@ const (
 	Ok       HealthStatus = "ok"
 )
 
+// Defines values for PluginState.
+const (
+	PluginDisabled        PluginState = "disabled"
+	PluginFailed          PluginState = "failed"
+	PluginNeedsPermission PluginState = "needs_permission"
+	PluginNotLoaded       PluginState = "not_loaded"
+	PluginRunning         PluginState = "running"
+)
+
+// Defines values for ScriptMessageLevel.
+const (
+	LogError ScriptMessageLevel = "error"
+	LogInfo  ScriptMessageLevel = "info"
+	LogWarn  ScriptMessageLevel = "warn"
+)
+
 // Defines values for TicketPriority.
 const (
 	High   TicketPriority = "high"
@@ -63,6 +79,35 @@ const (
 	DeliveryPending   WebhookDeliveryStatus = "pending"
 	DeliverySucceeded WebhookDeliveryStatus = "succeeded"
 )
+
+// Action defines model for Action.
+type Action struct {
+	Name string `json:"name"`
+
+	// Plugin Name of the plugin that does it
+	Plugin string `json:"plugin"`
+}
+
+// ActionResult defines model for ActionResult.
+type ActionResult struct {
+	Action string `json:"action"`
+	Plugin string `json:"plugin"`
+
+	// Result What the plugin's function returned, up to 64 KiB as JSON. null if nothing
+	Result interface{} `json:"result"`
+
+	// Ticket Id of the ticket
+	Ticket string `json:"ticket"`
+}
+
+// ActionRun defines model for ActionRun.
+type ActionRun struct {
+	// Config What the action needs to know besides the ticket, up to 64 KiB. The plugin's author says what
+	Config *map[string]interface{} `json:"config,omitempty"`
+
+	// Ticket Id of the ticket to run it on
+	Ticket string `json:"ticket"`
+}
 
 // Column defines model for Column.
 type Column struct {
@@ -122,7 +167,7 @@ type ColumnsReorderedData struct {
 
 // Error defines model for Error.
 type Error struct {
-	// Code Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict, forbidden, payload_too_large, unsupported_media_type, unavailable or internal.
+	// Code Stable, machine-readable classification for clients to branch on: bad_request, validation_failed, not_found, method_not_allowed, conflict, forbidden, payload_too_large, unsupported_media_type, script_failed, unavailable or internal.
 	Code string `json:"code"`
 
 	// Fields The input fields at fault, for validation_failed
@@ -146,7 +191,7 @@ type Event struct {
 	// Id A whole number that is higher for later events. Compare ids as numbers, not as text
 	Id string `json:"id"`
 
-	// Origin How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for scripts
+	// Origin How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for plugins, and `script` for scripts that were run once
 	Origin string `json:"origin"`
 
 	// Project Key of the project it happened in, if any
@@ -245,6 +290,42 @@ type LabelCount struct {
 	Label string `json:"label"`
 }
 
+// Plugin defines model for Plugin.
+type Plugin struct {
+	// Error The last thing that went wrong since it was loaded. It can also be set while the plugin runs, for example if a reload failed
+	Error *string `json:"error,omitempty"`
+
+	// ErrorAt When it went wrong. Left out if the file has a mistake now, which keeps it from being enabled
+	ErrorAt *Timestamp `json:"error_at,omitempty"`
+
+	// File The script, from the config directory. Empty if it is gone
+	File string `json:"file"`
+
+	// Granted What the user granted when they last enabled it
+	Granted []PluginPermission `json:"granted"`
+
+	// Name Unique, except that a file which takes a name in use is listed too, as failed
+	Name string `json:"name"`
+
+	// Permissions What the file asks for now
+	Permissions []PluginPermission `json:"permissions"`
+
+	// State disabled: not enabled by the user. needs_permission: enabled, but it asks for more than was granted, or is another file than the one that was enabled. failed: it couldn't be loaded, or failed too often. not_loaded: it may run, and will after a reload.
+	State PluginState `json:"state"`
+}
+
+// PluginEnable defines model for PluginEnable.
+type PluginEnable struct {
+	// Permissions All that the plugin asks for, as the person was shown
+	Permissions []PluginPermission `json:"permissions"`
+}
+
+// PluginPermission tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443) or network:<host>:<port>
+type PluginPermission = string
+
+// PluginState disabled: not enabled by the user. needs_permission: enabled, but it asks for more than was granted, or is another file than the one that was enabled. failed: it couldn't be loaded, or failed too often. not_loaded: it may run, and will after a reload.
+type PluginState string
+
 // Project defines model for Project.
 type Project struct {
 	// CreatedAt UTC, with milliseconds
@@ -290,6 +371,39 @@ type ProjectUpdatedData struct {
 	// Previous The fields that changed, with their old values
 	Previous ProjectPrevious `json:"previous"`
 	Project  Project         `json:"project"`
+}
+
+// ScriptMessage defines model for ScriptMessage.
+type ScriptMessage struct {
+	Level   ScriptMessageLevel `json:"level"`
+	Message string             `json:"message"`
+}
+
+// ScriptMessageLevel defines model for ScriptMessage.Level.
+type ScriptMessageLevel string
+
+// ScriptResult defines model for ScriptResult.
+type ScriptResult struct {
+	// Dropped How many messages were left out because there were too many
+	Dropped int `json:"dropped"`
+
+	// Error Why the script failed. Left out if it didn't
+	Error *string `json:"error,omitempty"`
+
+	// Log What the script printed and logged, in order
+	Log []ScriptMessage `json:"log"`
+}
+
+// ScriptRun defines model for ScriptRun.
+type ScriptRun struct {
+	// Name What error messages call the script, up to 100 characters
+	Name *string `json:"name,omitempty"`
+
+	// Permissions What it may do. Nothing by default
+	Permissions *[]PluginPermission `json:"permissions,omitempty"`
+
+	// Source The Lua script, up to 256 KiB
+	Source string `json:"source"`
 }
 
 // Settings defines model for Settings.
@@ -559,6 +673,9 @@ type WebhookUpdate struct {
 // ColumnSlug defines model for ColumnSlug.
 type ColumnSlug = string
 
+// PluginName defines model for PluginName.
+type PluginName = string
+
 // ProjectRef defines model for ProjectRef.
 type ProjectRef = string
 
@@ -574,11 +691,17 @@ type BadRequest = Error
 // Conflict defines model for Conflict.
 type Conflict = Error
 
+// GrantsFileInvalid defines model for GrantsFileInvalid.
+type GrantsFileInvalid = Error
+
 // NotFound defines model for NotFound.
 type NotFound = Error
 
 // SettingsFileInvalid defines model for SettingsFileInvalid.
 type SettingsFileInvalid = Error
+
+// Unavailable defines model for Unavailable.
+type Unavailable = Error
 
 // WebhookDisabled defines model for WebhookDisabled.
 type WebhookDisabled = Error
@@ -642,6 +765,12 @@ type ListWebhookDeliveriesParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// RunActionJSONRequestBody defines body for RunAction for application/json ContentType.
+type RunActionJSONRequestBody = ActionRun
+
+// EnablePluginJSONRequestBody defines body for EnablePlugin for application/json ContentType.
+type EnablePluginJSONRequestBody = PluginEnable
+
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody = ProjectCreate
 
@@ -656,6 +785,9 @@ type ReorderColumnsJSONRequestBody = ColumnOrder
 
 // UpdateColumnJSONRequestBody defines body for UpdateColumn for application/json ContentType.
 type UpdateColumnJSONRequestBody = ColumnUpdate
+
+// RunScriptJSONRequestBody defines body for RunScript for application/json ContentType.
+type RunScriptJSONRequestBody = ScriptRun
 
 // UpdateSettingsJSONRequestBody defines body for UpdateSettings for application/json ContentType.
 type UpdateSettingsJSONRequestBody = SettingsUpdate
@@ -921,6 +1053,12 @@ func (t *Event_Data) UnmarshalJSON(b []byte) error {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// List actions
+	// (GET /api/v1/actions)
+	ListActions(w http.ResponseWriter, r *http.Request)
+	// Run an action on a ticket
+	// (POST /api/v1/actions/{action}/run)
+	RunAction(w http.ResponseWriter, r *http.Request, action string)
 	// List events
 	// (GET /api/v1/events)
 	ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams)
@@ -930,6 +1068,24 @@ type ServerInterface interface {
 	// List labels with their ticket counts
 	// (GET /api/v1/labels)
 	ListLabels(w http.ResponseWriter, r *http.Request, params ListLabelsParams)
+	// List plugins
+	// (GET /api/v1/plugins)
+	ListPlugins(w http.ResponseWriter, r *http.Request)
+	// Load all plugins again
+	// (POST /api/v1/plugins/reload)
+	ReloadPlugins(w http.ResponseWriter, r *http.Request)
+	// Get a plugin
+	// (GET /api/v1/plugins/{plugin})
+	GetPlugin(w http.ResponseWriter, r *http.Request, plugin PluginName)
+	// Stop a plugin at once, until it is enabled again
+	// (POST /api/v1/plugins/{plugin}/disable)
+	DisablePlugin(w http.ResponseWriter, r *http.Request, plugin PluginName)
+	// Grant a plugin its permissions, and load it
+	// (POST /api/v1/plugins/{plugin}/enable)
+	EnablePlugin(w http.ResponseWriter, r *http.Request, plugin PluginName)
+	// Load a plugin again
+	// (POST /api/v1/plugins/{plugin}/reload)
+	ReloadPlugin(w http.ResponseWriter, r *http.Request, plugin PluginName)
 	// List projects
 	// (GET /api/v1/projects)
 	ListProjects(w http.ResponseWriter, r *http.Request)
@@ -960,6 +1116,9 @@ type ServerInterface interface {
 	// Rename a column, or show or hide it on the board
 	// (PATCH /api/v1/projects/{project}/columns/{slug})
 	UpdateColumn(w http.ResponseWriter, r *http.Request, project ProjectRef, slug ColumnSlug)
+	// Run a Lua script once
+	// (POST /api/v1/scripts/run)
+	RunScript(w http.ResponseWriter, r *http.Request)
 	// Get the settings
 	// (GET /api/v1/settings)
 	GetSettings(w http.ResponseWriter, r *http.Request)
@@ -1024,6 +1183,45 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListActions operation middleware
+func (siw *ServerInterfaceWrapper) ListActions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListActions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunAction operation middleware
+func (siw *ServerInterfaceWrapper) RunAction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "action" -------------
+	var action string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "action", r.PathValue("action"), &action, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "action", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunAction(w, r, action)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListEvents operation middleware
 func (siw *ServerInterfaceWrapper) ListEvents(w http.ResponseWriter, r *http.Request) {
@@ -1150,6 +1348,134 @@ func (siw *ServerInterfaceWrapper) ListLabels(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListLabels(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPlugins operation middleware
+func (siw *ServerInterfaceWrapper) ListPlugins(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPlugins(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReloadPlugins operation middleware
+func (siw *ServerInterfaceWrapper) ReloadPlugins(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReloadPlugins(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPlugin operation middleware
+func (siw *ServerInterfaceWrapper) GetPlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "plugin" -------------
+	var plugin PluginName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "plugin", r.PathValue("plugin"), &plugin, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "plugin", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPlugin(w, r, plugin)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisablePlugin operation middleware
+func (siw *ServerInterfaceWrapper) DisablePlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "plugin" -------------
+	var plugin PluginName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "plugin", r.PathValue("plugin"), &plugin, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "plugin", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisablePlugin(w, r, plugin)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EnablePlugin operation middleware
+func (siw *ServerInterfaceWrapper) EnablePlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "plugin" -------------
+	var plugin PluginName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "plugin", r.PathValue("plugin"), &plugin, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "plugin", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EnablePlugin(w, r, plugin)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReloadPlugin operation middleware
+func (siw *ServerInterfaceWrapper) ReloadPlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "plugin" -------------
+	var plugin PluginName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "plugin", r.PathValue("plugin"), &plugin, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "plugin", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReloadPlugin(w, r, plugin)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1407,6 +1733,20 @@ func (siw *ServerInterfaceWrapper) UpdateColumn(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateColumn(w, r, project, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunScript operation middleware
+func (siw *ServerInterfaceWrapper) RunScript(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunScript(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1971,9 +2311,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/actions", wrapper.ListActions)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/actions/{action}/run", wrapper.RunAction)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/events", wrapper.ListEvents)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/events/stream", wrapper.StreamEvents)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/labels", wrapper.ListLabels)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/plugins", wrapper.ListPlugins)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/plugins/reload", wrapper.ReloadPlugins)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/plugins/{plugin}", wrapper.GetPlugin)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/plugins/{plugin}/disable", wrapper.DisablePlugin)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/plugins/{plugin}/enable", wrapper.EnablePlugin)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/plugins/{plugin}/reload", wrapper.ReloadPlugin)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/projects", wrapper.ListProjects)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/projects", wrapper.CreateProject)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/projects/{project}", wrapper.DeleteProject)
@@ -1984,6 +2332,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/projects/{project}/columns/order", wrapper.ReorderColumns)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/projects/{project}/columns/{slug}", wrapper.DeleteColumn)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/projects/{project}/columns/{slug}", wrapper.UpdateColumn)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/scripts/run", wrapper.RunScript)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/settings", wrapper.GetSettings)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/settings", wrapper.UpdateSettings)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/tickets", wrapper.ListTickets)

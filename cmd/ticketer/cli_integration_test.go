@@ -24,7 +24,7 @@ func (i *instance) cli(stdin string, args ...string) (code int, stdout, stderr s
 	i.t.Helper()
 	cmd, _ := command(i.t, i.port, args...)
 	var out, errs bytes.Buffer
-	cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+i.dir)
+	cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+i.dir, "TICKETER_CONFIG_DIR="+i.lua)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(stdin), &out, &errs
 	if err := cmd.Start(); err != nil {
 		i.t.Fatal(err)

@@ -46,18 +46,23 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 		Webhooks: service.NewWebhookService(store, client, hooks),
 		Instance: instance,
 	}
-	routes := handler.NewHandler(svc, store).Routes()
-	agents := mcp.NewHandler(mcp.Services{
-		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: svc.Events,
-	}, instance.Version)
+	actions := &scripting.Actions{}
 	lua := luaapi.New(luaapi.Services{
-		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: dispatcher,
+		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: dispatcher, Actions: actions,
 		HTTP: safehttp.New(safehttp.Options{OwnPort: cfg.Port, Timeout: luaapi.HTTPTimeout}), UserAgent: "Ticketer/" + instance.Version,
 	})
+	plugins := scripting.NewManager(scripting.Options{Dir: cfg.ConfigDir, GrantsPath: cfg.PluginsPath(), APIs: []scripting.API{lua}})
+	svc.Plugins = service.NewPluginService(plugins)
+	svc.Actions = service.NewActionService(actions, plugins, svc.Tickets)
+	routes := handler.NewHandler(svc, store).Routes()
+	// Not svc.Plugins: agents must not be able to give themselves permissions.
+	agents := mcp.NewHandler(mcp.Services{
+		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: svc.Events, Actions: svc.Actions,
+	}, instance.Version)
 	return &App{
 		Server:   server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
 		Events:   dispatcher,
 		Webhooks: hooks,
-		Plugins:  scripting.NewManager(scripting.Options{Dir: cfg.ConfigDir, GrantsPath: cfg.PluginsPath(), APIs: []scripting.API{lua}}),
+		Plugins:  plugins,
 	}
 }

@@ -342,7 +342,7 @@ func TestManager_NetworkPermission(t *testing.T) {
 }
 
 func TestNormalizePermissions(t *testing.T) {
-	got, err := normalizePermissions([]string{"tickets:write", "network:Example.com:0443", "tickets:read", "tickets:write", "network:[0:0::1]:80", "network:127.0.0.1", "network:my_host"})
+	got, err := NormalizePermissions([]string{"tickets:write", "network:Example.com:0443", "tickets:read", "tickets:write", "network:[0:0::1]:80", "network:127.0.0.1", "network:my_host"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"network:127.0.0.1", "network:[::1]:80", "network:example.com:443", "network:my_host", "tickets:read", "tickets:write"}, got)
 	for _, p := range []string{
@@ -351,7 +351,7 @@ func TestNormalizePermissions(t *testing.T) {
 		"network:a:b:80", "network:::1", "network:[::1", "network:[1.2.3.4]", "network:[fe80::1%en0]", "network:user@example.com", "network:a..b",
 		"network:exa mple.com", "network:example.com\n", "network:ex\u0430mple.com", "network:-a.com", "network:example.com.", "network:" + strings.Repeat("a", 64),
 	} {
-		_, err := normalizePermissions([]string{p})
+		_, err := NormalizePermissions([]string{p})
 		assert.Error(t, err, "%q", p)
 	}
 	assert.True(t, allowsNetwork([]string{"network:[::1]:80"}, "::1", 80))

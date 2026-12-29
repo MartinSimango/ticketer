@@ -9,7 +9,7 @@ everything that uses them:
 - an **MCP server**, so that agents such as Claude Code read and change the same
   tickets
 - an **HTTP API**, a **live event stream** and **webhooks**
-- **Lua plugins**, in the making
+- **Lua plugins**
 
 Whatever changes a ticket, all the others show it at once.
 
@@ -152,6 +152,8 @@ column unless you give a position. `delete` asks first.
 | `column list <project>`, `create <project> <name>`, `rename <project> <column> <name>`, `move <project> <column> <position>`, `show` or `hide <project> <column>`, `delete <project> <column>` | A project's columns; `hide` keeps one off the board, and `delete --move-to` keeps the tickets |
 | `label list`                                     | Labels with their ticket counts                     |
 | `webhook list`, `show`, `create`, `update`, `delete`, `test`, `deliveries`, `redeliver` | See [Webhooks](#webhooks) |
+| `plugin list`, `enable`, `disable`, `reload`     | See [Lua plugins](#lua-plugins)                     |
+| `run <script>`                                   | Run a Lua script once; see [Lua plugins](#lua-plugins) |
 | `tui`                                            | The board in the terminal; see [Terminal UI](#terminal-ui) |
 | `open`                                           | Open the web UI in the browser                      |
 | `link`                                           | Put this `ticketer` on your PATH, in `~/.local/bin` or `--dir` |
@@ -262,6 +264,8 @@ Safari"*, *"What is in progress?"* or *"Move WEB-003 to under review"*.
 | `create_column`  | Add a column                                    | `project`, `name`, `on_board?` |
 | `update_column`  | Rename, show or hide a column                   | `project`, `slug`, `name?`, `on_board?` |
 | `list_events`    | List what changed                               | `after?`, `type?`, `project?`, `entity_id?`, `limit?` |
+| `list_actions`   | List what [plugins](#lua-plugins) offer to do with a ticket | |
+| `run_action`     | Run one of those on a ticket                    | `action`, `id`, `config?` |
 
 A project is given by its key (`WEB`) or id (`PROJ-1`). Types are `story`, `task`,
 `bug` and `epic`; priorities are `low`, `medium`, `high` and `urgent`; a status is
@@ -437,10 +441,21 @@ Good to know:
 ## Lua plugins
 
 Ticketer can run your own Lua scripts, each in a sandbox and with only the
-permissions you granted. They react to events, work on tickets, run timers and post
-to other programs. [docs/lua.md](docs/lua.md) describes them, and
-[docs/plugins](docs/plugins) has examples. The commands to enable a plugin don't
-exist yet, so for now this is only something to read ahead.
+permissions you granted. They react to events, work on tickets, run timers, post to
+other programs, and offer actions that you or an agent run on a ticket.
+[docs/lua.md](docs/lua.md) describes them, and [docs/plugins](docs/plugins) has
+examples.
+
+```bash
+ticketer plugin list
+ticketer plugin enable notify                    # shows what it may do, and asks
+ticketer plugin reload notify                    # after you changed it
+ticketer plugin disable notify
+ticketer run ./report.lua --allow tickets:read   # a script, once, without enabling it
+```
+
+The plugins are in `~/.config/ticketer/plugins`. None runs before you enable it, and
+agents can't enable one over MCP.
 
 ## Data and settings
 

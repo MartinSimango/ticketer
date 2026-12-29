@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"runtime/metrics"
 	"strings"
@@ -76,7 +77,10 @@ type Function struct {
 	// Permission is needed to call it. Empty means none is, or that Call
 	// checks with Plugin.Require or RequireNetwork.
 	Permission string
-	Call       func(ctx context.Context, args []any) ([]any, error)
+	// Lasting marks one that has the plugin called later, such as by a timer. A
+	// script that runs once can't use it.
+	Lasting bool
+	Call    func(ctx context.Context, args []any) ([]any, error)
 }
 
 // API gives a plugin its functions. It is called once for each version of a
@@ -88,18 +92,21 @@ type API func(p *Plugin) []Function
 // script, such as a wrong argument.
 func Raise(err error) error { return luavm.Raise(err) }
 
-// Plugin is one loaded version of a plugin. A goroutine of its own runs its
-// script, one call at a time.
+// Plugin is one loaded version of a plugin, or a script that runs once. A
+// goroutine of its own runs its script, one call at a time.
 type Plugin struct {
 	name        string
+	origin      string // of what it changes
+	once        bool   // it is a script that runs once
 	permissions []string
 	limits      Limits
 	state       *luavm.State // for the goroutine only
-	log         *scriptLog   // for the goroutine only
+	log         output       // for the goroutine only
 	failures    int          // in a row; for the goroutine only
 	loading     bool         // failures while loading aren't counted
 	hooks       []hook
-	started     int // how many hooks are
+	started     int             // how many hooks are
+	actions     map[string]bool // the names it registered
 
 	// failed is told about each failed call, and whether the plugin must stop
 	// because of it. It must not block.
@@ -116,8 +123,31 @@ type Plugin struct {
 }
 
 type hook struct {
+	ready func() error // whether start would work now; may be nil
 	start func(ctx context.Context) error
 	stop  func()
+}
+
+// output takes what a script logs.
+type output interface {
+	write(level slog.Level, message string)
+	// allow reports whether there may be one more message now, and counts it.
+	allow() bool
+	// flush is called at the end.
+	flush()
+}
+
+// setup is what a Plugin is made of.
+type setup struct {
+	name        string
+	once        bool
+	permissions []string
+	limits      Limits
+	lua         luavm.Options
+	apis        []API
+	log         output
+	// failed: see Plugin.failed. It may be nil.
+	failed func(p *Plugin, message string, fatal bool)
 }
 
 type call struct {
@@ -133,24 +163,34 @@ type call struct {
 // newPlugin starts the goroutine of a plugin that has run nothing yet. It is
 // loading until loading is set to false, which must happen between two calls.
 // Whoever makes one must stop it.
-func newPlugin(name string, permissions []string, limits Limits, opts luavm.Options, apis []API, failed func(p *Plugin, message string, fatal bool)) *Plugin {
+func newPlugin(s setup) *Plugin {
 	p := &Plugin{
-		name: name, permissions: permissions, limits: limits, log: newScriptLog(name),
-		calls:   make(chan *call, limits.Queue),
+		name: s.name, origin: "plugin:" + s.name, once: s.once, permissions: s.permissions, limits: s.limits, log: s.log,
+		calls:   make(chan *call, s.limits.Queue),
 		retired: make(chan struct{}),
 		gone:    make(chan struct{}),
-		failed:  failed,
+		failed:  s.failed,
 		loading: true,
+	}
+	if p.once {
+		p.origin = events.OriginScript
+	}
+	if p.log == nil {
+		p.log = newScriptLog(s.name)
+	}
+	if p.failed == nil {
+		p.failed = func(*Plugin, string, bool) {}
 	}
 	p.ctx, p.cancel = context.WithCancel(context.Background())
 	p.retire = sync.OnceFunc(func() { close(p.retired) })
 	p.giveUp = sync.OnceFunc(func() { close(p.gone) })
+	opts := s.lua
 	opts.Log = p.log.write
 	opts.Functions = maps.Clone(opts.Functions)
 	if opts.Functions == nil {
 		opts.Functions = map[string]luavm.Function{}
 	}
-	for _, api := range apis {
+	for _, api := range s.apis {
 		for _, fn := range api(p) {
 			opts.Functions[fn.Name] = p.function(fn)
 		}
@@ -160,7 +200,8 @@ func newPlugin(name string, permissions []string, limits Limits, opts luavm.Opti
 	return p
 }
 
-// Name is the plugin's name. It is unique among the running plugins.
+// Name is the plugin's name. It is unique among the running plugins. A script
+// that runs once is called "script".
 func (p *Plugin) Name() string { return p.name }
 
 // WhileRunning runs start when this version of the plugin takes over, after
@@ -172,11 +213,37 @@ func (p *Plugin) Name() string { return p.name }
 // stop must see to it that there are no more calls, and may wait for those in
 // progress to end.
 func (p *Plugin) WhileRunning(start func(ctx context.Context) error, stop func()) error {
+	return p.whileRunning(nil, start, stop)
+}
+
+// whileRunning is WhileRunning for a start that fails if something isn't free.
+// ready says whether it is. While it returns an error, the new version doesn't
+// take over, and the previous one goes on.
+func (p *Plugin) whileRunning(ready func() error, start func(ctx context.Context) error, stop func()) error {
+	if p.once {
+		return errOnce("this")
+	}
 	if !p.loading {
 		return Raise(errors.New("this can only be used while the plugin is loaded, not later in a function"))
 	}
-	p.hooks = append(p.hooks, hook{start, stop})
+	p.hooks = append(p.hooks, hook{ready, start, stop})
 	return nil
+}
+
+// ready reports whether start would work now, as far as is known.
+func (p *Plugin) ready() error {
+	for _, h := range p.hooks {
+		if h.ready != nil {
+			if err := h.ready(); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func errOnce(function string) error {
+	return Raise(fmt.Errorf("%s can't be used here: a script that is run with \"ticketer run\" ends at once, so nothing could call it later. Only a plugin can use it", function))
 }
 
 // Require returns an error to throw if the plugin lacks a permission.
@@ -213,6 +280,9 @@ func (p *Plugin) Report(message string) {
 }
 
 func (p *Plugin) missing(permission string) error {
+	if p.once {
+		return Raise(fmt.Errorf("the script has no permission %q: run it with --allow %s", permission, permission))
+	}
 	return Raise(fmt.Errorf("the plugin %q has no permission %q: add it to permissions in ticketer.plugin{...} at the top of the plugin, then enable the plugin again", p.name, permission))
 }
 
@@ -220,6 +290,9 @@ func (p *Plugin) missing(permission string) error {
 // know their plugin.
 func (p *Plugin) function(fn Function) luavm.Function {
 	return func(ctx context.Context, args []any) ([]any, error) {
+		if fn.Lasting && p.once {
+			return nil, errOnce("ticketer." + fn.Name)
+		}
 		if fn.Permission != "" {
 			if err := p.Require(fn.Permission); err != nil {
 				return nil, err
@@ -337,7 +410,7 @@ func (p *Plugin) run() {
 // execute runs one call under the limits.
 func (p *Plugin) execute(c *call) {
 	defer close(c.done)
-	ctx, cancel := context.WithCancelCause(events.Reacting(context.WithValue(c.ctx, insideKey{p}, true), "plugin:"+p.name))
+	ctx, cancel := context.WithCancelCause(events.Reacting(context.WithValue(c.ctx, insideKey{p}, true), p.origin))
 	defer cancel(nil)
 	defer context.AfterFunc(p.ctx, func() { cancel(ErrStopped) })()
 

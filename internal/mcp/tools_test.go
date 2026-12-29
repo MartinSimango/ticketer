@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/MartinSimango/ticketer/internal/mcp"
+	"github.com/MartinSimango/ticketer/internal/scripting"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
@@ -175,7 +178,7 @@ func TestTools_TellWhatTheyDo(t *testing.T) {
 	var readOnly, destructive, repeatable []string
 	for _, tool := range list.Tools {
 		assert.NotEmpty(t, tool.Description, tool.Name)
-		assert.False(t, tool.Annotations.OpenWorldHint, tool.Name)
+		assert.Equal(t, tool.Name == "run_action", tool.Annotations.OpenWorldHint, tool.Name)
 		for name, p := range tool.InputSchema.Properties {
 			assert.NotEmpty(t, p.Description, "%s %s", tool.Name, name)
 		}
@@ -189,10 +192,83 @@ func TestTools_TellWhatTheyDo(t *testing.T) {
 			repeatable = append(repeatable, tool.Name)
 		}
 	}
-	assert.Len(t, list.Tools, 15)
-	assert.ElementsMatch(t, []string{"list_projects", "list_tickets", "get_ticket", "search_tickets", "list_labels", "list_columns", "list_events"}, readOnly)
-	assert.ElementsMatch(t, []string{"delete_project", "delete_ticket", "update_ticket", "move_ticket", "update_column"}, destructive)
-	assert.ElementsMatch(t, append(readOnly, destructive...), repeatable)
+	assert.Len(t, list.Tools, 17)
+	assert.ElementsMatch(t, []string{"list_projects", "list_tickets", "get_ticket", "search_tickets", "list_labels", "list_columns", "list_events", "list_actions"}, readOnly)
+	changes := []string{"delete_project", "delete_ticket", "update_ticket", "move_ticket", "update_column"}
+	assert.ElementsMatch(t, append([]string{"run_action"}, changes...), destructive)
+	assert.ElementsMatch(t, append(readOnly, changes...), repeatable, "an action may do something each time")
+}
+
+// An agent must not be able to widen its own access: only the user enables
+// plugins, grants them permissions and runs scripts. A new tool has to be added
+// here by hand, after thinking about that.
+func TestTools_CantChangeWhatPluginsMayDo(t *testing.T) {
+	c := connect(t)
+	var list struct{ Tools []struct{ Name string } }
+	require.NoError(t, json.Unmarshal(c.request("tools/list", args{}).Result, &list))
+	var names []string
+	for _, tool := range list.Tools {
+		names = append(names, tool.Name)
+		assert.NotRegexp(t, "plugin|script|permission|grant|enable|reload|allow", tool.Name)
+	}
+	assert.ElementsMatch(t, []string{
+		"list_projects", "create_project", "delete_project", "list_tickets", "search_tickets", "get_ticket", "create_ticket",
+		"update_ticket", "delete_ticket", "list_labels", "move_ticket", "list_columns", "create_column", "update_column",
+		"list_events", "list_actions", "run_action",
+	}, names)
+
+	// What the tools are built on can't do it either.
+	services := reflect.TypeFor[mcp.Services]()
+	for i := range services.NumField() {
+		assert.NotContains(t, []reflect.Type{reflect.TypeFor[*service.PluginService](), reflect.TypeFor[*scripting.Manager]()}, services.Field(i).Type)
+	}
+	for _, name := range []string{"enable_plugin", "reload_plugins", "run_script"} {
+		assert.NotNil(t, c.request("tools/call", args{"name": name, "arguments": args{}}).Error, name)
+	}
+}
+
+func TestActions(t *testing.T) {
+	store := testsupport.NewStore(t)
+	plugins := testsupport.NewPlugins(t, store, 20*time.Second)
+	svc := servicesOn(store)
+	svc.Actions = plugins.Actions
+	c := startBridge(t, at(newServer(t, svc).URL))
+	c.initialize()
+	c.call("create_project", args{"key": "WEB", "name": "Web"}).text(t)
+	c.call("create_ticket", args{"project": "WEB", "title": "One"}).text(t)
+	assert.Equal(t, "[]", c.call("list_actions", args{}).text(t))
+
+	plugins.Run(t, "titles", `
+		ticketer.plugin{ permissions = { "tickets:read", "tickets:write" } }
+		ticketer.action.register("title.set", function(ticket, config)
+			if not config.title then return nil, "config.title is missing" end
+			assert(ticketer.ticket.update(ticket.id, config))
+			return { was = ticket.title }
+		end)`)
+	plugins.Write(t, "waiting", `ticketer.plugin{ permissions = { "tickets:read" } }`)
+	assert.Equal(t, `[
+  {
+    "name": "title.set",
+    "plugin": "titles"
+  }
+]`, c.call("list_actions", args{}).text(t), "only what the user enabled")
+	assert.Equal(t, `{
+  "action": "title.set",
+  "plugin": "titles",
+  "ticket": "WEB-001",
+  "result": {
+    "was": "One"
+  }
+}`, c.call("run_action", args{"action": "title.set", "id": "web-001", "config": args{"title": "Two"}}).text(t))
+	event := c.call("list_events", args{"type": "ticket.updated"}).text(t)
+	assert.Contains(t, event, `"origin": "plugin:titles"`)
+	assert.Contains(t, event, `"depth": 1`)
+
+	assertFails(t, c.call("run_action", args{"action": "title.set", "id": "WEB-001"}), "The action title.set failed: config.title is missing")
+	assertFails(t, c.call("run_action", args{"action": "title.set", "id": "WEB-009"}), "Ticket not found: WEB-009")
+	assertFails(t, c.call("run_action", args{"action": "waiting.go", "id": "WEB-001"}), "Action not found: waiting.go")
+	assertFails(t, c.call("run_action", args{"action": "title.set", "id": "WEB-001", "config": "x"}), "config must be an object")
+	assertFails(t, c.call("run_action", args{"id": "WEB-001"}), "action is required")
 }
 
 func TestTools_KeepInternalErrorsPrivate(t *testing.T) {

@@ -55,12 +55,24 @@ type Status struct {
 	Granted []string
 	// Error is the last thing that went wrong since the plugin was loaded, also
 	// if it is still running.
-	Error   string
+	Error string
+	// ErrorAt is zero if the error is a mistake in the file as it is now.
 	ErrorAt time.Time
 }
 
-// ErrNotFound means that there is no plugin with that name.
-var ErrNotFound = errors.New("there is no such plugin")
+var (
+	// ErrNotFound means that there is no plugin with that name.
+	ErrNotFound = errors.New("there is no such plugin")
+	// ErrStopping means that the daemon is about to end.
+	ErrStopping = errors.New("the daemon is stopping")
+)
+
+// FileError means that a file has a mistake: a plugin's script, or the one with
+// the grants. The message is for the user, who has to correct it.
+type FileError struct{ Err error }
+
+func (e *FileError) Error() string { return e.Err.Error() }
+func (e *FileError) Unwrap() error { return e.Err }
 
 // PermissionsChangedError means that the plugin doesn't ask for the permissions
 // that the user was shown.
@@ -101,6 +113,9 @@ type Manager struct {
 	// one change at a time. Unlike with a mutex, waiting for it can be ended.
 	changing chan struct{}
 
+	// scripts holds a token for each script that Run runs.
+	scripts chan struct{}
+
 	mu         sync.Mutex // guards the rest; never held while a plugin runs
 	entries    map[string]*entry
 	closed     bool
@@ -120,15 +135,17 @@ func (e *entry) fail(message string) { e.message, e.at = message, time.Now() }
 // NewManager returns a Manager that has loaded nothing yet.
 func NewManager(opts Options) *Manager {
 	opts.Limits = opts.Limits.withDefaults()
-	return &Manager{opts: opts, stopped: make(chan struct{}), changing: make(chan struct{}, 1), entries: map[string]*entry{}}
+	return &Manager{opts: opts, stopped: make(chan struct{}), changing: make(chan struct{}, 1), scripts: make(chan struct{}, maxScripts), entries: map[string]*entry{}}
 }
 
 // Start loads the enabled plugins in the background, and keeps them until ctx
 // is done or Stop is called. A plugin that doesn't load holds up nothing.
 func (m *Manager) Start(ctx context.Context) {
 	m.ctx, m.cancel = context.WithCancel(ctx)
+	m.changing <- struct{}{} // so that other changes come after this one
 	m.inBackground(func() {
-		if err := m.Reload(m.ctx); err != nil && m.ctx.Err() == nil {
+		defer func() { <-m.changing }()
+		if err := m.reload(); err != nil && m.ctx.Err() == nil {
 			slog.Error("can't load the plugins", "error", err)
 		}
 	})
@@ -195,6 +212,10 @@ func (m *Manager) inBackground(fn func()) {
 	}
 }
 
+// Changing reports whether plugins are being loaded or stopped right now, so
+// that some may be missing.
+func (m *Manager) Changing() bool { return len(m.changing) > 0 }
+
 // change waits for its turn to change something. If there is no error, done
 // must be called.
 func (m *Manager) change(ctx context.Context) (done func(), err error) {
@@ -203,11 +224,11 @@ func (m *Manager) change(ctx context.Context) (done func(), err error) {
 	case <-ctx.Done():
 		return nil, context.Cause(ctx)
 	case <-m.ctx.Done():
-		return nil, errors.New("the daemon is stopping")
+		return nil, ErrStopping
 	}
 	if m.ctx.Err() != nil {
 		<-m.changing
-		return nil, errors.New("the daemon is stopping")
+		return nil, ErrStopping
 	}
 	return func() { <-m.changing }, nil
 }
@@ -222,16 +243,21 @@ func (m *Manager) Reload(ctx context.Context) error {
 		return err
 	}
 	defer done()
+	return m.reload()
+}
+
+// reload does what Reload says. m.changing must be held.
+func (m *Manager) reload() error {
 	files, grants, err := m.look()
 	if err != nil {
 		return err
 	}
-	m.load(grants, files)
-	for file := range m.snapshot() {
+	for file := range m.snapshot() { // first, since others may take over their actions
 		if !slices.ContainsFunc(files, func(f found) bool { return f.file == file }) {
 			m.remove(file, false)
 		}
 	}
+	m.load(grants, files)
 	return nil
 }
 
@@ -263,7 +289,7 @@ func (m *Manager) ReloadPlugin(ctx context.Context, name string) (Status, error)
 // those that the plugin asks for, which the user has seen: otherwise the error
 // is a *PermissionsChangedError. Whether it then runs is in its status.
 func (m *Manager) Enable(ctx context.Context, name string, permissions []string) (Status, error) {
-	permissions, err := normalizePermissions(permissions)
+	permissions, err := NormalizePermissions(permissions)
 	if err != nil {
 		return Status{}, err
 	}
@@ -281,12 +307,12 @@ func (m *Manager) Enable(ctx context.Context, name string, permissions []string)
 		return Status{}, ErrNotFound
 	}
 	if f.err != nil {
-		return Status{}, f.err
+		return Status{}, &FileError{f.err}
 	}
 	if !slices.Equal(permissions, f.permissions) {
 		return Status{}, &PermissionsChangedError{f.name, f.permissions}
 	}
-	grants[name] = grant{Enabled: true, File: f.file, Permissions: permissions, GrantedAt: time.Now().UTC().Truncate(time.Second)}
+	grants[name] = grant{Enabled: true, File: f.file, Permissions: permissions, GrantedAt: time.Now().UTC()}
 	if err := writeGrants(m.opts.GrantsPath, grants); err != nil {
 		return Status{}, err
 	}
@@ -336,6 +362,19 @@ func (m *Manager) Disable(ctx context.Context, name string) error {
 	return nil
 }
 
+// Get returns the plugin with a name, as List does.
+func (m *Manager) Get(name string) (Status, error) {
+	files, grants, err := m.look()
+	if err != nil {
+		return Status{}, err
+	}
+	f, ok := byName(files, name)
+	if !ok {
+		return Status{}, ErrNotFound
+	}
+	return m.status(f, grants), nil
+}
+
 // List returns the plugins there are, sorted by name. It reads their files
 // again, but runs nothing.
 func (m *Manager) List() ([]Status, error) {
@@ -374,7 +413,7 @@ func (m *Manager) status(f found, grants map[string]grant) Status {
 	case e.version != nil:
 		s.State = StateRunning
 	case f.err != nil:
-		s.State, s.Error = StateFailed, f.err.Error()
+		s.State, s.Error, s.ErrorAt = StateFailed, f.err.Error(), time.Time{}
 	case !g.Enabled:
 		s.State = StateDisabled
 	case !g.allows(f):
@@ -397,7 +436,7 @@ func (m *Manager) look() ([]found, map[string]grant, error) {
 	}
 	grants, err := readGrants(m.opts.GrantsPath)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, &FileError{err}
 	}
 	entries := m.snapshot()
 	for i, f := range files {
@@ -458,6 +497,9 @@ func (m *Manager) load(grants map[string]grant, files []found) {
 	if len(allowed) == 0 {
 		return
 	}
+	// If two want the same action, the one that was enabled first gets it, now
+	// and after each start of the daemon.
+	slices.SortStableFunc(allowed, func(a, b found) int { return grants[a.name].GrantedAt.Compare(grants[b.name].GrantedAt) })
 	settings, err := m.loadConfig()
 	if err != nil {
 		for _, f := range allowed {
@@ -479,9 +521,22 @@ func (m *Manager) load(grants map[string]grant, files []found) {
 		})
 	}
 	loading.Wait()
+	// A version may have to wait for another one: an action moves from one
+	// plugin to another when the first is replaced.
+	for again := true; again; {
+		again = false
+		for i, p := range versions {
+			if p != nil && p.ready() == nil {
+				m.replace(allowed[i], p)
+				versions[i], again = nil, true
+			}
+		}
+	}
 	for i, p := range versions {
 		if p != nil {
-			m.replace(allowed[i], p)
+			m.loadFailed(allowed[i], fmt.Errorf("%s: %w", allowed[i].file, p.ready()))
+			p.cancel()
+			p.stop()
 		}
 	}
 }
@@ -518,7 +573,7 @@ func (m *Manager) loadVersion(f found, settings map[string]any) (*Plugin, error)
 			},
 		},
 	}
-	p := newPlugin(f.name, f.permissions, m.opts.Limits, opts, m.opts.APIs, m.failed(f.file))
+	p := newPlugin(setup{name: f.name, permissions: f.permissions, limits: m.opts.Limits, lua: opts, apis: m.opts.APIs, failed: m.failed(f.file)})
 	if _, err := p.do(m.ctx, false, func(ctx context.Context) ([]any, error) {
 		return nil, p.state.Run(ctx, f.file, f.src)
 	}); err != nil {
@@ -615,7 +670,7 @@ func (m *Manager) loadConfig() (map[string]map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", configFile, err)
 	}
-	p := newPlugin(configFile, nil, m.opts.Limits, luavm.Options{}, nil, func(*Plugin, string, bool) {})
+	p := newPlugin(setup{name: configFile, limits: m.opts.Limits})
 	defer p.stop()
 	defer p.cancel()
 	results, err := p.do(m.ctx, false, func(ctx context.Context) ([]any, error) { return p.state.Eval(ctx, configFile, src) })

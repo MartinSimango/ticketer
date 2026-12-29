@@ -14,12 +14,15 @@ import (
 
 	"github.com/MartinSimango/ticketer/internal/mcp"
 	"github.com/MartinSimango/ticketer/internal/service"
+	"github.com/MartinSimango/ticketer/internal/storage"
 	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 // newServices builds the services on an empty database.
-func newServices(t testing.TB) mcp.Services {
-	store := testsupport.NewStore(t)
+func newServices(t testing.TB) mcp.Services { return servicesOn(testsupport.NewStore(t)) }
+
+// servicesOn builds the services, without actions.
+func servicesOn(store *storage.Store) mcp.Services {
 	return mcp.Services{
 		Projects: service.NewProjectService(store),
 		Columns:  service.NewColumnService(store),

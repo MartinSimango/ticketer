@@ -4,6 +4,7 @@ package luaapi_test
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,19 +28,27 @@ func toReceiver(src, base, permission string) string {
 	return strings.NewReplacer("https://hooks.example.com", base, "network:hooks.example.com", permission).Replace(src)
 }
 
-// examples are the scripts in lua.md that are plugins.
-func examples(t *testing.T) []string {
+// runOnce starts a script in lua.md that isn't a plugin.
+const runOnce = "-- ticketer run"
+
+// examples are the scripts in lua.md, without those for config.lua: plugins,
+// and scripts to run once.
+func examples(t *testing.T) (plugins, scripts []string) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(docs, "lua.md"))
 	require.NoError(t, err)
-	var out []string
 	for _, m := range regexp.MustCompile("(?s)```lua\n(.*?)```").FindAllStringSubmatch(string(b), -1) {
-		if !strings.HasPrefix(m[1], "return") { // config.lua, see TestExamplePlugins
-			out = append(out, m[1])
+		switch {
+		case strings.HasPrefix(m[1], "return"): // config.lua, see TestExamplePlugins
+		case strings.HasPrefix(m[1], runOnce):
+			scripts = append(scripts, m[1])
+		default:
+			plugins = append(plugins, m[1])
 		}
 	}
-	require.NotEmpty(t, out)
-	return out
+	require.NotEmpty(t, plugins)
+	require.NotEmpty(t, scripts)
+	return plugins, scripts
 }
 
 // Every example in the documentation loads, and does its work without an error.
@@ -52,10 +61,11 @@ func TestDocumentation(t *testing.T) {
 		require.NoError(t, err)
 		f.move("WEB-001", "under_review")
 		var names []string
-		for i, src := range examples(t) {
+		plugins, scripts := examples(t)
+		for i, src := range plugins {
 			name := fmt.Sprintf("example-%d", i+1)
-			if strings.Contains(src, `name = "notify"`) {
-				name = "notify"
+			if m := regexp.MustCompile(`name = "([a-z]+)"`).FindStringSubmatch(src); m != nil {
+				name = m[1]
 			}
 			f.write("plugins/"+name+".lua", toReceiver(src, base, permission))
 			s := f.enable(name)
@@ -76,6 +86,21 @@ func TestDocumentation(t *testing.T) {
 		time.Sleep(11 * time.Minute)
 		synctest.Wait()
 
+		assert.Equal(t, []string{"notify.send=notifier"}, f.owners())
+		result, err := f.act(t.Context(), "notify.send", map[string]any{"channel": "#dev"})
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"channel": "#dev"}`, result)
+		for _, src := range scripts {
+			first, _, _ := strings.Cut(src, "\n")
+			var permissions []string
+			for _, m := range regexp.MustCompile(`--allow (\S+)`).FindAllStringSubmatch(first, -1) {
+				permissions = append(permissions, m[1])
+			}
+			out, failure := f.script(permissions, src)
+			require.NoError(t, failure, src)
+			assert.Contains(t, out[slog.LevelInfo], "WEB-003 A Crash")
+		}
+
 		for _, name := range names {
 			s := f.status(name)
 			assert.Equal(t, scripting.StateRunning, s.State, name)
@@ -91,9 +116,13 @@ func TestDocumentation(t *testing.T) {
 		assert.Equal(t, "Write a README", readme.Title)
 		var paths []string
 		for len(got) > 0 {
-			paths = append(paths, (<-got).path)
+			r := <-got
+			paths = append(paths, r.path)
+			if r.path == "/chat" {
+				assert.JSONEq(t, `{"channel": "#dev", "text": "WEB-001 is under_review: First"}`, r.body)
+			}
 		}
-		assert.ElementsMatch(t, []string{"/tickets", "/tickets", "/deleted"}, paths)
+		assert.ElementsMatch(t, []string{"/tickets", "/tickets", "/deleted", "/chat"}, paths)
 	})
 	for _, line := range []string{
 		"Ticket not found: NONE-1", "WEB-003 went from backlog to todo", "WEB-002 has priority medium", "Web App: backlog, todo,",
