@@ -32,15 +32,25 @@ func (a *pluginAPI) post(ctx context.Context, in arguments) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	header := http.Header{"Content-Type": {"application/json"}, "User-Agent": {a.svc.UserAgent}}
-	res, err := a.svc.HTTP.Do(ctx, http.MethodPost, url, header, body)
+	res, err := a.svc.send(ctx, url, body)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"status": res.Status, "body": string(res.Body)}, nil
+}
+
+// send posts JSON. An answer that isn't a success is an error, and then there is
+// a response too.
+func (svc Services) send(ctx context.Context, url string, body []byte) (*safehttp.Response, error) {
+	header := http.Header{"Content-Type": {"application/json"}, "User-Agent": {svc.UserAgent}}
+	res, err := svc.HTTP.Do(ctx, http.MethodPost, url, header, body)
 	switch {
 	case err != nil:
 		return nil, err
 	case res.Status >= 300 && res.Status < 400:
-		return nil, fmt.Errorf("the receiver answered %d; redirects are not followed", res.Status)
+		return res, fmt.Errorf("the receiver answered %d; redirects are not followed", res.Status)
 	case res.Status < 200 || res.Status > 299:
-		return nil, fmt.Errorf("the receiver answered %d", res.Status)
+		return res, fmt.Errorf("the receiver answered %d", res.Status)
 	}
-	return map[string]any{"status": res.Status, "body": string(res.Body)}, nil
+	return res, nil
 }

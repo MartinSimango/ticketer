@@ -7,7 +7,8 @@ A plugin can react to changes, work on tickets by itself every now and then, tel
 other programs, and offer [actions](#actions) that you or an agent run on a
 ticket. [Functions](#functions) lists all it can do. Complete plugins to start from
 are in [plugins/](plugins). A script that you only need now and then doesn't have to
-be a plugin: see [Running a script once](#running-a-script-once).
+be a plugin: see [Running a script once](#running-a-script-once). If all you want is to
+run an action when something happens, write a [rule](automations.md) instead.
 
 ## Files
 
@@ -201,7 +202,7 @@ Besides `data`, an event has `id`, `type`, `timestamp`, `project` (its key),
 `entity_id`, `version`, and:
 
 - `origin`: who made the change. `api` and `mcp` for people and agents,
-  `plugin:<name>` for a plugin.
+  `plugin:<name>` for a plugin, `automation:<name>` for a [rule](automations.md).
 - `depth`: 0 for people and agents, more for plugins. See [Loops](#loops).
 
 **If the function fails** by throwing an error or taking too long, it is called
@@ -340,7 +341,8 @@ end)
 ### Actions
 
 `ticketer.action.register(name, callback)` offers something to do with a ticket. It
-runs when a person or an agent asks for it. Use it while the plugin loads.
+runs when a person or an agent asks for it, or a [rule](automations.md) does. Use it
+while the plugin loads.
 
 This plugin sends a ticket to a chat:
 
@@ -382,7 +384,8 @@ curl http://127.0.0.1:7331/api/v1/actions/notify.send/run \
 - **Failing:** return `nil` and a message for what can go wrong, such as a branch
   that exists already. The message goes to the one who ran the action. Throwing an
   error does that too, but it is also logged, and 5 in a row stop the plugin. A
-  failed action isn't tried again by itself.
+  failed action isn't tried again by itself, unless a rule ran it. Then it is
+  better if doing it twice does no harm.
 - **Whoever runs it**, an action can do what you granted the plugin, no more and no
   less. Keep in mind that agents can run it with any ticket and any `config`.
 - **A name** has up to 64 lower case letters, digits, dashes and underscores, with

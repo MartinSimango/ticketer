@@ -36,8 +36,11 @@ type Services struct {
 	Columns  *service.ColumnService
 	Tickets  *service.TicketService
 	Events   *events.Dispatcher
-	// Actions is where plugins register theirs.
+	// Actions is where plugins register theirs, and where rules find them.
 	Actions *scripting.Actions
+	// Plugins are those that register the actions. Only NewForAutomations needs
+	// them.
+	Plugins *scripting.Manager
 	// HTTP sends requests, with HTTPTimeout.
 	HTTP *safehttp.Client
 	// UserAgent is what requests say they come from.
@@ -120,19 +123,28 @@ func (a *pluginAPI) explain(ctx context.Context, in arguments, err error) error 
 		a.plugin.Report(events.ErrTooDeep.Error())
 		return events.ErrTooDeep
 	}
+	if message := explanation(err); message != "" {
+		return errors.New(message)
+	}
+	slog.Error("a function for scripts failed", "script", a.plugin.Origin(), "function", in.function, "error", err)
+	return errors.New("internal error")
+}
+
+// explanation is what a service's error tells the user, or "" for an internal
+// one.
+func explanation(err error) string {
 	var svcErr *service.Error
 	if !errors.As(err, &svcErr) || svcErr.Code == service.CodeInternal {
-		slog.Error("a function for plugins failed", "plugin", a.plugin.Name(), "function", in.function, "error", err)
-		return errors.New("internal error")
+		return ""
 	}
-	if len(svcErr.Fields) > 1 {
-		messages := make([]string, len(svcErr.Fields))
-		for i, f := range svcErr.Fields {
-			messages[i] = f.Message
-		}
-		return errors.New(strings.Join(messages, "; "))
+	if len(svcErr.Fields) < 2 {
+		return svcErr.Message
 	}
-	return errors.New(svcErr.Message)
+	messages := make([]string, len(svcErr.Fields))
+	for i, f := range svcErr.Fields {
+		messages[i] = f.Message
+	}
+	return strings.Join(messages, "; ")
 }
 
 func (a *pluginAPI) getTicket(ctx context.Context, in arguments) (any, error) {
@@ -268,10 +280,27 @@ func (in arguments) table(n int, out any) error {
 	if !ok {
 		return in.wrong(n, "must be a table with names, as in { title = \"x\" }")
 	}
+	if err := decode(fields, out); err != nil {
+		return in.wrong(n, "%s", err)
+	}
+	return nil
+}
+
+func (in arguments) json(n int, value any) ([]byte, error) {
+	b, err := toJSON(value)
+	if err != nil {
+		return nil, in.wrong(n, "%s", err)
+	}
+	return b, nil
+}
+
+// decode puts a script's table into the api type at out. The error is the end
+// of a sentence about the table.
+func decode(fields map[string]any, out any) error {
 	if labels, ok := fields["labels"].(map[string]any); ok && len(labels) == 0 {
 		fields["labels"] = []any{} // an empty table could be either
 	}
-	b, err := in.json(n, fields)
+	b, err := toJSON(fields)
 	if err != nil {
 		return err
 	}
@@ -282,20 +311,20 @@ func (in arguments) table(n int, out any) error {
 	case err == nil:
 		return nil
 	case errors.As(err, &typeErr) && typeErr.Field != "":
-		return in.wrong(n, "has the wrong type of value in the field %q", typeErr.Field)
+		return fmt.Errorf("has the wrong type of value in the field %q", typeErr.Field)
 	case strings.HasPrefix(err.Error(), "json: unknown field "):
-		return in.wrong(n, "can't have the field %s", strings.TrimPrefix(err.Error(), "json: unknown field "))
+		return fmt.Errorf("can't have the field %s", strings.TrimPrefix(err.Error(), "json: unknown field "))
 	}
-	return in.wrong(n, "can't be understood")
+	return errors.New("can't be understood")
 }
 
-func (in arguments) json(n int, value any) ([]byte, error) {
+func toJSON(value any) ([]byte, error) {
 	b, err := json.Marshal(value)
 	if err != nil {
-		return nil, in.wrong(n, "has a number that is infinite or not a number")
+		return nil, errors.New("has a number that is infinite or not a number")
 	}
 	if len(b) > maxInput {
-		return nil, in.wrong(n, "is larger than %d MiB", maxInput>>20)
+		return nil, fmt.Errorf("is larger than %d MiB", maxInput>>20)
 	}
 	return b, nil
 }

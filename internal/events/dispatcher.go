@@ -54,6 +54,7 @@ type Dispatcher struct {
 	store     *storage.Store
 	retention time.Duration
 	hub       hub
+	onPrune   []func(ctx context.Context, before string)
 
 	// changing is held while consumers are registered and old events deleted,
 	// so a consumer's place is never passed by a deletion.
@@ -76,6 +77,12 @@ func NewDispatcher(store *storage.Store, retention time.Duration, consumers ...C
 		d.workers = append(d.workers, newWorker(store, c))
 	}
 	return d
+}
+
+// OnPrune has fn called whenever old events are deleted, with the time before
+// which things are too old to keep. Use it before Start.
+func (d *Dispatcher) OnPrune(fn func(ctx context.Context, before string)) {
+	d.onPrune = append(d.onPrune, fn)
 }
 
 // Start registers the consumers and starts delivering, until Stop is called or
@@ -197,6 +204,21 @@ func (d *Dispatcher) Remove(name string) {
 	d.workers = slices.DeleteFunc(d.workers, func(other *worker) bool { return other == w })
 }
 
+// Forget makes a consumer that isn't there any more lose its place in the event
+// log: nothing is retried, and if it is added again, it starts with the next
+// event.
+func (d *Dispatcher) Forget(ctx context.Context, name string) error {
+	d.changing.Lock()
+	defer d.changing.Unlock()
+	if slices.ContainsFunc(d.list(), func(w *worker) bool { return w.consumer.Name() == name }) {
+		return fmt.Errorf("the event consumer %q is still there", name)
+	}
+	if err := d.store.Tx(ctx, func(q *storage.Queries) error { return q.DeleteEventConsumer(ctx, name) }); err != nil {
+		return fmt.Errorf("removing the event consumer %q: %w", name, err)
+	}
+	return nil
+}
+
 // Stop stops delivering and waits for the consumers to finish, but not for
 // long. What is left is delivered after the next Start.
 func (d *Dispatcher) Stop() {
@@ -241,6 +263,9 @@ func (d *Dispatcher) prune(ctx context.Context) {
 		if n > 0 {
 			slog.Info("deleted old events", "count", n)
 		}
+		for _, fn := range d.onPrune {
+			fn(ctx, d.tooOld())
+		}
 		if !pause(ctx, nil, pruneInterval) {
 			return
 		}
@@ -267,12 +292,14 @@ func (d *Dispatcher) deleteOldEvents(ctx context.Context) (deleted int64, err er
 			before = min(before, first)
 		}
 		deleted, err = q.DeleteOldEvents(ctx, db.DeleteOldEventsParams{
-			Before: before, Since: storage.FormatTime(time.Now().Add(-d.retention)),
+			Before: before, Since: d.tooOld(),
 		})
 		return err
 	})
 	return deleted, err
 }
+
+func (d *Dispatcher) tooOld() string { return storage.FormatTime(time.Now().Add(-d.retention)) }
 
 // worker delivers events to one consumer. Each consumer has its own, so a slow
 // one holds up nobody else.
@@ -311,12 +338,21 @@ func (w *worker) step(ctx context.Context) (wait time.Duration, err error) {
 	if err != nil || wait > 0 {
 		return wait, err
 	}
-	failure := w.handle(ctx, row)
+	failure := w.handle(context.WithValue(ctx, lastAttemptKey{}, attempt >= maxAttempts), row)
 	if failure != nil && ctx.Err() != nil {
 		return 0, nil // stopping isn't the event's fault: try it again after the next start
 	}
 	// A result is worth keeping even if we are stopping.
 	return 0, w.settle(context.WithoutCancel(ctx), row, attempt, failure)
+}
+
+type lastAttemptKey struct{}
+
+// LastAttempt reports, from the context given to Consumer.Handle, whether the
+// event won't come again even if handling it fails.
+func LastAttempt(ctx context.Context) bool {
+	last, _ := ctx.Value(lastAttemptKey{}).(bool)
+	return last
 }
 
 // next finds the event to deliver, and which attempt it is. New events go
@@ -372,7 +408,7 @@ func (w *worker) settle(ctx context.Context, row db.Event, attempt int, failure 
 		}
 		log := slog.With("consumer", name, "eventId", row.ID, "type", row.Type, "attempt", attempt, "error", failure)
 		var next *string
-		if attempt < maxAttempts && !isPermanent(failure) {
+		if attempt < maxAttempts && !IsPermanent(failure) {
 			delay := RetryDelay(attempt)
 			at := storage.FormatTime(time.Now().Add(delay))
 			next = &at

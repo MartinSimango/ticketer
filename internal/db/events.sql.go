@@ -35,6 +35,16 @@ func (q *Queries) AdvanceEventConsumer(ctx context.Context, arg AdvanceEventCons
 	return err
 }
 
+const deleteEventConsumer = `-- name: DeleteEventConsumer :exec
+DELETE FROM event_consumers WHERE name = ?
+`
+
+// With its failures.
+func (q *Queries) DeleteEventConsumer(ctx context.Context, name string) error {
+	_, err := q.db.ExecContext(ctx, deleteEventConsumer, name)
+	return err
+}
+
 const deleteEventFailure = `-- name: DeleteEventFailure :exec
 DELETE FROM event_failures WHERE event_id = ? AND consumer = ?
 `

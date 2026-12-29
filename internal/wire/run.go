@@ -83,6 +83,9 @@ func serve(ctx context.Context, cfg config.Config, instance daemon.Instance) err
 	defer app.Webhooks.Stop()
 	app.Plugins.Start(ctx)
 	defer app.Plugins.Stop()
+	app.Automations.Start(ctx)
+	defer app.Automations.Stop()
+	go app.LogProblems(ctx)
 	defer cancel() // all stop at the same time, also when the server failed
 	return app.Server.Run(ctx)
 }

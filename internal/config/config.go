@@ -25,7 +25,8 @@ type Config struct {
 	// DataDir holds everything the daemon stores (TICKETER_DATA_DIR). Always
 	// absolute.
 	DataDir string
-	// ConfigDir holds the files the user writes: config.lua and plugins
+	// ConfigDir holds the files the user writes: config.lua, plugins and
+	// automations
 	// (TICKETER_CONFIG_DIR). Always absolute; it need not exist.
 	ConfigDir string
 	// Database is the database's path (TICKETER_DATABASE), or "" for the
@@ -57,6 +58,11 @@ func (c Config) LogPath() string { return filepath.Join(c.DataDir, "logs", "tick
 
 // PluginsPath is the file that says which plugins the user allowed, and what.
 func (c Config) PluginsPath() string { return filepath.Join(c.DataDir, "config", "plugins.json") }
+
+// AutomationsPath is the same for the files with automation rules.
+func (c Config) AutomationsPath() string {
+	return filepath.Join(c.DataDir, "config", "automations.json")
+}
 
 // URL is the daemon's address.
 func (c Config) URL() string { return "http://127.0.0.1:" + strconv.Itoa(c.Port) }

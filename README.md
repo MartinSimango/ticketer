@@ -9,7 +9,7 @@ everything that uses them:
 - an **MCP server**, so that agents such as Claude Code read and change the same
   tickets
 - an **HTTP API**, a **live event stream** and **webhooks**
-- **Lua plugins**
+- **Lua plugins** and **automation rules**
 
 Whatever changes a ticket, all the others show it at once.
 
@@ -153,6 +153,7 @@ column unless you give a position. `delete` asks first.
 | `label list`                                     | Labels with their ticket counts                     |
 | `webhook list`, `show`, `create`, `update`, `delete`, `test`, `deliveries`, `redeliver` | See [Webhooks](#webhooks) |
 | `plugin list`, `enable`, `disable`, `reload`     | See [Lua plugins](#lua-plugins)                     |
+| `automation list`, `enable`, `disable`, `reload`, `history` | See [Automation rules](#automation-rules) |
 | `run <script>`                                   | Run a Lua script once; see [Lua plugins](#lua-plugins) |
 | `tui`                                            | The board in the terminal; see [Terminal UI](#terminal-ui) |
 | `open`                                           | Open the web UI in the browser                      |
@@ -457,6 +458,30 @@ ticketer run ./report.lua --allow tickets:read   # a script, once, without enabl
 The plugins are in `~/.config/ticketer/plugins`. None runs before you enable it, and
 agents can't enable one over MCP.
 
+## Automation rules
+
+A rule runs an action when something happens: assign each new bug to Ada, send a
+webhook when a ticket is done, or have a plugin create a branch when work on it
+starts. Rules are Lua files in `~/.config/ticketer/automations`, with the sandbox and
+the permissions of plugins. [docs/automations.md](docs/automations.md) describes them.
+
+```lua
+ticketer.permissions{ "tickets:read", "tickets:write" }
+
+ticketer.automation{
+  name = "assign-bugs",
+  on = "ticket.created",
+  when = { project = "WEB", type = "bug" },
+  run = "ticket.update",
+  config = { assignee = "ada" },
+}
+```
+
+```bash
+ticketer automation enable triage    # shows what automations/triage.lua may do, and asks
+ticketer automation history triage   # what its rules did, and why one failed
+```
+
 ## Data and settings
 
 Everything is in one folder: `~/Library/Application Support/Ticketer` on macOS,
@@ -467,6 +492,7 @@ and `$XDG_DATA_HOME/Ticketer` or `~/.local/share/Ticketer` on Linux.
 | `ticketer.db`           | Your tickets. Stop the daemon before you copy it, and copy `ticketer.db-wal` too if there is one |
 | `config/settings.json`  | The settings                                                |
 | `config/plugins.json`   | Which plugins you allowed, and what                         |
+| `config/automations.json` | The same for files with automation rules                  |
 | `logs/ticketer.log`     | The log. It never holds ticket contents                     |
 | `logs/stderr.log`       | The errors that ended a background daemon                   |
 
@@ -480,7 +506,7 @@ win over the settings:
 |---------------------------------|-------------------------------------|-----------------------------|
 | `TICKETER_PORT`                 | `7331`                              | Port, always on 127.0.0.1   |
 | `TICKETER_DATA_DIR`             | see above                           | Data folder                 |
-| `TICKETER_CONFIG_DIR`           | `~/.config/ticketer`                | Your [Lua plugins](docs/lua.md) and their settings |
+| `TICKETER_CONFIG_DIR`           | `~/.config/ticketer`                | Your [Lua plugins](docs/lua.md), their settings, and your [automation rules](docs/automations.md) |
 | `TICKETER_DATABASE`             | `ticketer.db` in the data folder    | Database file               |
 | `TICKETER_ALLOWED_ORIGINS`      | none                                | Other web origins that may use the API, separated by commas |
 | `TICKETER_LOG_LEVEL`            | `info`                              | `debug`, `info`, `warn` or `error` |

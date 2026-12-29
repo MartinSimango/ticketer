@@ -212,7 +212,7 @@ func TestCompile_SameResultsAsTheEngine(t *testing.T) {
 		require.NoError(t, l.DoString(src), src)
 		want := []any{}
 		for i := range l.GetTop() {
-			v, err := toGo(l.Get(i + 1))
+			v, err := toGo(l.Get(i+1), false)
 			require.NoError(t, err)
 			want = append(want, v)
 		}
@@ -729,4 +729,46 @@ func TestTruncate(t *testing.T) {
 	assert.Equal(t, "ab...", Truncate("abc", 2))
 	assert.Equal(t, "é...", Truncate("éé", 3))
 	assert.Equal(t, "\uFFFD", Truncate("\xff", 3))
+}
+
+func TestListDeclaration(t *testing.T) {
+	read := func(src string) ([]any, error) {
+		return ListDeclaration("p.lua", []byte(src), "ticketer.permissions")
+	}
+	got, err := read("-- comment\nticketer.permissions{ 'a', \"b\" }\nerror('never run')")
+	require.NoError(t, err)
+	assert.Equal(t, []any{"a", "b"}, got)
+	got, err = read("ticketer.permissions{}")
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, got, "not nil: it is there")
+	got, err = read("ticketer.plugin{}")
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	for _, src := range []string{"ticketer.permissions(x)", "ticketer.permissions{ x }", "ticketer.permissions{ a = 'b' }", "ticketer.permissions{ {'a'} }", "ticketer.permissions({}, {})"} {
+		_, err := read(src)
+		assert.ErrorContains(t, err, "p.lua:1: ticketer.permissions takes", src)
+	}
+}
+
+// Functions can be fields of a table only where that is expected.
+func TestTakesCallbacks(t *testing.T) {
+	var got []any
+	keep := func(_ context.Context, args []any) ([]any, error) { got = args; return nil, nil }
+	s := New(Options{Functions: map[string]Function{"yes": keep, "no": keep}, TakesCallbacks: map[string]bool{"yes": true}})
+	run := func(src string) error { return s.Run(t.Context(), "x.lua", []byte(src)) }
+	require.NoError(t, run(`ticketer.yes({ a = 1, f = function(x) return x + 1 end, list = { 1 } }, print)`))
+	require.Len(t, got, 2)
+	fields := got[0].(map[string]any)
+	assert.Equal(t, 1.0, fields["a"])
+	assert.Equal(t, []any{1.0}, fields["list"])
+	assert.IsType(t, &Callback{}, got[1])
+	res, err := s.Call(t.Context(), fields["f"].(*Callback), 2)
+	require.NoError(t, err)
+	assert.Equal(t, []any{3.0}, res)
+	require.NoError(t, run(`ticketer.yes({ 1, 2 })`))
+	assert.Equal(t, []any{[]any{1.0, 2.0}}, got)
+	for _, src := range []string{`ticketer.no({ f = print })`, `ticketer.yes({ t = { f = print } })`, `ticketer.yes({ print })`} {
+		assert.ErrorContains(t, run(src), "a function can't be used here", src)
+	}
+	assert.ErrorContains(t, run(`ticketer.yes({ 1, f = print })`), "a list or have names")
 }

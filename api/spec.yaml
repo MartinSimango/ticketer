@@ -35,6 +35,8 @@ tags:
     description: Lua plugins and scripts, and what they may do
   - name: actions
     description: What plugins offer to do with a ticket
+  - name: automations
+    description: Rules that run an action when something happens, and what they may do
 
 paths:
   /health:
@@ -1114,6 +1116,219 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v1/automations:
+    get:
+      operationId: list-automations
+      tags: [automations]
+      summary: List automations
+      description: >
+        The files with rules in the config directory, as they are now. Reading
+        them runs nothing, so only those that are running have rules here.
+      responses:
+        "200":
+          description: Every automation, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Automation"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/automations/reload:
+    post:
+      operationId: reload-automations
+      tags: [automations]
+      summary: Load all automations again
+      description: >
+        Loads the enabled automations as their files are now, and stops those
+        whose files are gone. One that can't be loaded keeps running as it was,
+        and its error says why.
+      responses:
+        "200":
+          description: Every automation, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Automation"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/automations/{automation}:
+    parameters:
+      - $ref: "#/components/parameters/AutomationName"
+    get:
+      operationId: get-automation
+      tags: [automations]
+      summary: Get an automation
+      responses:
+        "200":
+          description: The automation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Automation"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/automations/{automation}/enable:
+    parameters:
+      - $ref: "#/components/parameters/AutomationName"
+    post:
+      operationId: enable-automation
+      tags: [automations]
+      summary: Grant an automation its permissions, and load it
+      description: >
+        Only for a person who was shown the permissions: send exactly those. If
+        the file asks for others by now, nothing changes and the answer is 409.
+        The answer is 200 also if it is enabled but can't be loaded; see its
+        state and error. Its rules run for what happens from now on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PluginEnable"
+      responses:
+        "200":
+          description: The automation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Automation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            The automation doesn't ask for these permissions, its file has a
+            mistake, or the file with the grants isn't valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/automations/{automation}/disable:
+    parameters:
+      - $ref: "#/components/parameters/AutomationName"
+    post:
+      operationId: disable-automation
+      tags: [automations]
+      summary: Stop an automation at once, until it is enabled again
+      description: >
+        Runs that wait for another try are cancelled, and what happens until it
+        is enabled again is not made up for.
+      responses:
+        "200":
+          description: The automation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Automation"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/automations/{automation}/reload:
+    parameters:
+      - $ref: "#/components/parameters/AutomationName"
+    post:
+      operationId: reload-automation
+      tags: [automations]
+      summary: Load an automation again
+      description: >
+        Does for one automation what reloading all does. It grants nothing: one
+        that asks for more than before stops.
+      responses:
+        "200":
+          description: The automation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Automation"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/GrantsFileInvalid"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/automation-runs:
+    get:
+      operationId: list-automation-runs
+      tags: [automations]
+      summary: List what automations did
+      description: >
+        Newest first. To read on, pass the last run's id as before. There is a
+        run for each event that a rule matched, or whose condition failed. The
+        last 500 finished runs of each automation are kept, for as long as
+        events are (30 days by default).
+      parameters:
+        - name: automation
+          in: query
+          required: false
+          description: Only runs of this automation. It need not exist any more
+          schema:
+            type: string
+            example: triage
+        - name: rule
+          in: query
+          required: false
+          description: Only runs of rules with this name
+          schema:
+            type: string
+            example: assign-bugs
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AutomationRunStatus"
+        - name: before
+          in: query
+          required: false
+          description: Only runs before the one with this id
+          schema:
+            type: string
+            example: "17"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Matching runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AutomationRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   parameters:
     ProjectRef:
@@ -1155,6 +1370,14 @@ components:
       schema:
         type: string
         example: notify
+    AutomationName:
+      name: automation
+      in: path
+      required: true
+      description: Name of the automation, which is that of its file
+      schema:
+        type: string
+        example: triage
 
   responses:
     BadRequest:
@@ -1182,7 +1405,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     GrantsFileInvalid:
-      description: The file that says which plugins are allowed was edited by hand and isn't valid any more
+      description: The file that says which plugins or automations are allowed was edited by hand and isn't valid any more
       content:
         application/json:
           schema:
@@ -1587,7 +1810,7 @@ components:
           example: 1
         origin:
           type: string
-          description: How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for plugins, and `script` for scripts that were run once
+          description: How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for plugins, `automation:<name>` for automation rules, and `script` for scripts that were run once
           example: api
         depth:
           type: integer
@@ -1992,7 +2215,8 @@ components:
       type: string
       description: >
         tickets:read, tickets:write, projects:read, projects:write,
-        network:<host> (ports 80 and 443) or network:<host>:<port>
+        network:<host> (ports 80 and 443) or network:<host>:<port>. Automations
+        can also have action:<name>, to run that action of a plugin
       example: tickets:read
       x-go-type: string
 
@@ -2002,7 +2226,7 @@ components:
       properties:
         permissions:
           type: array
-          description: All that the plugin asks for, as the person was shown
+          description: All that the plugin or automation asks for, as the person was shown
           items:
             $ref: "#/components/schemas/PluginPermission"
 
@@ -2097,3 +2321,121 @@ components:
         result:
           description: What the plugin's function returned, up to 64 KiB as JSON. null if nothing
           nullable: true
+
+    Automation:
+      type: object
+      description: A file with rules
+      required: [name, file, state, permissions, granted, rules]
+      properties:
+        name:
+          type: string
+          description: Unique, except that a file which takes a name in use is listed too, as failed
+          example: triage
+        file:
+          type: string
+          description: The script, from the config directory. Empty if it is gone
+          example: automations/triage.lua
+        state:
+          $ref: "#/components/schemas/PluginState"
+        permissions:
+          type: array
+          description: What the file asks for now
+          items:
+            $ref: "#/components/schemas/PluginPermission"
+        granted:
+          type: array
+          description: What the user granted when they last enabled it
+          items:
+            $ref: "#/components/schemas/PluginPermission"
+        rules:
+          type: array
+          description: The rules in effect, in the order of the file. Empty unless it is running
+          items:
+            $ref: "#/components/schemas/AutomationRule"
+        error:
+          type: string
+          description: >
+            The last thing that went wrong since it was loaded. It can also be
+            set while it runs, for example if a reload failed
+        error_at:
+          description: When it went wrong. Left out if the file has a mistake now, which keeps it from being enabled
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+
+    AutomationRule:
+      type: object
+      required: [name, on, run]
+      properties:
+        name:
+          type: string
+          description: Unique in the file
+          example: assign-bugs
+        "on":
+          $ref: "#/components/schemas/EventType"
+        run:
+          type: string
+          description: The action. ticket.move, ticket.update, webhook.post or one of a plugin
+          example: ticket.update
+        problem:
+          type: string
+          description: >
+            Why the rule can't work as things are now: it names an action,
+            project or column that doesn't exist. It goes away when that does
+          example: no running plugin has the action "gitlab.create_branch"
+
+    AutomationRunStatus:
+      type: string
+      description: >
+        running: it is at work, or was when the daemon stopped, and then starts
+        again. retrying: it failed, and is tried again later. failed: it failed
+        for good. cancelled: the rule was disabled, changed or removed before
+        it was done.
+      enum: [running, retrying, succeeded, failed, cancelled]
+      x-enum-varnames: [RunRunning, RunRetrying, RunSucceeded, RunFailed, RunCancelled]
+
+    AutomationRun:
+      type: object
+      description: What a rule did about one event
+      required: [id, automation, rule, action, event_id, event_type, entity_id, status, attempts, created_at]
+      properties:
+        id:
+          type: string
+          example: "17"
+        automation:
+          type: string
+          example: triage
+        rule:
+          type: string
+          example: assign-bugs
+        action:
+          type: string
+          example: ticket.update
+        event_id:
+          type: string
+          example: "42"
+        event_type:
+          $ref: "#/components/schemas/EventType"
+        entity_id:
+          type: string
+          description: What the event is about, such as the ticket's id
+          example: WEB-001
+        status:
+          $ref: "#/components/schemas/AutomationRunStatus"
+        attempts:
+          type: integer
+          description: How often it ended so far, well or not
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        last_attempt_at:
+          description: When the last attempt began. This and the fields below are absent before one has ended
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+        duration_ms:
+          type: integer
+          description: How long the last attempt took
+        result:
+          type: string
+          description: Start of what the action returned as JSON, at most 1 KiB. Absent if that was nothing
+        error:
+          type: string
+          description: Why the last attempt failed, or why it was cancelled

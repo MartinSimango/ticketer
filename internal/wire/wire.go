@@ -2,9 +2,11 @@
 package wire
 
 import (
+	"context"
 	"time"
 
 	"github.com/MartinSimango/ticketer/apps/web"
+	"github.com/MartinSimango/ticketer/internal/automation"
 	"github.com/MartinSimango/ticketer/internal/config"
 	"github.com/MartinSimango/ticketer/internal/daemon"
 	"github.com/MartinSimango/ticketer/internal/events"
@@ -26,6 +28,10 @@ type App struct {
 	Events   *events.Dispatcher
 	Webhooks *webhooks.Sender
 	Plugins  *scripting.Manager
+	// Automations are the files with rules.
+	Automations *scripting.Manager
+	// LogProblems logs which rules can't work, once all is loaded.
+	LogProblems func(ctx context.Context)
 }
 
 // Wire builds storage → services → handler → server. New domains add their
@@ -54,15 +60,26 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 	plugins := scripting.NewManager(scripting.Options{Dir: cfg.ConfigDir, GrantsPath: cfg.PluginsPath(), APIs: []scripting.API{lua}})
 	svc.Plugins = service.NewPluginService(plugins)
 	svc.Actions = service.NewActionService(actions, plugins, svc.Tickets)
+	runner := automation.NewRunner(store, dispatcher)
+	rules := luaapi.NewForAutomations(luaapi.Services{
+		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Actions: actions, Plugins: plugins,
+		HTTP: client, UserAgent: "Ticketer/" + instance.Version,
+	}, runner)
+	automations := scripting.NewManager(scripting.Options{
+		Kind: scripting.Automations, Dir: cfg.ConfigDir, GrantsPath: cfg.AutomationsPath(), APIs: []scripting.API{rules}, Forget: runner.Forget,
+	})
+	svc.Automations = service.NewAutomationService(store, automations, runner, actions, plugins)
 	routes := handler.NewHandler(svc, store).Routes()
-	// Not svc.Plugins: agents must not be able to give themselves permissions.
+	// Not svc.Plugins or svc.Automations: agents must not be able to give themselves permissions.
 	agents := mcp.NewHandler(mcp.Services{
 		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: svc.Events, Actions: svc.Actions,
 	}, instance.Version)
 	return &App{
-		Server:   server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
-		Events:   dispatcher,
-		Webhooks: hooks,
-		Plugins:  plugins,
+		Server:      server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
+		Events:      dispatcher,
+		Webhooks:    hooks,
+		Plugins:     plugins,
+		Automations: automations,
+		LogProblems: svc.Automations.LogProblems,
 	}
 }

@@ -88,6 +88,9 @@ type Options struct {
 	// Functions are the members of the global table "ticketer", by name. Dots
 	// make tables: "log.info".
 	Functions map[string]Function
+	// TakesCallbacks names the Functions whose arguments can also be tables with
+	// functions as named fields. They get those as *Callback.
+	TakesCallbacks map[string]bool
 	// Values are more members of it.
 	Values map[string]any
 	// Log gets what the script prints and logs, not yet shortened.
@@ -186,7 +189,7 @@ func (s *State) call(fn *lua.LFunction, args []any) ([]any, error) {
 	}
 	results := make([]any, 0, s.l.GetTop())
 	for i := range s.l.GetTop() {
-		v, err := toGo(s.l.Get(i + 1))
+		v, err := toGo(s.l.Get(i+1), false)
 		if err != nil {
 			return nil, fmt.Errorf("result %d: %w", i+1, err)
 		}
@@ -266,7 +269,7 @@ func (s *State) goFunction(name string, fn Function) lua.LGFunction {
 	return func(l *lua.LState) int {
 		args := make([]any, l.GetTop())
 		for i := range args {
-			v, err := toGo(l.Get(i + 1))
+			v, err := toGo(l.Get(i+1), s.opts.TakesCallbacks[name])
 			if err != nil {
 				l.RaiseError("argument %d of ticketer.%s: %s", i+1, name, err.Error())
 			}

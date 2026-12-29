@@ -20,6 +20,8 @@ const (
 	maxActions = 50
 	// maxActionResult is the size limit of a result as JSON, in bytes.
 	maxActionResult = 64 << 10
+	// MaxActionConfig is that of a config.
+	MaxActionConfig = 64 << 10
 )
 
 var validAction = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$`)
@@ -27,6 +29,23 @@ var validAction = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$`)
 // reservedActions are the beginnings of names that are kept for actions of
 // Ticketer's own.
 var reservedActions = []string{"ticketer.", "ticket.", "project.", "column.", "webhook."}
+
+// ReservedAction reports whether a name can only be that of an action of
+// Ticketer's own.
+func ReservedAction(name string) bool {
+	return slices.ContainsFunc(reservedActions, func(prefix string) bool { return strings.HasPrefix(name, prefix) })
+}
+
+// CheckActionName returns why a plugin's action can't have a name, or nil.
+func CheckActionName(name string) error {
+	switch {
+	case len(name) > 64 || !validAction.MatchString(name):
+		return errors.New(`an action's name has up to 64 lower case letters, digits, dashes and underscores, with dots between its parts, as in "github.create_branch"`)
+	case ReservedAction(name):
+		return fmt.Errorf("the name %q can't be used: names that start with %s are Ticketer's own", name, strings.Join(reservedActions, " "))
+	}
+	return nil
+}
 
 // ErrNoAction means that no running plugin has an action with that name.
 var ErrNoAction = errors.New("there is no such action")
@@ -59,11 +78,10 @@ func (a *Actions) Register(p *Plugin, name string, fn *Callback) error {
 	if err := p.Require(TicketsRead); err != nil {
 		return err // the action gets a ticket
 	}
+	if err := CheckActionName(name); err != nil {
+		return Raise(err)
+	}
 	switch {
-	case len(name) > 64 || !validAction.MatchString(name):
-		return Raise(errors.New(`an action's name has up to 64 lower case letters, digits, dashes and underscores, with dots between its parts, as in "github.create_branch"`))
-	case slices.ContainsFunc(reservedActions, func(prefix string) bool { return strings.HasPrefix(name, prefix) }):
-		return Raise(fmt.Errorf("the name %q can't be used: names that start with %s are Ticketer's own", name, strings.Join(reservedActions, " ")))
 	case p.actions[name]:
 		return Raise(fmt.Errorf("the plugin has two actions with the name %q", name))
 	case len(p.actions) == maxActions:
@@ -136,10 +154,19 @@ func (a *Actions) Find(name string) (Action, error) {
 // action fails if its function throws an error, or returns nil and a message.
 // Only the first counts as a failure of the plugin.
 func (a Action) Run(ctx context.Context, ticket api.Ticket, config map[string]any) (json.RawMessage, error) {
+	return a.run(ctx, false, ticket, config)
+}
+
+// Retry is Run for something that has failed before. See Callback.Retry.
+func (a Action) Retry(ctx context.Context, ticket api.Ticket, config map[string]any) (json.RawMessage, error) {
+	return a.run(ctx, true, ticket, config)
+}
+
+func (a Action) run(ctx context.Context, again bool, ticket api.Ticket, config map[string]any) (json.RawMessage, error) {
 	if config == nil {
 		config = map[string]any{}
 	}
-	results, err := a.callback.Call(ctx, ticket, config)
+	results, err := a.callback.call(ctx, again, []any{ticket, config})
 	switch {
 	case errors.Is(err, ErrStopped) || errors.Is(err, ErrBusy):
 		return nil, err

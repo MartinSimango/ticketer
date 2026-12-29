@@ -14,11 +14,40 @@ import (
 	"github.com/MartinSimango/ticketer/internal/scripting/luavm"
 )
 
-const (
-	configFile = "config.lua"
-	pluginsDir = "plugins"
-	// declare is the call that a plugin starts with.
-	declare = "ticketer.plugin"
+const configFile = "config.lua"
+
+// Kind is a kind of script that a Manager runs. They only differ in where their
+// files are, how these start, and what they can ask for.
+type Kind struct {
+	noun string // for messages, and the origin of what they change
+	dir  string // of the files, in the config directory; also the key in the file with the grants
+	// declare is the call that a file starts with.
+	declare string
+	// listed says that declare takes just the list of permissions. Then the
+	// name is always that of the file, and there are no settings in config.lua.
+	listed bool
+	// actions says that they can have the permission to run plugins' actions.
+	actions bool
+	// quiet keeps the text of errors out of the log.
+	quiet bool
+}
+
+// Origin is what events say about what the script with a name changes.
+func (k Kind) Origin(name string) string { return k.noun + ":" + name }
+
+// one is the noun with its article.
+func (k Kind) one() string {
+	if strings.ContainsRune("aeiou", rune(k.noun[0])) {
+		return "an " + k.noun
+	}
+	return "a " + k.noun
+}
+
+var (
+	// Plugins are the scripts in plugins/. It is the Kind of a Manager by default.
+	Plugins = Kind{noun: "plugin", dir: "plugins", declare: "ticketer.plugin"}
+	// Automations are the files with rules in automations/.
+	Automations = Kind{noun: "automation", dir: "automations", declare: "ticketer.permissions", listed: true, actions: true, quiet: true}
 )
 
 var (
@@ -28,25 +57,26 @@ var (
 
 // found is a plugin as its file says it is. No code of it has run.
 type found struct {
+	kind        Kind
 	file        string // from the config directory, such as plugins/notify.lua
 	name        string
 	permissions []string
-	declared    bool // it starts with ticketer.plugin{...}
+	declared    bool // it starts with Kind.declare
 	src         []byte
 	duplicate   bool  // another file has the name
 	err         error // why it can't be loaded
 }
 
-// scan finds the plugins: plugins/<name>.lua and plugins/<name>/init.lua. The
+// scan finds the scripts: <dir>/<name>.lua and <dir>/<name>/init.lua. The
 // directory may be missing. Files that start with a dot are left out: editors
 // and macOS make those.
-func scan(dir string) ([]found, error) {
-	entries, err := os.ReadDir(filepath.Join(dir, pluginsDir))
+func (k Kind) scan(dir string) ([]found, error) {
+	entries, err := os.ReadDir(filepath.Join(dir, k.dir))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("looking for plugins: %w", err)
+		return nil, fmt.Errorf("looking for %ss: %w", k.noun, err)
 	}
 	var out []found
 	for _, e := range entries {
@@ -54,11 +84,11 @@ func scan(dir string) ([]found, error) {
 			continue
 		}
 		// Follow links: people keep their configuration elsewhere.
-		info, err := os.Stat(filepath.Join(dir, pluginsDir, e.Name()))
+		info, err := os.Stat(filepath.Join(dir, k.dir, e.Name()))
 		if err != nil {
 			continue
 		}
-		f := found{file: path.Join(pluginsDir, e.Name())}
+		f := found{kind: k, file: path.Join(k.dir, e.Name())}
 		if info.IsDir() {
 			f.name = e.Name()
 			f.file = path.Join(f.file, "init.lua")
@@ -82,9 +112,16 @@ func (f *found) read(dir string) {
 		f.err = fmt.Errorf("%s: %w", f.file, f.err)
 		return
 	}
-	declared, err := luavm.Declaration(f.file, f.src, declare)
-	if err != nil {
-		f.err = err
+	var declared map[string]any
+	if f.kind.listed {
+		var list []any
+		if list, f.err = luavm.ListDeclaration(f.file, f.src, f.kind.declare); list != nil {
+			declared = map[string]any{"permissions": list}
+		}
+	} else {
+		declared, f.err = luavm.Declaration(f.file, f.src, f.kind.declare)
+	}
+	if f.err != nil {
 		return
 	}
 	f.declared = declared != nil
@@ -109,17 +146,18 @@ func (f *found) read(dir string) {
 				f.err = fmt.Errorf("%s: permissions must be a list of texts", f.file)
 				return
 			}
-			if f.permissions, err = NormalizePermissions(list); err != nil {
+			var err error
+			if f.permissions, err = f.kind.NormalizePermissions(list); err != nil {
 				f.err = fmt.Errorf("%s: %w", f.file, err)
 				return
 			}
 		default:
-			f.err = fmt.Errorf("%s: %s has no field %q, only name and permissions", f.file, declare, key)
+			f.err = fmt.Errorf("%s: %s has no field %q, only name and permissions", f.file, f.kind.declare, key)
 			return
 		}
 	}
 	if !validName.MatchString(f.name) {
-		f.err = fmt.Errorf("%s: a plugin's name has up to 64 letters, digits, dots, dashes and underscores, and starts with a letter or digit", f.file)
+		f.err = fmt.Errorf("%s: %s's name has up to 64 letters, digits, dots, dashes and underscores, and starts with a letter or digit", f.file, f.kind.one())
 	}
 }
 
@@ -162,7 +200,7 @@ func modules(dir string, f found) func(string) (string, []byte, error) {
 	own, ok := strings.CutSuffix(f.file, "/init.lua")
 	if !ok {
 		return func(string) (string, []byte, error) {
-			return "", nil, fmt.Errorf("only a plugin with a directory of its own, %s/<name>/init.lua, has modules", pluginsDir)
+			return "", nil, fmt.Errorf("only %s with a directory of its own, %s/<name>/init.lua, has modules", f.kind.one(), f.kind.dir)
 		}
 	}
 	return func(name string) (string, []byte, error) {

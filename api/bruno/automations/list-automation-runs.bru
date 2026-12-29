@@ -1,0 +1,19 @@
+meta {
+  name: List Automation Runs
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/automation-runs?limit=100
+  body: none
+  auth: none
+}
+
+params:query {
+  limit: 100
+  ~automation: triage
+  ~rule: assign-bugs
+  ~status: failed
+  ~before: 17
+}

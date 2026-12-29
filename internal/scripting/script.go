@@ -71,8 +71,8 @@ func (m *Manager) Run(ctx context.Context, s Script) (log []Message, dropped int
 		lua: luavm.Options{
 			Values: map[string]any{"config": map[string]any{}},
 			Functions: map[string]luavm.Function{
-				strings.TrimPrefix(declare, "ticketer."): func(context.Context, []any) ([]any, error) {
-					return nil, Raise(errors.New(declare + "{...} can't be used here, since this is not run as a plugin. Give the script its permissions with --allow"))
+				strings.TrimPrefix(Plugins.declare, "ticketer."): func(context.Context, []any) ([]any, error) {
+					return nil, Raise(errors.New(Plugins.declare + "{...} can't be used here, since this is not run as a plugin. Give the script its permissions with --allow"))
 				},
 			},
 		}})

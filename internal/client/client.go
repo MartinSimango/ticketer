@@ -309,6 +309,48 @@ func (c *Client) ReloadPlugins(ctx context.Context) ([]api.Plugin, error) {
 	return decode[[]api.Plugin](c, res, err)
 }
 
+// ListAutomations returns every automation, by name.
+func (c *Client) ListAutomations(ctx context.Context) ([]api.Automation, error) {
+	res, err := c.gen.ListAutomations(ctx)
+	return decode[[]api.Automation](c, res, err)
+}
+
+// GetAutomation returns an automation.
+func (c *Client) GetAutomation(ctx context.Context, name string) (api.Automation, error) {
+	res, err := c.gen.GetAutomation(ctx, name)
+	return decode[api.Automation](c, res, err)
+}
+
+// EnableAutomation is EnablePlugin for an automation.
+func (c *Client) EnableAutomation(ctx context.Context, name string, permissions []string) (api.Automation, error) {
+	res, err := c.gen.EnableAutomation(ctx, name, api.PluginEnable{Permissions: append([]string{}, permissions...)})
+	return decode[api.Automation](c, res, err)
+}
+
+// DisableAutomation stops an automation until it is enabled again.
+func (c *Client) DisableAutomation(ctx context.Context, name string) (api.Automation, error) {
+	res, err := c.gen.DisableAutomation(ctx, name)
+	return decode[api.Automation](c, res, err)
+}
+
+// ReloadAutomation loads an automation again. See EnablePlugin about failures.
+func (c *Client) ReloadAutomation(ctx context.Context, name string) (api.Automation, error) {
+	res, err := c.gen.ReloadAutomation(ctx, name)
+	return decode[api.Automation](c, res, err)
+}
+
+// ReloadAutomations loads all automations again, and returns them.
+func (c *Client) ReloadAutomations(ctx context.Context) ([]api.Automation, error) {
+	res, err := c.gen.ReloadAutomations(ctx)
+	return decode[[]api.Automation](c, res, err)
+}
+
+// ListAutomationRuns returns what automations did, newest first.
+func (c *Client) ListAutomationRuns(ctx context.Context, params api.ListAutomationRunsParams) ([]api.AutomationRun, error) {
+	res, err := c.gen.ListAutomationRuns(ctx, &params)
+	return decode[[]api.AutomationRun](c, res, err)
+}
+
 // RunScript runs a script once. That the script failed is not an error: see the
 // result.
 func (c *Client) RunScript(ctx context.Context, in api.ScriptRun) (api.ScriptResult, error) {

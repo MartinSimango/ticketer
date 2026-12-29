@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 
 	lua "github.com/yuin/gopher-lua"
@@ -17,13 +18,36 @@ const (
 )
 
 // toGo copies a value. Functions are only allowed as arguments and results
-// themselves, not inside tables.
-func toGo(v lua.LValue) (any, error) {
+// themselves, not inside tables, except that callbacks allows them as the named
+// fields of a table.
+func toGo(v lua.LValue, callbacks bool) (any, error) {
 	if fn, ok := v.(*lua.LFunction); ok {
 		return &Callback{fn}, nil
 	}
 	items := 0
-	return copyValue(v, 0, &items)
+	t, ok := v.(*lua.LTable)
+	if !callbacks || !ok {
+		return copyValue(v, 0, &items)
+	}
+	fields, plain := map[string]any{}, &lua.LTable{}
+	t.ForEach(func(k, v lua.LValue) {
+		name, named := k.(lua.LString)
+		if fn, ok := v.(*lua.LFunction); ok && named {
+			fields[string(name)] = &Callback{fn}
+		} else {
+			plain.RawSet(k, v)
+		}
+	})
+	out, err := copyValue(plain, 0, &items)
+	if len(fields) == 0 || err != nil {
+		return out, err
+	}
+	all, ok := out.(map[string]any)
+	if !ok {
+		return nil, errors.New("the table must be a list or have names, not both")
+	}
+	maps.Copy(all, fields)
+	return all, nil
 }
 
 func copyValue(v lua.LValue, depth int, items *int) (any, error) {

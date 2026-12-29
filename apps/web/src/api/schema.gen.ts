@@ -639,6 +639,155 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List automations
+         * @description The files with rules in the config directory, as they are now. Reading them runs nothing, so only those that are running have rules here.
+         */
+        get: operations["list-automations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load all automations again
+         * @description Loads the enabled automations as their files are now, and stops those whose files are gone. One that can't be loaded keeps running as it was, and its error says why.
+         */
+        post: operations["reload-automations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the automation, which is that of its file */
+                automation: components["parameters"]["AutomationName"];
+            };
+            cookie?: never;
+        };
+        /** Get an automation */
+        get: operations["get-automation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the automation, which is that of its file */
+                automation: components["parameters"]["AutomationName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grant an automation its permissions, and load it
+         * @description Only for a person who was shown the permissions: send exactly those. If the file asks for others by now, nothing changes and the answer is 409. The answer is 200 also if it is enabled but can't be loaded; see its state and error. Its rules run for what happens from now on.
+         */
+        post: operations["enable-automation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the automation, which is that of its file */
+                automation: components["parameters"]["AutomationName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop an automation at once, until it is enabled again
+         * @description Runs that wait for another try are cancelled, and what happens until it is enabled again is not made up for.
+         */
+        post: operations["disable-automation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation}/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the automation, which is that of its file */
+                automation: components["parameters"]["AutomationName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load an automation again
+         * @description Does for one automation what reloading all does. It grants nothing: one that asks for more than before stops.
+         */
+        post: operations["reload-automation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automation-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what automations did
+         * @description Newest first. To read on, pass the last run's id as before. There is a run for each event that a rule matched, or whose condition failed. The last 500 finished runs of each automation are kept, for as long as events are (30 days by default).
+         */
+        get: operations["list-automation-runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -882,7 +1031,7 @@ export interface components {
              */
             version: number;
             /**
-             * @description How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for plugins, and `script` for scripts that were run once
+             * @description How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for plugins, `automation:<name>` for automation rules, and `script` for scripts that were run once
              * @example api
              */
             origin: string;
@@ -1130,12 +1279,12 @@ export interface components {
             error_at?: components["schemas"]["Timestamp"];
         };
         /**
-         * @description tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443) or network:<host>:<port>
+         * @description tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443) or network:<host>:<port>. Automations can also have action:<name>, to run that action of a plugin
          * @example tickets:read
          */
         PluginPermission: string;
         PluginEnable: {
-            /** @description All that the plugin asks for, as the person was shown */
+            /** @description All that the plugin or automation asks for, as the person was shown */
             permissions: components["schemas"]["PluginPermission"][];
         };
         ScriptRun: {
@@ -1210,6 +1359,84 @@ export interface components {
             /** @description What the plugin's function returned, up to 64 KiB as JSON. null if nothing */
             result: unknown;
         };
+        /** @description A file with rules */
+        Automation: {
+            /**
+             * @description Unique, except that a file which takes a name in use is listed too, as failed
+             * @example triage
+             */
+            name: string;
+            /**
+             * @description The script, from the config directory. Empty if it is gone
+             * @example automations/triage.lua
+             */
+            file: string;
+            state: components["schemas"]["PluginState"];
+            /** @description What the file asks for now */
+            permissions: components["schemas"]["PluginPermission"][];
+            /** @description What the user granted when they last enabled it */
+            granted: components["schemas"]["PluginPermission"][];
+            /** @description The rules in effect, in the order of the file. Empty unless it is running */
+            rules: components["schemas"]["AutomationRule"][];
+            /** @description The last thing that went wrong since it was loaded. It can also be set while it runs, for example if a reload failed */
+            error?: string;
+            /** @description When it went wrong. Left out if the file has a mistake now, which keeps it from being enabled */
+            error_at?: components["schemas"]["Timestamp"];
+        };
+        AutomationRule: {
+            /**
+             * @description Unique in the file
+             * @example assign-bugs
+             */
+            name: string;
+            on: components["schemas"]["EventType"];
+            /**
+             * @description The action. ticket.move, ticket.update, webhook.post or one of a plugin
+             * @example ticket.update
+             */
+            run: string;
+            /**
+             * @description Why the rule can't work as things are now: it names an action, project or column that doesn't exist. It goes away when that does
+             * @example no running plugin has the action "gitlab.create_branch"
+             */
+            problem?: string;
+        };
+        /**
+         * @description running: it is at work, or was when the daemon stopped, and then starts again. retrying: it failed, and is tried again later. failed: it failed for good. cancelled: the rule was disabled, changed or removed before it was done.
+         * @enum {string}
+         */
+        AutomationRunStatus: "running" | "retrying" | "succeeded" | "failed" | "cancelled";
+        /** @description What a rule did about one event */
+        AutomationRun: {
+            /** @example 17 */
+            id: string;
+            /** @example triage */
+            automation: string;
+            /** @example assign-bugs */
+            rule: string;
+            /** @example ticket.update */
+            action: string;
+            /** @example 42 */
+            event_id: string;
+            event_type: components["schemas"]["EventType"];
+            /**
+             * @description What the event is about, such as the ticket's id
+             * @example WEB-001
+             */
+            entity_id: string;
+            status: components["schemas"]["AutomationRunStatus"];
+            /** @description How often it ended so far, well or not */
+            attempts: number;
+            created_at: components["schemas"]["Timestamp"];
+            /** @description When the last attempt began. This and the fields below are absent before one has ended */
+            last_attempt_at?: components["schemas"]["Timestamp"];
+            /** @description How long the last attempt took */
+            duration_ms?: number;
+            /** @description Start of what the action returned as JSON, at most 1 KiB. Absent if that was nothing */
+            result?: string;
+            /** @description Why the last attempt failed, or why it was cancelled */
+            error?: string;
+        };
     };
     responses: {
         /** @description The request is invalid; for validation_failed, fields names what to fix */
@@ -1248,7 +1475,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The file that says which plugins are allowed was edited by hand and isn't valid any more */
+        /** @description The file that says which plugins or automations are allowed was edited by hand and isn't valid any more */
         GrantsFileInvalid: {
             headers: {
                 [name: string]: unknown;
@@ -1295,6 +1522,8 @@ export interface components {
         WebhookID: string;
         /** @description Name of the plugin */
         PluginName: string;
+        /** @description Name of the automation, which is that of its file */
+        AutomationName: string;
     };
     requestBodies: never;
     headers: never;
@@ -2379,6 +2608,198 @@ export interface operations {
                 };
             };
             503: components["responses"]["Unavailable"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "list-automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every automation, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automation"][];
+                };
+            };
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "reload-automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every automation, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automation"][];
+                };
+            };
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "get-automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the automation, which is that of its file */
+                automation: components["parameters"]["AutomationName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automation"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "enable-automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the automation, which is that of its file */
+                automation: components["parameters"]["AutomationName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginEnable"];
+            };
+        };
+        responses: {
+            /** @description The automation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description The automation doesn't ask for these permissions, its file has a mistake, or the file with the grants isn't valid */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    "disable-automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the automation, which is that of its file */
+                automation: components["parameters"]["AutomationName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automation"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "reload-automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Name of the automation, which is that of its file */
+                automation: components["parameters"]["AutomationName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automation"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GrantsFileInvalid"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "list-automation-runs": {
+        parameters: {
+            query?: {
+                /** @description Only runs of this automation. It need not exist any more */
+                automation?: string;
+                /** @description Only runs of rules with this name */
+                rule?: string;
+                status?: components["schemas"]["AutomationRunStatus"];
+                /** @description Only runs before the one with this id */
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRun"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             default: components["responses"]["Error"];
         };
     };

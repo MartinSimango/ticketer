@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -29,14 +30,15 @@ func routes(t *testing.T, pluginTimeout time.Duration) (http.Handler, *testsuppo
 	sender := webhooks.NewSender(s, client, "test", time.Hour)
 	plugins := testsupport.NewPlugins(t, s, pluginTimeout)
 	return handler.NewHandler(handler.Services{
-		Projects: service.NewProjectService(s),
-		Columns:  service.NewColumnService(s),
-		Tickets:  service.NewTicketService(s),
-		Settings: service.NewSettingsService(cfg),
-		Events:   service.NewEventService(s),
-		Webhooks: service.NewWebhookService(s, client, sender),
-		Plugins:  plugins.Service,
-		Actions:  plugins.Actions,
+		Projects:    service.NewProjectService(s),
+		Columns:     service.NewColumnService(s),
+		Tickets:     service.NewTicketService(s),
+		Settings:    service.NewSettingsService(cfg),
+		Events:      service.NewEventService(s),
+		Webhooks:    service.NewWebhookService(s, client, sender),
+		Plugins:     plugins.Service,
+		Actions:     plugins.Actions,
+		Automations: plugins.Automations,
 	}, s).Routes(), plugins
 }
 
@@ -49,11 +51,16 @@ func TestEndpoints(t *testing.T) {
 		ticketer.action.register("a.title", function(ticket, config) return { title = ticket.title, add = config.add } end)
 		ticketer.action.register("a.fail", function() return nil, "it can't" end)`)
 	plugins.Write(t, "broken", `x = = 1`)
+	testsupport.WriteFile(t, filepath.Join(plugins.Dir, "automations", "f.lua"), `
+		ticketer.permissions{ "tickets:read", "tickets:write", "action:a.title" }
+		ticketer.automation{ name = "one", on = "ticket.created", when = { type = "bug" }, run = "ticket.update", config = { assignee = "ada" } }
+		ticketer.automation{ name = "two", on = "ticket.moved", when = { to = "done" }, run = "a.title" }`)
 	const P, C, T = "/api/v1/projects", "/api/v1/projects/WEB/columns", "/api/v1/tickets"
 	const S = "/api/v1/settings"
 	const E = "/api/v1/events"
 	const W = "/api/v1/webhooks"
 	const L, A, R = "/api/v1/plugins", "/api/v1/actions", "/api/v1/scripts/run"
+	const M, H = "/api/v1/automations", "/api/v1/automation-runs"
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusGone) }))
 	defer receiver.Close()
 	for _, tc := range []struct {
@@ -186,6 +193,25 @@ func TestEndpoints(t *testing.T) {
 		{"POST", L + "/a/disable", "", 200, `{"name":"a","state":"disabled"}`},
 		{"POST", L + "/nope/disable", "", 404, `{"code":"not_found"}`},
 		{"POST", A + "/a.title/run", `{"ticket":"NEW-001"}`, 404, `{"message":"Action not found: a.title"}`},
+
+		{"GET", M, "", 200, `[{"name":"f","file":"automations/f.lua","state":"disabled","permissions":["action:a.title","tickets:read","tickets:write"],"granted":[],"rules":[]}]`},
+		{"GET", M + "/nope", "", 404, `{"code":"not_found","message":"Automation not found: nope"}`},
+		{"POST", M + "/f/enable", `{}`, 400, `{"fields":[{"field":"permissions"}]}`},
+		{"POST", M + "/f/enable", `{"permissions":["action:ticket.move"]}`, 400, `{"fields":[{"field":"permissions"}]}`},
+		{"POST", M + "/f/enable", `{"permissions":["tickets:read"]}`, 409, `{"code":"conflict"}`},
+		{"POST", M + "/nope/enable", `{"permissions":[]}`, 404, `{"code":"not_found"}`},
+		{"POST", M + "/f/enable", `{"permissions":["tickets:read","tickets:write","action:a.title"]}`, 200,
+			`{"state":"running","rules":[{"name":"one","on":"ticket.created","run":"ticket.update"},{"name":"two","on":"ticket.moved","run":"a.title","problem":"no running plugin has the action \"a.title\""}]}`},
+		{"POST", L + "/a/enable", `{"permissions":["tickets:read"]}`, 200, `{"state":"running"}`},
+		{"GET", M + "/f", "", 200, `{"name":"f","state":"running","rules":[{"name":"one"},{"name":"two"}]}`},
+		{"POST", M + "/f/reload", "", 200, `{"state":"running"}`},
+		{"POST", M + "/nope/reload", "", 404, `{"code":"not_found"}`},
+		{"POST", M + "/reload", "", 200, `[{"name":"f","state":"running"}]`},
+		{"GET", H, "", 200, `[]`},
+		{"GET", H + "?automation=f&rule=one&status=failed&before=9&limit=5", "", 200, `[]`},
+		{"GET", H + "?limit=0&status=nope&before=x", "", 400, `{"fields":[{"field":"before"},{"field":"status"},{"field":"limit"}]}`},
+		{"POST", M + "/f/disable", "", 200, `{"name":"f","state":"disabled","rules":[]}`},
+		{"POST", M + "/nope/disable", "", 404, `{"code":"not_found"}`},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()

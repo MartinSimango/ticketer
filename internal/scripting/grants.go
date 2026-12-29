@@ -26,34 +26,32 @@ func (g grant) allows(f found) bool {
 	return g.Enabled && g.File == f.file && covers(g.Permissions, f.permissions)
 }
 
-// grantsFile is the content of plugins.json: the grants by plugin name.
-type grantsFile struct {
-	Plugins map[string]grant `json:"plugins"`
-}
+// grantsFile is the content of the file: the grants by name, under Kind.dir.
+type grantsFile map[string]map[string]grant
 
 // readGrants reads the file. One that is missing has no grants; one that can't
 // be understood is an error, so it is never taken for no grants and replaced.
-func readGrants(path string) (map[string]grant, error) {
+func (k Kind) readGrants(path string) (map[string]grant, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]grant{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading which plugins are allowed: %w", err)
+		return nil, fmt.Errorf("reading which %ss are allowed: %w", k.noun, err)
 	}
 	var file grantsFile
 	if err := json.Unmarshal(b, &file); err != nil {
-		return nil, fmt.Errorf("the file %q, which says which plugins are allowed, is not valid (%w). Correct it, or delete it to disable all plugins", path, err)
+		return nil, fmt.Errorf("the file %q, which says which %[2]ss are allowed, is not valid (%[3]w). Correct it, or delete it to disable all %[2]ss", path, k.noun, err)
 	}
-	if file.Plugins == nil {
-		file.Plugins = map[string]grant{}
+	if file[k.dir] == nil {
+		return map[string]grant{}, nil
 	}
-	return file.Plugins, nil
+	return file[k.dir], nil
 }
 
-func writeGrants(path string, grants map[string]grant) error {
-	if err := config.WriteJSON(path, grantsFile{grants}); err != nil {
-		return fmt.Errorf("saving which plugins are allowed: %w", err)
+func (k Kind) writeGrants(path string, grants map[string]grant) error {
+	if err := config.WriteJSON(path, grantsFile{k.dir: grants}); err != nil {
+		return fmt.Errorf("saving which %ss are allowed: %w", k.noun, err)
 	}
 	return nil
 }

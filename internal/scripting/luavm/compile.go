@@ -323,44 +323,66 @@ func (r rewriter) concat(e *ast.StringConcatOpExpr) ast.Expr {
 // statement of the script, and its values constants. It returns nil if the
 // script starts with something else.
 func Declaration(file string, src []byte, name string) (map[string]any, error) {
-	stmts, err := parseSource(file, src)
-	if err != nil || len(stmts) == 0 {
+	table, fail, err := declaration(file, src, name)
+	if err != nil || table == nil {
 		return nil, err
-	}
-	stmt, ok := stmts[0].(*ast.FuncCallStmt)
-	if !ok {
-		return nil, nil
-	}
-	call, ok := stmt.Expr.(*ast.FuncCallExpr)
-	if !ok || call.Func == nil || dottedName(call.Func) != name {
-		return nil, nil
-	}
-	fail := func(at ast.PositionHolder, what string) error {
-		return newError(fmt.Sprintf("%s:%d: %s", file, max(at.Line(), stmt.Line()), what))
-	}
-	if len(call.Args) != 1 {
-		return nil, fail(call, name+" takes one table")
-	}
-	table, ok := call.Args[0].(*ast.TableExpr)
-	if !ok {
-		return nil, fail(call, name+" takes a table written out in place")
 	}
 	out := map[string]any{}
 	for _, f := range table.Fields {
 		key, ok := f.Key.(*ast.StringExpr)
 		if !ok {
-			return nil, fail(call, name+" takes a table of named fields")
+			return nil, fail(name + " takes a table of named fields")
 		}
 		if _, ok := out[key.Value]; ok {
-			return nil, fail(call, fmt.Sprintf("%s: %q is given twice", name, key.Value))
+			return nil, fail(fmt.Sprintf("%s: %q is given twice", name, key.Value))
 		}
 		v, ok := constant(f.Value, true)
 		if !ok {
-			return nil, fail(call, fmt.Sprintf("%s: %q must be a text or a list of texts, written out, since it is read without running the script", name, key.Value))
+			return nil, fail(fmt.Sprintf("%s: %q must be a text or a list of texts, written out, since it is read without running the script", name, key.Value))
 		}
 		out[key.Value] = v
 	}
 	return out, nil
+}
+
+// ListDeclaration is Declaration for a function that takes a list of texts.
+func ListDeclaration(file string, src []byte, name string) ([]any, error) {
+	table, fail, err := declaration(file, src, name)
+	if err != nil || table == nil {
+		return nil, err
+	}
+	list, ok := constant(table, true)
+	if !ok {
+		return nil, fail(name + " takes a list of texts, written out, since it is read without running the script")
+	}
+	return list.([]any), nil
+}
+
+// declaration finds the table that a script starts with, or nil. fail makes an
+// error about it.
+func declaration(file string, src []byte, name string) (table *ast.TableExpr, fail func(string) error, err error) {
+	stmts, err := parseSource(file, src)
+	if err != nil || len(stmts) == 0 {
+		return nil, nil, err
+	}
+	stmt, ok := stmts[0].(*ast.FuncCallStmt)
+	if !ok {
+		return nil, nil, nil
+	}
+	call, ok := stmt.Expr.(*ast.FuncCallExpr)
+	if !ok || call.Func == nil || dottedName(call.Func) != name {
+		return nil, nil, nil
+	}
+	fail = func(what string) error {
+		return newError(fmt.Sprintf("%s:%d: %s", file, max(call.Line(), stmt.Line()), what))
+	}
+	if len(call.Args) != 1 {
+		return nil, nil, fail(name + " takes one table")
+	}
+	if table, ok = call.Args[0].(*ast.TableExpr); !ok {
+		return nil, nil, fail(name + " takes a table written out in place")
+	}
+	return table, fail, nil
 }
 
 // constant is the value of a literal, or of a list of them.

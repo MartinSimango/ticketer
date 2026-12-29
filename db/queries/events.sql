@@ -59,3 +59,7 @@ WHERE c.name = ?;
 DELETE FROM events
 WHERE events.id < sqlc.arg(before)
   AND events.id < COALESCE((SELECT MIN(r.id) FROM events r WHERE r.created_at >= sqlc.arg(since)), sqlc.arg(before));
+
+-- name: DeleteEventConsumer :exec
+-- With its failures.
+DELETE FROM event_consumers WHERE name = ?;

@@ -78,7 +78,8 @@ type Function struct {
 	// checks with Plugin.Require or RequireNetwork.
 	Permission string
 	// Lasting marks one that has the plugin called later, such as by a timer. A
-	// script that runs once can't use it.
+	// script that runs once can't use it. The fields of a table that it is given
+	// can be functions too.
 	Lasting bool
 	Call    func(ctx context.Context, args []any) ([]any, error)
 }
@@ -95,6 +96,7 @@ func Raise(err error) error { return luavm.Raise(err) }
 // Plugin is one loaded version of a plugin, or a script that runs once. A
 // goroutine of its own runs its script, one call at a time.
 type Plugin struct {
+	kind        Kind
 	name        string
 	origin      string // of what it changes
 	once        bool   // it is a script that runs once
@@ -139,6 +141,7 @@ type output interface {
 
 // setup is what a Plugin is made of.
 type setup struct {
+	kind        Kind // Plugins by default
 	name        string
 	once        bool
 	permissions []string
@@ -164,8 +167,11 @@ type call struct {
 // loading until loading is set to false, which must happen between two calls.
 // Whoever makes one must stop it.
 func newPlugin(s setup) *Plugin {
+	if s.kind.noun == "" {
+		s.kind = Plugins
+	}
 	p := &Plugin{
-		name: s.name, origin: "plugin:" + s.name, once: s.once, permissions: s.permissions, limits: s.limits, log: s.log,
+		kind: s.kind, name: s.name, origin: s.kind.Origin(s.name), once: s.once, permissions: s.permissions, limits: s.limits, log: s.log,
 		calls:   make(chan *call, s.limits.Queue),
 		retired: make(chan struct{}),
 		gone:    make(chan struct{}),
@@ -176,7 +182,7 @@ func newPlugin(s setup) *Plugin {
 		p.origin = events.OriginScript
 	}
 	if p.log == nil {
-		p.log = newScriptLog(s.name)
+		p.log = newScriptLog(s.kind.noun, s.name)
 	}
 	if p.failed == nil {
 		p.failed = func(*Plugin, string, bool) {}
@@ -190,9 +196,11 @@ func newPlugin(s setup) *Plugin {
 	if opts.Functions == nil {
 		opts.Functions = map[string]luavm.Function{}
 	}
+	opts.TakesCallbacks = map[string]bool{}
 	for _, api := range s.apis {
 		for _, fn := range api(p) {
 			opts.Functions[fn.Name] = p.function(fn)
+			opts.TakesCallbacks[fn.Name] = fn.Lasting
 		}
 	}
 	p.state = luavm.New(opts)
@@ -203,6 +211,24 @@ func newPlugin(s setup) *Plugin {
 // Name is the plugin's name. It is unique among the running plugins. A script
 // that runs once is called "script".
 func (p *Plugin) Name() string { return p.name }
+
+// Origin is what events say about what the plugin changes.
+func (p *Plugin) Origin() string { return p.origin }
+
+// Cancelled is closed when the plugin has to end at once, without waiting for
+// what it is doing, and when it has ended.
+func (p *Plugin) Cancelled() <-chan struct{} { return p.ctx.Done() }
+
+// Retired reports whether the plugin takes no more calls. After a failure that
+// stops it, that is so before the call returns.
+func (p *Plugin) Retired() bool {
+	select {
+	case <-p.retired:
+		return true
+	default:
+		return false
+	}
+}
 
 // WhileRunning runs start when this version of the plugin takes over, after
 // its script has run and the previous version has ended, and stop when it
@@ -224,7 +250,7 @@ func (p *Plugin) whileRunning(ready func() error, start func(ctx context.Context
 		return errOnce("this")
 	}
 	if !p.loading {
-		return Raise(errors.New("this can only be used while the plugin is loaded, not later in a function"))
+		return Raise(errors.New("this can only be used while the " + p.kind.noun + " is loaded, not later in a function"))
 	}
 	p.hooks = append(p.hooks, hook{ready, start, stop})
 	return nil
@@ -283,7 +309,11 @@ func (p *Plugin) missing(permission string) error {
 	if p.once {
 		return Raise(fmt.Errorf("the script has no permission %q: run it with --allow %s", permission, permission))
 	}
-	return Raise(fmt.Errorf("the plugin %q has no permission %q: add it to permissions in ticketer.plugin{...} at the top of the plugin, then enable the plugin again", p.name, permission))
+	where := "permissions in " + p.kind.declare
+	if p.kind.listed {
+		where = p.kind.declare
+	}
+	return Raise(fmt.Errorf("the %[1]s %[2]q has no permission %[3]q: add it to %[4]s{...} at the top of the %[1]s, then enable the %[1]s again", p.kind.noun, p.name, permission, where))
 }
 
 // function adds what every Function has: the permission, and callbacks that
@@ -299,8 +329,15 @@ func (p *Plugin) function(fn Function) luavm.Function {
 			}
 		}
 		for i, arg := range args {
-			if cb, ok := arg.(*luavm.Callback); ok {
-				args[i] = &Callback{p, cb}
+			switch arg := arg.(type) {
+			case *luavm.Callback:
+				args[i] = &Callback{p, arg}
+			case map[string]any:
+				for key, value := range arg {
+					if cb, ok := value.(*luavm.Callback); ok {
+						arg[key] = &Callback{p, cb}
+					}
+				}
 			}
 		}
 		return fn.Call(ctx, args)

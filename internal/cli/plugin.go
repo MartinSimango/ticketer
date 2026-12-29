@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/MartinSimango/ticketer/internal/client"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 )
 
@@ -33,7 +34,9 @@ func (a *app) pluginCommand() *cobra.Command {
   ticketer plugin enable notify --allow tickets:read --allow network:hooks.example.com`,
 		Args:              arguments("plugin"),
 		ValidArgsFunction: completeArgs(a.completePlugin),
-		RunE:              a.enablePlugin,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.enableScript(cmd, "plugin", args[0], (*client.Client).GetPlugin, (*client.Client).EnablePlugin)
+		},
 	}
 	enable.Flags().StringSlice("allow", nil, "don't ask, and grant this `permission`; repeat it for each one the plugin asks for, or use none if it asks for nothing")
 	completeFlag(enable, "allow", a.completePluginPermission)
@@ -59,12 +62,7 @@ func (a *app) pluginCommand() *cobra.Command {
 			Short: "Load a plugin again after changing it, or all of them",
 			Long: "Load a plugin again after changing it, or all of them. One that can't be loaded\n" +
 				"goes on as it was. It exits with 1 if something is wrong with a plugin.",
-			Args: func(cmd *cobra.Command, args []string) error {
-				if len(args) == 0 {
-					return nil
-				}
-				return arguments("plugin")(cmd, args)
-			},
+			Args:              atMostOne("plugin"),
 			ValidArgsFunction: completeArgs(a.completePlugin),
 			RunE:              a.reloadPlugins,
 		},
@@ -124,7 +122,11 @@ func permissionList(permissions []string) string {
 	return strings.Join(permissions, ", ")
 }
 
-func (a *app) enablePlugin(cmd *cobra.Command, args []string) error {
+// enableScript enables a plugin, or an automation as one.
+func (a *app) enableScript(cmd *cobra.Command, noun, name string,
+	get func(*client.Client, context.Context, string) (api.Plugin, error),
+	enable func(*client.Client, context.Context, string, []string) (api.Plugin, error),
+) error {
 	c, err := a.client(cmd)
 	if err != nil {
 		return err
@@ -137,7 +139,7 @@ func (a *app) enablePlugin(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	} else {
-		p, err := c.GetPlugin(cmd.Context(), args[0])
+		p, err := get(c, cmd.Context(), name)
 		if err != nil {
 			return err
 		}
@@ -150,22 +152,22 @@ func (a *app) enablePlugin(cmd *cobra.Command, args []string) error {
 			if len(permissions) > 0 {
 				flags = " --allow " + strings.Join(permissions, " --allow ")
 			}
-			return &usageError{fmt.Sprintf("there is no terminal to ask on. The plugin %s asks for %s. If that is all right, add%s",
-				p.Name, permissionList(permissions), flags)}
+			return &usageError{fmt.Sprintf("there is no terminal to ask on. The %s %s asks for %s. If that is all right, add%s",
+				noun, p.Name, permissionList(permissions), flags)}
 		}
-		a.showPermissions(p)
+		a.showPermissions(noun, p)
 		if !a.agrees("Enable it?") {
-			return errors.New("the plugin was not enabled")
+			return errors.New("the " + noun + " was not enabled")
 		}
 	}
-	p, err := c.EnablePlugin(cmd.Context(), args[0], permissions)
+	p, err := enable(c, cmd.Context(), name, permissions)
 	if err != nil {
 		return err
 	}
-	if err := a.say("Enabled the plugin %s. It may: %s", p.Name, permissionList(p.Granted)); err != nil {
+	if err := a.say("Enabled the %s %s. It may: %s", noun, p.Name, permissionList(p.Granted)); err != nil {
 		return err
 	}
-	return pluginProblem(p)
+	return scriptProblem(noun, p)
 }
 
 // allowed reads --allow. An empty value is likely a script's unset variable.
@@ -191,8 +193,8 @@ func allowed(cmd *cobra.Command) ([]string, error) {
 }
 
 // showPermissions tells a person, on stderr, what they are about to grant.
-func (a *app) showPermissions(p api.Plugin) {
-	fmt.Fprintf(a.errOut, "The plugin %s, %s,", cleanLine(p.Name), cleanLine(p.File))
+func (a *app) showPermissions(noun string, p api.Plugin) {
+	fmt.Fprintf(a.errOut, "The %s %s, %s,", noun, cleanLine(p.Name), cleanLine(p.File))
 	if len(p.Permissions) == 0 {
 		fmt.Fprintln(a.errOut, " asks for no permissions. It can only write to the log.")
 	} else {
@@ -215,6 +217,9 @@ func explainPermission(permission string) string {
 		return "read all projects and their columns, and see each change to them"
 	case "projects:write":
 		return "change projects and their columns"
+	}
+	if action, ok := strings.CutPrefix(permission, "action:"); ok {
+		return "run the action " + action + ", which can do all that you granted its plugin"
 	}
 	host, ok := strings.CutPrefix(permission, "network:")
 	if !ok {
@@ -251,7 +256,7 @@ func (a *app) reloadPlugins(cmd *cobra.Command, args []string) error {
 		if err := a.say("The plugin %s is now: %s", p.Name, stateText(p.State)); err != nil {
 			return err
 		}
-		return pluginProblem(p)
+		return scriptProblem("plugin", p)
 	}
 	plugins, err := c.ReloadPlugins(cmd.Context())
 	if err != nil {
@@ -261,22 +266,22 @@ func (a *app) reloadPlugins(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	for _, p := range plugins {
-		if err := pluginProblem(p); err != nil {
+		if err := scriptProblem("plugin", p); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// pluginProblem is what is wrong with a plugin, if anything.
-func pluginProblem(p api.Plugin) error {
+// scriptProblem is what is wrong with a plugin or an automation, if anything.
+func scriptProblem(noun string, p api.Plugin) error {
 	switch {
 	case p.State == api.PluginNeedsPermission:
-		return fmt.Errorf(`the plugin %s asks for something you didn't grant, so it doesn't run. "ticketer plugin enable %s" shows what`, p.Name, p.Name)
+		return fmt.Errorf(`the %[1]s %[2]s asks for something you didn't grant, so it doesn't run. "ticketer %[1]s enable %[2]s" shows what`, noun, p.Name)
 	case p.Error != nil && p.State == api.PluginRunning:
-		return fmt.Errorf("the plugin %s has a problem, but is still running: %s", p.Name, *p.Error)
+		return fmt.Errorf("the %s %s has a problem, but is still running: %s", noun, p.Name, *p.Error)
 	case p.Error != nil:
-		return fmt.Errorf("the plugin %s doesn't run: %s", p.Name, *p.Error)
+		return fmt.Errorf("the %s %s doesn't run: %s", noun, p.Name, *p.Error)
 	}
 	return nil
 }

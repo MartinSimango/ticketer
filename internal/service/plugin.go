@@ -54,10 +54,7 @@ func (s *PluginService) Get(name string) (*api.Plugin, error) {
 // Enable grants a plugin the permissions that the user was shown, and loads it.
 // If it asks for others, nothing changes.
 func (s *PluginService) Enable(ctx context.Context, name string, in api.PluginEnable) (*api.Plugin, error) {
-	if in.Permissions == nil {
-		return nil, NewValidationError(FieldError{"permissions", "permissions is required: name all that the plugin asks for"})
-	}
-	if err := checkPermissions(in.Permissions); err != nil {
+	if err := checkPermissions(scripting.Plugins, in.Permissions); err != nil {
 		return nil, err
 	}
 	return onePlugin(name)(s.plugins.Enable(ctx, name, in.Permissions))
@@ -105,7 +102,7 @@ func (s *PluginService) Run(ctx context.Context, in api.ScriptRun) (*api.ScriptR
 	var permissions []string
 	if in.Permissions != nil {
 		var err error
-		if permissions, err = scripting.NormalizePermissions(*in.Permissions); err != nil {
+		if permissions, err = scripting.Plugins.NormalizePermissions(*in.Permissions); err != nil {
 			invalid = append(invalid, FieldError{"permissions", err.Error()})
 		}
 	}
@@ -139,8 +136,12 @@ func toLogLevel(l slog.Level) api.ScriptMessageLevel {
 	return api.LogInfo
 }
 
-func checkPermissions(permissions []string) error {
-	if _, err := scripting.NormalizePermissions(permissions); err != nil {
+// checkPermissions checks what a person wants to grant.
+func checkPermissions(kind scripting.Kind, permissions []string) error {
+	if permissions == nil {
+		return NewValidationError(FieldError{"permissions", "permissions is required: name all that it asks for"})
+	}
+	if _, err := kind.NormalizePermissions(permissions); err != nil {
 		return NewValidationError(FieldError{"permissions", err.Error()})
 	}
 	return nil

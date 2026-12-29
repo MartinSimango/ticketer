@@ -19,15 +19,16 @@ import (
 
 // Services are what the handlers call. Each new domain adds one.
 type Services struct {
-	Projects *service.ProjectService
-	Columns  *service.ColumnService
-	Tickets  *service.TicketService
-	Settings *service.SettingsService
-	Events   *service.EventService
-	Webhooks *service.WebhookService
-	Streams  *service.EventStreamService
-	Plugins  *service.PluginService
-	Actions  *service.ActionService
+	Projects    *service.ProjectService
+	Columns     *service.ColumnService
+	Tickets     *service.TicketService
+	Settings    *service.SettingsService
+	Events      *service.EventService
+	Webhooks    *service.WebhookService
+	Streams     *service.EventStreamService
+	Plugins     *service.PluginService
+	Automations *service.AutomationService
+	Actions     *service.ActionService
 	// Instance is the running daemon, for /health.
 	Instance daemon.Instance
 }

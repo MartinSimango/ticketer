@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MartinSimango/ticketer/internal/automation"
 	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/safehttp"
 	"github.com/MartinSimango/ticketer/internal/scripting"
@@ -51,6 +52,8 @@ type fixture struct {
 	tickets    *service.TicketService
 	history    *service.EventService
 	actions    *scripting.Actions
+	files      *scripting.Manager // the automations
+	automation *service.AutomationService
 	dir        string // the config directory
 
 	mu    sync.Mutex
@@ -86,6 +89,7 @@ func (f *fixture) start(opts safehttp.Options) {
 		opts.Timeout = luaapi.HTTPTimeout
 	}
 	f.dispatcher = events.NewDispatcher(f.store, month)
+	runner := automation.NewRunner(f.store, f.dispatcher)
 	require.NoError(f, f.dispatcher.Start(f.Context()))
 	f.actions = &scripting.Actions{}
 	lua := luaapi.New(luaapi.Services{
@@ -96,10 +100,21 @@ func (f *fixture) start(opts safehttp.Options) {
 		Dir: f.dir, GrantsPath: filepath.Join(filepath.Dir(f.dir), "plugins.json"), APIs: []scripting.API{lua, f.api},
 		Limits: scripting.Limits{Timeout: time.Minute},
 	})
+	f.files = scripting.NewManager(scripting.Options{
+		Kind: scripting.Automations, Dir: f.dir, GrantsPath: filepath.Join(filepath.Dir(f.dir), "automations.json"),
+		APIs: []scripting.API{luaapi.NewForAutomations(luaapi.Services{
+			Projects: f.projects, Columns: f.columns, Tickets: f.tickets, Actions: f.actions, Plugins: f.manager,
+			HTTP: safehttp.New(opts), UserAgent: "Ticketer/test",
+		}, runner), f.api},
+		Limits: scripting.Limits{Timeout: time.Minute}, Forget: runner.Forget,
+	})
+	f.automation = service.NewAutomationService(f.store, f.files, runner, f.actions, f.manager)
 	f.manager.Start(f.Context())
+	f.files.Start(f.Context())
 }
 
 func (f *fixture) halt() {
+	f.files.Stop()
 	f.manager.Stop()
 	f.dispatcher.Stop()
 }

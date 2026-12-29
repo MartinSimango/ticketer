@@ -16,20 +16,35 @@ const (
 	ProjectsWrite = "projects:write"
 
 	networkPrefix = "network:"
+	// actionPrefix comes before the name of an action, for Automations.
+	actionPrefix = "action:"
 )
+
+// ActionPermission is the permission to run an action of a plugin.
+func ActionPermission(name string) string { return actionPrefix + name }
 
 // NormalizePermissions checks permissions, and returns them sorted, each once
 // and in one spelling, so that they can be compared as text.
-func NormalizePermissions(list []string) ([]string, error) {
+func (k Kind) NormalizePermissions(list []string) ([]string, error) {
 	out := make([]string, 0, len(list))
 	for _, p := range list {
 		switch p {
 		case TicketsRead, TicketsWrite, ProjectsRead, ProjectsWrite:
 		default:
+			if name, ok := strings.CutPrefix(p, actionPrefix); ok && k.actions {
+				if err := CheckActionName(name); err != nil {
+					return nil, fmt.Errorf("permission %q: %w", p, err)
+				}
+				break
+			}
 			host, ok := strings.CutPrefix(p, networkPrefix)
 			if !ok {
-				return nil, fmt.Errorf("there is no permission %q; there are %s, %s, %s, %s and network:<host>",
-					p, TicketsRead, TicketsWrite, ProjectsRead, ProjectsWrite)
+				others := "network:<host>"
+				if k.actions {
+					others = "action:<name>, " + others
+				}
+				return nil, fmt.Errorf("there is no permission %q; there are %s, %s, %s, %s and %s",
+					p, TicketsRead, TicketsWrite, ProjectsRead, ProjectsWrite, others)
 			}
 			host, err := normalizeHost(host)
 			if err != nil {

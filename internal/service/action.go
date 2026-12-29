@@ -12,8 +12,6 @@ import (
 )
 
 const (
-	// maxActionConfig is the size limit of an action's config, in bytes of JSON.
-	maxActionConfig = 64 << 10
 	// actionTimeout includes the time that an action waits for others of the
 	// plugin. It is less than clients wait for an answer.
 	actionTimeout = 25 * time.Second
@@ -49,8 +47,8 @@ func (s *ActionService) Run(ctx context.Context, name string, in api.ActionRun) 
 	var config map[string]any
 	if in.Config != nil {
 		config = *in.Config
-		if b, err := json.Marshal(config); err != nil || len(b) > maxActionConfig {
-			return nil, NewValidationError(FieldError{"config", fmt.Sprintf("config is larger than %d KiB", maxActionConfig>>10)})
+		if b, err := json.Marshal(config); err != nil || len(b) > scripting.MaxActionConfig {
+			return nil, NewValidationError(FieldError{"config", fmt.Sprintf("config is larger than %d KiB", scripting.MaxActionConfig>>10)})
 		}
 	}
 	action, err := s.find(name)

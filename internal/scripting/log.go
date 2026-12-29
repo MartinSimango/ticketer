@@ -20,19 +20,20 @@ const (
 // it may hold ticket contents; nothing else in the log does. Only the plugin's
 // goroutine uses it.
 type scriptLog struct {
-	plugin  string
+	noun    string // of its Kind
+	name    string
 	tokens  float64
 	updated time.Time
 	dropped int
 }
 
-func newScriptLog(plugin string) *scriptLog {
-	return &scriptLog{plugin: plugin, tokens: logBurst, updated: time.Now()}
+func newScriptLog(noun, name string) *scriptLog {
+	return &scriptLog{noun: noun, name: name, tokens: logBurst, updated: time.Now()}
 }
 
 func (l *scriptLog) write(level slog.Level, message string) {
 	if l.allow() {
-		slog.Log(context.Background(), level, "plugin: "+luavm.Truncate(message, maxLogMessage), "plugin", l.plugin)
+		slog.Log(context.Background(), level, l.noun+": "+luavm.Truncate(message, maxLogMessage), l.noun, l.name)
 	}
 }
 
@@ -53,7 +54,7 @@ func (l *scriptLog) allow() bool {
 // flush says how much was left out since the last message.
 func (l *scriptLog) flush() {
 	if l.dropped > 0 {
-		slog.Warn("a plugin logged too much, some messages were dropped", "plugin", l.plugin, "count", l.dropped)
+		slog.Warn("a script logged too much, some messages were dropped", l.noun, l.name, "count", l.dropped)
 		l.dropped = 0
 	}
 }

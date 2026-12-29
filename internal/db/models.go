@@ -4,6 +4,23 @@
 
 package db
 
+type AutomationRun struct {
+	ID            int64
+	Automation    string
+	Rule          string
+	Action        string
+	EventID       int64
+	EventType     string
+	EntityID      string
+	Status        string
+	Attempts      int64
+	CreatedAt     string
+	LastAttemptAt *string
+	DurationMs    *int64
+	Result        string
+	Error         string
+}
+
 type Column struct {
 	ID        int64
 	ProjectID string

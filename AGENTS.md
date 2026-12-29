@@ -32,7 +32,8 @@ internal/
   mcp/              MCP tools at /mcp, and the stdio bridge (`ticketer mcp`)
   webhooks/         queues events for webhooks, sends and retries them, keeps the log
   scripting/        Lua plugins: files, permissions, loading, reloading, limits
-  scripting/luaapi/ what plugins can call: events, tickets, projects, columns, timers, actions, HTTP
+  scripting/luaapi/ what plugins can call: events, tickets, projects, columns, timers, actions, HTTP; and what rules can
+  automation/       runs automation rules for events, and keeps their history
   scripting/luavm/  the sandbox; the only package that imports the Lua engine
   safehttp/         HTTP client for addresses that users and scripts choose
   importer/         `ticketer import`: copies the old tickets.db, read-only
@@ -49,6 +50,7 @@ internal/
   safetext/         makes text of others safe to print in a terminal
   testsupport/      test helpers: NewStore opens a fresh database, StartInTerminal runs a program in a pseudo-terminal
 docs/lua.md         the plugins' documentation, for those who write them
+docs/automations.md the same for automation rules
 docs/migrate.md     how to move from the old app to this one, and back
 assets/             the logo, which the icons in apps/web and src-tauri are made from
 apps/web/           the web UI: Vite, React Router, Tailwind; its own pnpm project
@@ -137,6 +139,17 @@ Every change writes its event in the same transaction, so there is never one wit
 - **The sandbox is an allow-list** (`lib.go`). A function of the engine may only be added if it can be interrupted, or its work is bounded: a call can only be stopped between two instructions. A Go stack overflow kills the daemon, so bound every recursion that a script controls. `TestSandbox_OnlyKnownGlobals` lists all there is; attacks go in `TestTimeout` and `TestLimits`.
 - `luavm` changes the syntax tree to avoid mistakes of the engine; `compile.go` says which. After an update of gopher-lua, check that they are still needed.
 - Tests set `TICKETER_CONFIG_DIR` or `Options.Dir` to a temporary directory. Never use `~/.config/ticketer`.
+
+## Automations
+
+`docs/automations.md` says what rules can do; keep it true. The files in `automations/` are run by a second `scripting.Manager`, with `Kind: scripting.Automations`. So the sandbox, limits and reloading are those of plugins, and so are the grants, in `config/automations.json`. `luaapi.NewForAutomations` turns each `ticketer.automation{...}` into an `automation.Rule`, and `automation.Runner` runs those.
+
+- **A rule must not get around the grants.** What it needs is checked when it is read: the event's permission, `tickets:write`, the host, or `action:<name>`. A condition only gets functions that read. Like `PluginService`, `service.AutomationService` must never get into `mcp.Services`.
+- **`automation_runs` is what keeps a rule from running twice,** not only the history. The runs for an event are stored before the first action starts; when the event comes again, only those that aren't done are run. So never delete a run whose event can still come: see `DeleteOldAutomationRuns`.
+- **An error of `Rule.Run`** is for the user, and goes to the database. Mark it with `events.Permanent` if a retry can't help. Neither it nor a result may be logged, nor returned to the dispatcher. That is also why this `Kind` is `quiet`.
+- What a rule names but can't be known while it loads (actions of plugins, projects, columns) is not an error then. `AutomationService` checks it each time somebody looks.
+- `Options.Forget` is called when a file is disabled or gone, and before it is enabled again. Then its place in the event log goes too, unlike that of a plugin.
+- A new built-in action goes in `luaapi/automation.go`, with a row in the table of actions.
 
 ## CLI
 

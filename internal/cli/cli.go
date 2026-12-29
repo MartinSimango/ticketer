@@ -94,7 +94,7 @@ func (a *app) root() *cobra.Command {
 	}
 	root.SetHelpCommand(help)
 	root.AddCommand(
-		a.ticketCommand(), a.projectCommand(), a.columnCommand(), a.labelCommand(), a.webhookCommand(), a.pluginCommand(), a.runCommand(), a.tuiCommand(), a.openCommand(),
+		a.ticketCommand(), a.projectCommand(), a.columnCommand(), a.labelCommand(), a.webhookCommand(), a.pluginCommand(), a.automationCommand(), a.runCommand(), a.tuiCommand(), a.openCommand(),
 		a.daemonCommand(), a.linkCommand(),
 		&cobra.Command{
 			Use:   "serve",
@@ -188,6 +188,16 @@ func arguments(names ...string) cobra.PositionalArgs {
 			}
 		}
 		return nil
+	}
+}
+
+// atMostOne is arguments for one that can be left out.
+func atMostOne(name string) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return nil
+		}
+		return arguments(name)(cmd, args)
 	}
 }
 

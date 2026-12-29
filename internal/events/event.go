@@ -108,7 +108,8 @@ func (e permanentError) Unwrap() error { return e.error }
 // Permanent marks a Consumer's error as one that a retry won't fix.
 func Permanent(err error) error { return permanentError{err} }
 
-func isPermanent(err error) bool {
+// IsPermanent reports whether an error is marked with Permanent.
+func IsPermanent(err error) bool {
 	var p permanentError
 	return errors.As(err, &p)
 }

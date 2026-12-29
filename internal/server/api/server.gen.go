@@ -13,6 +13,15 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AutomationRunStatus.
+const (
+	RunCancelled AutomationRunStatus = "cancelled"
+	RunFailed    AutomationRunStatus = "failed"
+	RunRetrying  AutomationRunStatus = "retrying"
+	RunRunning   AutomationRunStatus = "running"
+	RunSucceeded AutomationRunStatus = "succeeded"
+)
+
 // Defines values for EventType.
 const (
 	ColumnCreated   EventType = "column.created"
@@ -109,6 +118,123 @@ type ActionRun struct {
 	Ticket string `json:"ticket"`
 }
 
+// Automation A file with rules
+type Automation struct {
+	// Error The last thing that went wrong since it was loaded. It can also be set while it runs, for example if a reload failed
+	Error *string `json:"error,omitempty"`
+
+	// ErrorAt When it went wrong. Left out if the file has a mistake now, which keeps it from being enabled
+	ErrorAt *Timestamp `json:"error_at,omitempty"`
+
+	// File The script, from the config directory. Empty if it is gone
+	File string `json:"file"`
+
+	// Granted What the user granted when they last enabled it
+	Granted []PluginPermission `json:"granted"`
+
+	// Name Unique, except that a file which takes a name in use is listed too, as failed
+	Name string `json:"name"`
+
+	// Permissions What the file asks for now
+	Permissions []PluginPermission `json:"permissions"`
+
+	// Rules The rules in effect, in the order of the file. Empty unless it is running
+	Rules []AutomationRule `json:"rules"`
+
+	// State disabled: not enabled by the user. needs_permission: enabled, but it asks for more than was granted, or is another file than the one that was enabled. failed: it couldn't be loaded, or failed too often. not_loaded: it may run, and will after a reload.
+	State PluginState `json:"state"`
+}
+
+// AutomationRule defines model for AutomationRule.
+type AutomationRule struct {
+	// Name Unique in the file
+	Name string `json:"name"`
+
+	// On A change that changes nothing makes no event.
+	//
+	// - `ticket.created`
+	// - `ticket.updated`: fields other than the status changed
+	// - `ticket.moved`: the ticket changed column, or place within its
+	//   column. An update of both fields and status gives ticket.updated,
+	//   then ticket.moved. Tickets that only make room get no event
+	//
+	// - `ticket.deleted`
+	// - `project.created`: also covers the columns it starts with
+	// - `project.updated`
+	// - `project.deleted`: also covers its columns and tickets, which get no
+	//   events of their own
+	//
+	// - `column.created`
+	// - `column.updated`
+	// - `column.reordered`: one event for the whole new order
+	// - `column.deleted`: comes after a ticket.moved for each ticket the
+	//   column had
+	On EventType `json:"on"`
+
+	// Problem Why the rule can't work as things are now: it names an action, project or column that doesn't exist. It goes away when that does
+	Problem *string `json:"problem,omitempty"`
+
+	// Run The action. ticket.move, ticket.update, webhook.post or one of a plugin
+	Run string `json:"run"`
+}
+
+// AutomationRun What a rule did about one event
+type AutomationRun struct {
+	Action string `json:"action"`
+
+	// Attempts How often it ended so far, well or not
+	Attempts   int    `json:"attempts"`
+	Automation string `json:"automation"`
+
+	// CreatedAt UTC, with milliseconds
+	CreatedAt Timestamp `json:"created_at"`
+
+	// DurationMs How long the last attempt took
+	DurationMs *int `json:"duration_ms,omitempty"`
+
+	// EntityId What the event is about, such as the ticket's id
+	EntityId string `json:"entity_id"`
+
+	// Error Why the last attempt failed, or why it was cancelled
+	Error   *string `json:"error,omitempty"`
+	EventId string  `json:"event_id"`
+
+	// EventType A change that changes nothing makes no event.
+	//
+	// - `ticket.created`
+	// - `ticket.updated`: fields other than the status changed
+	// - `ticket.moved`: the ticket changed column, or place within its
+	//   column. An update of both fields and status gives ticket.updated,
+	//   then ticket.moved. Tickets that only make room get no event
+	//
+	// - `ticket.deleted`
+	// - `project.created`: also covers the columns it starts with
+	// - `project.updated`
+	// - `project.deleted`: also covers its columns and tickets, which get no
+	//   events of their own
+	//
+	// - `column.created`
+	// - `column.updated`
+	// - `column.reordered`: one event for the whole new order
+	// - `column.deleted`: comes after a ticket.moved for each ticket the
+	//   column had
+	EventType EventType `json:"event_type"`
+	Id        string    `json:"id"`
+
+	// LastAttemptAt When the last attempt began. This and the fields below are absent before one has ended
+	LastAttemptAt *Timestamp `json:"last_attempt_at,omitempty"`
+
+	// Result Start of what the action returned as JSON, at most 1 KiB. Absent if that was nothing
+	Result *string `json:"result,omitempty"`
+	Rule   string  `json:"rule"`
+
+	// Status running: it is at work, or was when the daemon stopped, and then starts again. retrying: it failed, and is tried again later. failed: it failed for good. cancelled: the rule was disabled, changed or removed before it was done.
+	Status AutomationRunStatus `json:"status"`
+}
+
+// AutomationRunStatus running: it is at work, or was when the daemon stopped, and then starts again. retrying: it failed, and is tried again later. failed: it failed for good. cancelled: the rule was disabled, changed or removed before it was done.
+type AutomationRunStatus string
+
 // Column defines model for Column.
 type Column struct {
 	Name string `json:"name"`
@@ -191,7 +317,7 @@ type Event struct {
 	// Id A whole number that is higher for later events. Compare ids as numbers, not as text
 	Id string `json:"id"`
 
-	// Origin How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for plugins, and `script` for scripts that were run once
+	// Origin How the change was made. `api` for people and agents over HTTP, `mcp` for agents over MCP; `plugin:<name>` for plugins, `automation:<name>` for automation rules, and `script` for scripts that were run once
 	Origin string `json:"origin"`
 
 	// Project Key of the project it happened in, if any
@@ -316,11 +442,11 @@ type Plugin struct {
 
 // PluginEnable defines model for PluginEnable.
 type PluginEnable struct {
-	// Permissions All that the plugin asks for, as the person was shown
+	// Permissions All that the plugin or automation asks for, as the person was shown
 	Permissions []PluginPermission `json:"permissions"`
 }
 
-// PluginPermission tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443) or network:<host>:<port>
+// PluginPermission tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443) or network:<host>:<port>. Automations can also have action:<name>, to run that action of a plugin
 type PluginPermission = string
 
 // PluginState disabled: not enabled by the user. needs_permission: enabled, but it asks for more than was granted, or is another file than the one that was enabled. failed: it couldn't be loaded, or failed too often. not_loaded: it may run, and will after a reload.
@@ -670,6 +796,9 @@ type WebhookUpdate struct {
 	Url      *string `json:"url,omitempty"`
 }
 
+// AutomationName defines model for AutomationName.
+type AutomationName = string
+
 // ColumnSlug defines model for ColumnSlug.
 type ColumnSlug = string
 
@@ -705,6 +834,20 @@ type Unavailable = Error
 
 // WebhookDisabled defines model for WebhookDisabled.
 type WebhookDisabled = Error
+
+// ListAutomationRunsParams defines parameters for ListAutomationRuns.
+type ListAutomationRunsParams struct {
+	// Automation Only runs of this automation. It need not exist any more
+	Automation *string `form:"automation,omitempty" json:"automation,omitempty"`
+
+	// Rule Only runs of rules with this name
+	Rule   *string              `form:"rule,omitempty" json:"rule,omitempty"`
+	Status *AutomationRunStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Before Only runs before the one with this id
+	Before *string `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // ListEventsParams defines parameters for ListEvents.
 type ListEventsParams struct {
@@ -767,6 +910,9 @@ type ListWebhookDeliveriesParams struct {
 
 // RunActionJSONRequestBody defines body for RunAction for application/json ContentType.
 type RunActionJSONRequestBody = ActionRun
+
+// EnableAutomationJSONRequestBody defines body for EnableAutomation for application/json ContentType.
+type EnableAutomationJSONRequestBody = PluginEnable
 
 // EnablePluginJSONRequestBody defines body for EnablePlugin for application/json ContentType.
 type EnablePluginJSONRequestBody = PluginEnable
@@ -1059,6 +1205,27 @@ type ServerInterface interface {
 	// Run an action on a ticket
 	// (POST /api/v1/actions/{action}/run)
 	RunAction(w http.ResponseWriter, r *http.Request, action string)
+	// List what automations did
+	// (GET /api/v1/automation-runs)
+	ListAutomationRuns(w http.ResponseWriter, r *http.Request, params ListAutomationRunsParams)
+	// List automations
+	// (GET /api/v1/automations)
+	ListAutomations(w http.ResponseWriter, r *http.Request)
+	// Load all automations again
+	// (POST /api/v1/automations/reload)
+	ReloadAutomations(w http.ResponseWriter, r *http.Request)
+	// Get an automation
+	// (GET /api/v1/automations/{automation})
+	GetAutomation(w http.ResponseWriter, r *http.Request, automation AutomationName)
+	// Stop an automation at once, until it is enabled again
+	// (POST /api/v1/automations/{automation}/disable)
+	DisableAutomation(w http.ResponseWriter, r *http.Request, automation AutomationName)
+	// Grant an automation its permissions, and load it
+	// (POST /api/v1/automations/{automation}/enable)
+	EnableAutomation(w http.ResponseWriter, r *http.Request, automation AutomationName)
+	// Load an automation again
+	// (POST /api/v1/automations/{automation}/reload)
+	ReloadAutomation(w http.ResponseWriter, r *http.Request, automation AutomationName)
 	// List events
 	// (GET /api/v1/events)
 	ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams)
@@ -1214,6 +1381,193 @@ func (siw *ServerInterfaceWrapper) RunAction(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RunAction(w, r, action)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAutomationRuns operation middleware
+func (siw *ServerInterfaceWrapper) ListAutomationRuns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAutomationRunsParams
+
+	// ------------- Optional query parameter "automation" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "automation", r.URL.Query(), &params.Automation)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "rule" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "rule", r.URL.Query(), &params.Rule)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "status", r.URL.Query(), &params.Status)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "before", r.URL.Query(), &params.Before)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "limit", r.URL.Query(), &params.Limit)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAutomationRuns(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAutomations operation middleware
+func (siw *ServerInterfaceWrapper) ListAutomations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAutomations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReloadAutomations operation middleware
+func (siw *ServerInterfaceWrapper) ReloadAutomations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReloadAutomations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAutomation operation middleware
+func (siw *ServerInterfaceWrapper) GetAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAutomation(w, r, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisableAutomation operation middleware
+func (siw *ServerInterfaceWrapper) DisableAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisableAutomation(w, r, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EnableAutomation operation middleware
+func (siw *ServerInterfaceWrapper) EnableAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EnableAutomation(w, r, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReloadAutomation operation middleware
+func (siw *ServerInterfaceWrapper) ReloadAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReloadAutomation(w, r, automation)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2313,6 +2667,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/actions", wrapper.ListActions)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/actions/{action}/run", wrapper.RunAction)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/automation-runs", wrapper.ListAutomationRuns)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/automations", wrapper.ListAutomations)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/automations/reload", wrapper.ReloadAutomations)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/automations/{automation}", wrapper.GetAutomation)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/automations/{automation}/disable", wrapper.DisableAutomation)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/automations/{automation}/enable", wrapper.EnableAutomation)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/automations/{automation}/reload", wrapper.ReloadAutomation)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/events", wrapper.ListEvents)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/events/stream", wrapper.StreamEvents)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/labels", wrapper.ListLabels)

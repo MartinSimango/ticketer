@@ -1,0 +1,17 @@
+meta {
+  name: Enable Automation
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/automations/triage/enable
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "permissions": ["tickets:read", "tickets:write"]
+  }
+}

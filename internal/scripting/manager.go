@@ -3,6 +3,9 @@
 // the user allowed them, and loads, reloads and stops them. An API gives them
 // something to call.
 //
+// The files with automation rules are run in the same way, by a Manager of
+// their own, and are called plugins here too. See Kind.
+//
 // docs/lua.md describes it to those who write plugins.
 package scripting
 
@@ -77,6 +80,7 @@ func (e *FileError) Unwrap() error { return e.Err }
 // PermissionsChangedError means that the plugin doesn't ask for the permissions
 // that the user was shown.
 type PermissionsChangedError struct {
+	kind        Kind
 	Name        string
 	Permissions []string // what it asks for now
 }
@@ -86,11 +90,13 @@ func (e *PermissionsChangedError) Error() string {
 	if len(e.Permissions) > 0 {
 		asks = strings.Join(e.Permissions, ", ")
 	}
-	return fmt.Sprintf("the plugin %q asks for other permissions than you were shown. It asks for %s", e.Name, asks)
+	return fmt.Sprintf("the %s %q asks for other permissions than you were shown. It asks for %s", e.kind.noun, e.Name, asks)
 }
 
 // Options configure a Manager.
 type Options struct {
+	// Kind is what it runs: Plugins by default, or Automations.
+	Kind Kind
 	// Dir is the config directory. It is only read, and need not exist.
 	Dir string
 	// GrantsPath is the file with the user's decisions. Plugins can't reach it.
@@ -99,6 +105,10 @@ type Options struct {
 	APIs []API
 	// Limits bound each plugin.
 	Limits Limits
+	// Forget, if set, is called when what a plugin has left to do is no longer
+	// wanted: it was disabled, its file is gone, or it is about to be enabled
+	// after that. The plugin isn't running then.
+	Forget func(ctx context.Context, name string) error
 }
 
 // Manager runs the plugins.
@@ -135,6 +145,12 @@ func (e *entry) fail(message string) { e.message, e.at = message, time.Now() }
 // NewManager returns a Manager that has loaded nothing yet.
 func NewManager(opts Options) *Manager {
 	opts.Limits = opts.Limits.withDefaults()
+	if opts.Kind.noun == "" {
+		opts.Kind = Plugins
+	}
+	if opts.Forget == nil {
+		opts.Forget = func(context.Context, string) error { return nil }
+	}
 	return &Manager{opts: opts, stopped: make(chan struct{}), changing: make(chan struct{}, 1), scripts: make(chan struct{}, maxScripts), entries: map[string]*entry{}}
 }
 
@@ -146,7 +162,7 @@ func (m *Manager) Start(ctx context.Context) {
 	m.inBackground(func() {
 		defer func() { <-m.changing }()
 		if err := m.reload(); err != nil && m.ctx.Err() == nil {
-			slog.Error("can't load the plugins", "error", err)
+			slog.Error("can't load the "+m.opts.Kind.noun+"s", "error", err)
 		}
 	})
 	go func() {
@@ -160,7 +176,7 @@ func (m *Manager) Start(ctx context.Context) {
 		select {
 		case <-finished:
 		case <-time.After(stopTimeout):
-			slog.Warn("a plugin didn't stop in time")
+			slog.Warn(m.opts.Kind.one() + " didn't stop in time")
 		}
 	}()
 }
@@ -216,6 +232,15 @@ func (m *Manager) inBackground(fn func()) {
 // that some may be missing.
 func (m *Manager) Changing() bool { return len(m.changing) > 0 }
 
+// Settled waits until no plugins are being loaded or stopped.
+func (m *Manager) Settled(ctx context.Context) error {
+	done, err := m.change(ctx)
+	if err == nil {
+		done()
+	}
+	return err
+}
+
 // change waits for its turn to change something. If there is no error, done
 // must be called.
 func (m *Manager) change(ctx context.Context) (done func(), err error) {
@@ -252,13 +277,21 @@ func (m *Manager) reload() error {
 	if err != nil {
 		return err
 	}
-	for file := range m.snapshot() { // first, since others may take over their actions
+	for file, e := range m.snapshot() { // first, since others may take over their actions
 		if !slices.ContainsFunc(files, func(f found) bool { return f.file == file }) {
-			m.remove(file, false)
+			m.gone(file, e.name)
 		}
 	}
 	m.load(grants, files)
 	return nil
+}
+
+// gone stops a plugin whose file is no longer there.
+func (m *Manager) gone(file, name string) {
+	m.remove(file, false)
+	if err := m.opts.Forget(m.ctx, name); err != nil && m.ctx.Err() == nil {
+		slog.Error("can't clean up after "+m.opts.Kind.one(), m.opts.Kind.noun, name, "error", err)
+	}
 }
 
 // ReloadPlugin is Reload for one plugin.
@@ -276,7 +309,7 @@ func (m *Manager) ReloadPlugin(ctx context.Context, name string) (Status, error)
 	if !ok {
 		for file, e := range m.snapshot() {
 			if e.name == name {
-				m.remove(file, false)
+				m.gone(file, name)
 			}
 		}
 		return Status{}, ErrNotFound
@@ -289,7 +322,7 @@ func (m *Manager) ReloadPlugin(ctx context.Context, name string) (Status, error)
 // those that the plugin asks for, which the user has seen: otherwise the error
 // is a *PermissionsChangedError. Whether it then runs is in its status.
 func (m *Manager) Enable(ctx context.Context, name string, permissions []string) (Status, error) {
-	permissions, err := NormalizePermissions(permissions)
+	permissions, err := m.opts.Kind.NormalizePermissions(permissions)
 	if err != nil {
 		return Status{}, err
 	}
@@ -310,13 +343,19 @@ func (m *Manager) Enable(ctx context.Context, name string, permissions []string)
 		return Status{}, &FileError{f.err}
 	}
 	if !slices.Equal(permissions, f.permissions) {
-		return Status{}, &PermissionsChangedError{f.name, f.permissions}
+		return Status{}, &PermissionsChangedError{m.opts.Kind, f.name, f.permissions}
+	}
+	if !grants[name].Enabled || grants[name].File != f.file {
+		m.remove(f.file, true) // in case the file with the grants was edited
+		if err := m.opts.Forget(m.ctx, name); err != nil {
+			return Status{}, err
+		}
 	}
 	grants[name] = grant{Enabled: true, File: f.file, Permissions: permissions, GrantedAt: time.Now().UTC()}
-	if err := writeGrants(m.opts.GrantsPath, grants); err != nil {
+	if err := m.opts.Kind.writeGrants(m.opts.GrantsPath, grants); err != nil {
 		return Status{}, err
 	}
-	slog.Info("plugin enabled", "plugin", name, "permissions", permissions)
+	slog.Info(m.opts.Kind.noun+" enabled", m.opts.Kind.noun, name, "permissions", permissions)
 	m.load(grants, []found{f})
 	return m.status(f, grants), nil
 }
@@ -344,6 +383,13 @@ func (m *Manager) Disable(ctx context.Context, name string) error {
 	}
 	changed := false
 	for _, name := range names {
+		if known {
+			// Before the grants: if the daemon ends in between, it is as if
+			// nobody had disabled it, and not as if it had been away.
+			if err := m.opts.Forget(m.ctx, name); err != nil {
+				return err
+			}
+		}
 		if g, ok := grants[name]; ok {
 			known, changed = true, changed || g.Enabled
 			g.Enabled = false
@@ -354,11 +400,11 @@ func (m *Manager) Disable(ctx context.Context, name string) error {
 		return ErrNotFound
 	}
 	if changed {
-		if err := writeGrants(m.opts.GrantsPath, grants); err != nil {
+		if err := m.opts.Kind.writeGrants(m.opts.GrantsPath, grants); err != nil {
 			return err
 		}
 	}
-	slog.Info("plugin disabled", "plugin", name)
+	slog.Info(m.opts.Kind.noun+" disabled", m.opts.Kind.noun, name)
 	return nil
 }
 
@@ -384,7 +430,7 @@ func (m *Manager) List() ([]Status, error) {
 	}
 	for file, e := range m.snapshot() { // running, but its file is gone
 		if e.version != nil && !slices.ContainsFunc(files, func(f found) bool { return f.file == file }) {
-			files = append(files, found{file: file, name: e.name, permissions: e.version.permissions})
+			files = append(files, found{kind: m.opts.Kind, file: file, name: e.name, permissions: e.version.permissions})
 		}
 	}
 	out := make([]Status, 0, len(files))
@@ -430,11 +476,11 @@ func (m *Manager) status(f found, grants map[string]grant) Status {
 // can't be read or understood, but that is running, keeps the name it runs
 // under.
 func (m *Manager) look() ([]found, map[string]grant, error) {
-	files, err := scan(m.opts.Dir)
+	files, err := m.opts.Kind.scan(m.opts.Dir)
 	if err != nil {
 		return nil, nil, err
 	}
-	grants, err := readGrants(m.opts.GrantsPath)
+	grants, err := m.opts.Kind.readGrants(m.opts.GrantsPath)
 	if err != nil {
 		return nil, nil, &FileError{err}
 	}
@@ -545,7 +591,7 @@ func (m *Manager) loadFailed(f found, err error) {
 	if m.ctx.Err() != nil {
 		return // stopping, not failing
 	}
-	slog.Error("can't load a plugin", "plugin", f.name, "error", err)
+	m.logFailure("can't load "+m.opts.Kind.one(), f.name, err.Error())
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.entries[f.file]
@@ -556,24 +602,35 @@ func (m *Manager) loadFailed(f found, err error) {
 	e.fail(err.Error())
 }
 
+// logFailure logs what is wrong with a plugin. Its status has it too.
+func (m *Manager) logFailure(what, name, message string) {
+	log := slog.With(m.opts.Kind.noun, name)
+	if !m.opts.Kind.quiet {
+		log = log.With("error", message)
+	}
+	log.Error(what)
+}
+
 // loadVersion runs a plugin's script. Nothing calls the plugin yet.
 func (m *Manager) loadVersion(f found, settings map[string]any) (*Plugin, error) {
-	declared := false
+	declared, declare := false, m.opts.Kind.declare
 	opts := luavm.Options{
-		Values: map[string]any{"config": settings},
 		Module: modules(m.opts.Dir, f),
 		Functions: map[string]luavm.Function{
 			// What it says was read from the file, before the user was asked.
 			strings.TrimPrefix(declare, "ticketer."): func(context.Context, []any) ([]any, error) {
 				if declared || !f.declared {
-					return nil, Raise(errors.New(declare + "{...} must be the first statement of the plugin, and the only one"))
+					return nil, Raise(errors.New(declare + "{...} must be the first statement of the file, and the only one"))
 				}
 				declared = true
 				return nil, nil
 			},
 		},
 	}
-	p := newPlugin(setup{name: f.name, permissions: f.permissions, limits: m.opts.Limits, lua: opts, apis: m.opts.APIs, failed: m.failed(f.file)})
+	if !m.opts.Kind.listed {
+		opts.Values = map[string]any{"config": settings}
+	}
+	p := newPlugin(setup{kind: m.opts.Kind, name: f.name, permissions: f.permissions, limits: m.opts.Limits, lua: opts, apis: m.opts.APIs, failed: m.failed(f.file)})
 	if _, err := p.do(m.ctx, false, func(ctx context.Context) ([]any, error) {
 		return nil, p.state.Run(ctx, f.file, f.src)
 	}); err != nil {
@@ -600,7 +657,7 @@ func (m *Manager) replace(f found, p *Plugin) {
 		m.loadFailed(f, err)
 		return
 	}
-	slog.Info("plugin loaded", "plugin", f.name, "file", f.file)
+	slog.Info(m.opts.Kind.noun+" loaded", m.opts.Kind.noun, f.name, "file", f.file)
 }
 
 // remove stops a plugin, if it is running, and forgets its last error. If now
@@ -617,7 +674,7 @@ func (m *Manager) remove(file string, now bool) {
 		e.version.cancel()
 	}
 	e.version.stop()
-	slog.Info("plugin stopped", "plugin", e.name)
+	slog.Info(m.opts.Kind.noun+" stopped", m.opts.Kind.noun, e.name)
 }
 
 // failed returns what a plugin calls when a call to it failed. While the
@@ -637,7 +694,7 @@ func (m *Manager) failed(file string) func(*Plugin, string, bool) {
 		if !current {
 			return
 		}
-		slog.Error("a plugin failed", "plugin", p.name, "error", message)
+		m.logFailure(m.opts.Kind.one()+" failed", p.name, message)
 		if !fatal {
 			return
 		}
@@ -663,6 +720,9 @@ func (m *Manager) failed(file string) func(*Plugin, string, bool) {
 // loadConfig runs config.lua, which returns a table of settings for each
 // plugin. It has the sandbox and the limits of a plugin, and no permissions.
 func (m *Manager) loadConfig() (map[string]map[string]any, error) {
+	if m.opts.Kind.listed {
+		return nil, nil
+	}
 	src, err := readScript(os.Stat, open, filepath.Join(m.opts.Dir, configFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

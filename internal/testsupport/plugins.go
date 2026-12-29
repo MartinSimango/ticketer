@@ -8,19 +8,24 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/MartinSimango/ticketer/internal/automation"
+	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/scripting"
 	"github.com/MartinSimango/ticketer/internal/scripting/luaapi"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/storage"
 )
 
-// Plugins runs plugins on a database. They have no events and no HTTP.
+// Plugins runs plugins and automations on a database. They have no HTTP, and get
+// no events: nothing delivers any.
 type Plugins struct {
 	Manager *scripting.Manager
 	// Service and Actions use the Manager.
 	Service *service.PluginService
 	Actions *service.ActionService
-	Dir     string // the config directory
+	// Automations use the actions of the Manager.
+	Automations *service.AutomationService
+	Dir         string // the config directory
 }
 
 // NewPlugins starts plugins that stop with the test. A call may take as long as
@@ -37,8 +42,19 @@ func NewPlugins(t testing.TB, store *storage.Store, timeout time.Duration, other
 	})
 	p.Service = service.NewPluginService(p.Manager)
 	p.Actions = service.NewActionService(actions, p.Manager, tickets)
+	runner := automation.NewRunner(store, events.NewDispatcher(store, time.Hour))
+	files := scripting.NewManager(scripting.Options{
+		Kind: scripting.Automations, Dir: p.Dir, GrantsPath: filepath.Join(t.TempDir(), "automations.json"),
+		APIs: []scripting.API{luaapi.NewForAutomations(luaapi.Services{
+			Projects: service.NewProjectService(store), Columns: service.NewColumnService(store), Tickets: tickets, Actions: actions, Plugins: p.Manager,
+		}, runner)},
+		Limits: scripting.Limits{Timeout: timeout}, Forget: runner.Forget,
+	})
+	p.Automations = service.NewAutomationService(store, files, runner, actions, p.Manager)
 	p.Manager.Start(t.Context())
 	t.Cleanup(p.Manager.Stop)
+	files.Start(t.Context())
+	t.Cleanup(files.Stop)
 	require.NoError(t, p.Manager.Reload(t.Context())) // waits for the first load
 	return p
 }

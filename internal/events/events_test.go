@@ -570,3 +570,40 @@ func TestDispatcher_RetentionWaitsOnlyForLoadedConsumers(t *testing.T) {
 		assert.EqualValues(t, 3, n[0].ID)
 	})
 }
+
+func TestDispatcher_Forget(t *testing.T) {
+	bubble(t, func(t *testing.T, f fixture) {
+		d := f.start(month)
+		defer d.Stop()
+		c := &consumer{name: "c", handle: func(context.Context, api.Event) error { return errors.New("no") }}
+		require.NoError(t, d.Add(t.Context(), c))
+		f.add(1)
+		synctest.Wait()
+		assert.Error(t, d.Forget(t.Context(), "c"), "it is still there")
+		d.Remove("c")
+		f.add(1)
+		require.NoError(t, d.Forget(t.Context(), "c"))
+		require.NoError(t, d.Forget(t.Context(), "never was"))
+		require.NoError(t, d.Add(t.Context(), c))
+		time.Sleep(time.Hour)
+		assert.Equal(t, ids(2, 2), c.got(), "neither the retry nor what it missed")
+		f.add(1)
+		synctest.Wait()
+		assert.Equal(t, append(ids(2, 2), ids(4, 4)...), c.got())
+	})
+}
+
+func TestLastAttempt(t *testing.T) {
+	bubble(t, func(t *testing.T, f fixture) {
+		var last []bool
+		d := f.start(month, &consumer{name: "c", handle: func(ctx context.Context, _ api.Event) error {
+			last = append(last, events.LastAttempt(ctx))
+			return errors.New("no")
+		}})
+		defer d.Stop()
+		f.add(1)
+		time.Sleep(4 * time.Hour)
+		synctest.Wait()
+		assert.Equal(t, append(make([]bool, 9), true), last)
+	})
+}
