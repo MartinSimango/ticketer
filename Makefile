@@ -2,7 +2,7 @@ VERSION=$(shell git describe --tags --always --dirty)
 
 .DEFAULT_GOAL:=build
 
-.PHONY: run fmt vet build generate lint-spec
+.PHONY: run fmt vet web build build-go generate lint-spec
 
 # Development data stays in ./.data, away from the installed app's.
 run:
@@ -14,7 +14,16 @@ fmt:
 vet: fmt
 	go vet ./...
 
-build: vet
+# Needs Node and pnpm. The output, apps/web/dist, is the same for every platform.
+web:
+	cd apps/web && pnpm install --frozen-lockfile && pnpm build
+
+# The whole program. The webui tag embeds apps/web/dist.
+build: web vet
+	go build -tags webui -ldflags "-X 'main.Version=$(VERSION)'" -o ticketer ./cmd/ticketer
+
+# Quicker, and without Node: the program without its web UI.
+build-go: vet
 	go build -ldflags "-X 'main.Version=$(VERSION)'" -o ticketer ./cmd/ticketer
 
 generate:

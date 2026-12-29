@@ -26,7 +26,7 @@ jobs:
 
       - name: gofmt
         run: |
-          unformatted="$(gofmt -l api cmd db internal)"
+          unformatted="$(gofmt -l api apps/web/*.go cmd db internal)"
           if [ -n "$unformatted" ]; then
             echo "These files need gofmt:"
             echo "$unformatted"
@@ -121,11 +121,26 @@ jobs:
 
       - run: pnpm lint
 
-      - run: pnpm build
+      - name: Build the binary with the web UI
+        run: make -C ../.. build
 
       - run: pnpm exec playwright install --with-deps --only-shell chromium
 
-      - run: pnpm e2e
+      - name: End-to-end tests against the binary
+        env:
+          TICKETER_PORT: "7399"
+          E2E_BASE_URL: http://127.0.0.1:7399
+        run: |
+          # Alone in a directory, as it is after a download.
+          dir="$(mktemp -d)"
+          mv ../../ticketer "$dir"
+          (cd "$dir" && TICKETER_DATA_DIR="$dir/data" exec ./ticketer serve) &
+          curl -fsS --retry 20 --retry-delay 1 --retry-connrefused "$E2E_BASE_URL/health"
+          pnpm e2e
+          kill %1
+
+      - name: End-to-end tests against vite preview
+        run: pnpm e2e
 
       - uses: actions/upload-artifact@v4
         if: failure()

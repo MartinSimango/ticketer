@@ -2,8 +2,9 @@ module github.com/MartinSimango/ticketer
 
 go 1.27.0
 
-// The TypeScript and Tauri trees hold no Go code of ours.
+// These hold no Go code of ours.
 ignore (
+	./apps/web/node_modules
 	./node_modules
 	./src-tauri
 )

@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type ProxyOptions } from "vite";
+import securityHeaders from "./security-headers.json" with { type: "json" };
 
 // The daemon to use. Point it at another one with TICKETER_API_URL.
 const daemon = process.env.TICKETER_API_URL ?? "http://127.0.0.1:7331";
@@ -21,12 +22,6 @@ const toDaemon: ProxyOptions = {
   },
 };
 
-// What the daemon will send with the built files. Having it in `vite preview`
-// too means the Playwright tests notice anything it would block.
-const contentSecurityPolicy =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
-  "object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
-
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -44,6 +39,6 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 7332,
     strictPort: true,
-    headers: { "Content-Security-Policy": contentSecurityPolicy },
+    headers: securityHeaders, // the daemon sends the same ones
   },
 });

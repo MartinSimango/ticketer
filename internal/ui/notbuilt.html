@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ticketer</title>
+  </head>
+  <body>
+    <h1>Ticketer is running, but without its web UI</h1>
+    <p>This <code>ticketer</code> was built from the Go code alone. To include the web UI, run this in the repository, then start <code>./ticketer serve</code>:</p>
+    <pre>make build</pre>
+    <p>It needs Node and pnpm. To work on the web UI itself, leave this server running and use Vite's, which reloads as you edit:</p>
+    <pre>cd apps/web &amp;&amp; pnpm install &amp;&amp; pnpm dev</pre>
+    <p>The API works as usual: see <a href="/openapi.yaml">its description</a> and <a href="/health">the server's health</a>.</p>
+  </body>
+</html>

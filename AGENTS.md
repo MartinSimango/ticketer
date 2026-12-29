@@ -34,12 +34,14 @@ internal/
   daemon/           the data directory lock; start, stop, status and the LaunchAgent
   config/           configuration: environment, then settings file, then default
   logfile/          the rotating log file
+  ui/               serves the web UI: files, pages, caching and security headers
   wire/             dependency wiring and the run loop
   testsupport/      test helpers: NewStore opens a fresh database
 apps/web/           the web UI: Vite, React Router, Tailwind; its own pnpm project
   src/api/          typed fetch client; schema.gen.ts is generated from the spec, don't edit
   src/store/        server state: one store per project, plus the project list
   e2e/              Playwright tests against a real daemon
+  web.go, dist*.go  Go package that embeds dist, with the webui build tag only
 ```
 
 ## Conventions
@@ -59,7 +61,9 @@ apps/web/           the web UI: Vite, React Router, Tailwind; its own pnpm proje
 - Middleware answers errors with `writeError`, in the same shape as `h.fail`.
 - Log with `log/slog`, to stdout and `<data dir>/logs/ticketer.log`. Log route patterns, not paths, and never ticket contents, header values or query strings.
 - The web UI keeps server state only in its stores (`ServerStore`), never in component state. Requests go through a store's methods; a save that fails must show its error and keep what the user typed.
-- The web UI must work under `script-src 'self'; style-src 'self'`: no inline scripts, `<style>` tags or external requests. `vite preview` and the Playwright tests apply that policy.
+- The web UI must work under `script-src 'self'; style-src 'self'`: no inline scripts, `<style>` tags or external requests. The policy is in `apps/web/security-headers.json`, which the daemon and `vite preview` both send, so the Playwright tests apply it.
+- Go code must build and pass its tests without Node or a web build. Only `-tags webui` embeds `apps/web/dist`; without it, pages say how to build the UI.
+- `internal/wire/route.go` decides who answers a request: MCP, the web UI or the API. The UI has its own router, so it gets any path that isn't a missing file or in `notPages`. Add a new top-level API path to `notPages`, or it answers with a page.
 - Middleware between `Logging` and the router must not replace the request, or the route is lost from the log.
 
 ## Events
@@ -87,7 +91,9 @@ Every change writes its event in the same transaction, so there is never one wit
 
 ```bash
 make run                # serve on 127.0.0.1:7331 with data in ./.data
-make build              # vet and build ./ticketer
+make build              # build the web UI, vet, and build ./ticketer with the UI in it
+make build-go           # the same without the web UI: quick, and needs no Node
+make web                # only apps/web/dist; then `go build -tags webui` for any GOOS and GOARCH
 make generate           # regenerate code after a spec change
 make lint-spec          # spectral
 make test               # unit tests        (//go:build unit)
@@ -102,7 +108,8 @@ pnpm dev                # http://127.0.0.1:7332, using the daemon from make run 
 pnpm generate           # regenerate the API types after a spec change
 pnpm typecheck && pnpm lint && pnpm build
 pnpm e2e                # starts its own daemon and UI on free ports
-E2E_BASE_URL=http://127.0.0.1:7399 pnpm e2e   # against a running throwaway server
+E2E_BASE_URL=http://127.0.0.1:7399 pnpm e2e   # against a running throwaway server, such as the binary:
+                        # TICKETER_PORT=7399 TICKETER_DATA_DIR=$(mktemp -d) ./ticketer serve
 ```
 
 Every test file needs a build tag; plain `go test ./...` runs nothing. Tests use their own data directory and a free port.

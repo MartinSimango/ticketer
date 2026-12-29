@@ -253,15 +253,27 @@ curl -X POST localhost:3000/api/tickets \
 
 Ticketer is moving to a single Go daemon that every interface talks to. It lives
 next to the current app, uses its own port, and doesn't touch the current
-app's data. So far it has the HTTP API for projects, columns and tickets.
+app's data. So far it has the web UI, and the HTTP API for projects, columns and
+tickets.
 
 ```bash
-make run                                # needs Go 1.27; listens on 127.0.0.1:7331
+make build           # needs Go 1.27, Node 24 and pnpm
+./ticketer serve     # then open http://127.0.0.1:7331
+```
+
+The result is one file with everything in it: copy it anywhere, and it runs
+without Go or Node. The web UI looks like the current app's, and also lets each
+project add, rename, reorder, hide and delete columns.
+
+`make build-go` needs only Go and leaves the web UI out; the page then says how
+to add it. The API works either way:
+
+```bash
 curl http://127.0.0.1:7331/health
 curl http://127.0.0.1:7331/openapi.yaml
 ```
 
-To run it in the background instead, build it with `make build` and use:
+To run it in the background instead, use:
 
 ```bash
 ./ticketer daemon start      # returns once it answers; does nothing if it runs
@@ -320,12 +332,12 @@ go run ./cmd/ticketer import            # --from <path> for another database
 The old database is only read, and the current app can stay open. If a row
 doesn't fit, the import names it and writes nothing.
 
-The daemon's web UI is in [`apps/web`](apps/web). It looks like the current one,
-and also lets each project add, rename, reorder, hide and delete columns. Until
-the daemon serves it, run it next to `make run`:
+To work on the web UI, which is in [`apps/web`](apps/web), run the daemon with
+its data in `./.data`, and Vite next to it:
 
 ```bash
-cd apps/web && pnpm install && pnpm dev   # http://127.0.0.1:7332
+make run
+cd apps/web && pnpm install && pnpm dev   # in another terminal; http://127.0.0.1:7332
 ```
 
 ### Connect an AI agent (in progress)
