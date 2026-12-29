@@ -332,7 +332,7 @@ func environment() (map[string]string, error) {
 		if !strings.HasPrefix(k, "TICKETER_") || v == "" {
 			continue
 		}
-		if k == "TICKETER_DATA_DIR" || k == config.EnvVar(config.FieldDatabasePath) {
+		if k == "TICKETER_DATA_DIR" || k == "TICKETER_CONFIG_DIR" || k == config.EnvVar(config.FieldDatabasePath) {
 			abs, err := filepath.Abs(v)
 			if err != nil {
 				return nil, fmt.Errorf("resolving %s: %w", k, err)

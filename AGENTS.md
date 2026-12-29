@@ -30,6 +30,8 @@ internal/
   events/           records events (outbox) and delivers them to consumers
   mcp/              MCP tools at /mcp, and the stdio bridge (`ticketer mcp`)
   webhooks/         queues events for webhooks, sends and retries them, keeps the log
+  scripting/        Lua plugins: files, permissions, loading, reloading, limits
+  scripting/luavm/  the sandbox; the only package that imports the Lua engine
   safehttp/         HTTP client for addresses that users and scripts choose
   importer/         `ticketer import`: copies the old tickets.db, read-only
   storage/          SQLite: opening, transactions, multi-query operations
@@ -42,6 +44,7 @@ internal/
   ui/               serves the web UI: files, pages, caching and security headers
   wire/             dependency wiring and the run loop
   testsupport/      test helpers: NewStore opens a fresh database
+docs/lua.md         the plugins' documentation, for those who write them
 apps/web/           the web UI: Vite, React Router, Tailwind; its own pnpm project
   src/api/          typed fetch client; schema.gen.ts is generated from the spec, don't edit
   src/store/        server state: one store per project, plus the project list
@@ -80,10 +83,11 @@ Every change writes its event in the same transaction, so there is never one wit
 - **Emitting:** `events.Record(ctx, q, type, projectKey, entityID, data)`, with `data` one of the generated `...Data` types, holding all a consumer needs. If nothing changed, write nothing: no event, and `updated_at` stays. A new type goes in the spec's enum and in `events.Types`. If the shape of `data` changes in a way that breaks consumers, raise its version.
 - **Origin:** events say `api` at depth 0, or `mcp` for changes made with the MCP tools. Code that isn't a person or agent passes `events.WithOrigin(ctx, "plugin:<name>", depth)` to the services, with the depth of the event it reacts to plus one.
 - **A consumer that must see every event** (webhooks, scripts) implements `events.Consumer` and is given to `events.NewDispatcher` in `internal/wire/wire.go`. Its name is its place in the event log, so never change it. Delivery is at least once: skip ids already handled. A failed event is retried about 10 times over 3 hours while later events go ahead, so an old event can arrive after a newer one. Return `events.Permanent(err)` if a retry can't help. Each consumer has its own goroutine and gets one event at a time.
+- **A consumer that comes and goes** (a plugin) uses `Dispatcher.Add` and `Remove`. Its place in the event log stays, but old events are kept for it only while it is there. It must not remove itself while it handles an event.
 - **Live updates** use `Dispatcher.Subscribe`: best effort, and dropped when the buffer is full. To catch up, list the events after the last id seen.
 - **The event stream** (`GET /api/v1/events/stream`, `service.EventStream`) does both for clients; the spec describes its format and how to reconnect. It subscribes before it reads the database, so nothing falls between. A client that can't be continued gets a `reset`, never an error or a silent gap: that relies on ids without gaps and on `deleteOldEvents` keeping the newest event. Streams end with the dispatcher, and a write that a client doesn't take ends its stream after a second, so neither holds up the shutdown. In Go, read it with `gen.Client.StreamEvents` and an `http.Client` without a timeout; `StreamEventsWithResponse` would wait for its end.
 - Never log an event's data, or put it in a consumer's error; log ids and types.
-- Dispatcher tests run in `testing/synctest` bubbles, where time is virtual.
+- Dispatcher tests run in `testing/synctest` bubbles, where time is virtual. Call `store.OneConnection()` there, or SQLite's waits for a lock use virtual time too.
 
 ## MCP
 
@@ -104,6 +108,19 @@ Every change writes its event in the same transaction, so there is never one wit
 - **Secrets and header values** go in through the API and never come out: not in responses, errors, logs or the delivery log, where `redact` takes them out of what receivers answer. Webhook log lines have ids, types and statuses; not the URL, which can hold a token, and not the error, which can quote the receiver.
 - **Requests to an address that a user or script chose go through `safehttp.Client`**, never `http.Client`. It allows http and https to local and private addresses, and refuses link-local, cloud metadata, multicast and unspecified addresses and the daemon's own port. It checks the resolved address when it connects. It follows no redirects, ignores proxy variables, and limits time and response size. `CheckURL` finds most problems early; `Do` sends, and a `*safehttp.BlockedError` won't go away with a retry.
 - The tests start receivers outside the synctest bubble, and write to the database only through `store.Tx`: time in a bubble stops while something in it waits for the network or a lock.
+
+## Plugins
+
+`docs/lua.md` says what plugins can do and which limits they have; keep it true. `scripting.Manager` finds, loads, reloads and stops them, and keeps what the user granted in `config/plugins.json`.
+
+- **A new function** for plugins is a `scripting.Function` from an `API`, given to `NewManager` in `internal/wire/wire.go`. An `API` is called once for each loaded version, so state belongs in its closure. Set `Permission`, or check with `Plugin.Require` or `RequireNetwork`. Return an error for an ordinary failure (the script gets `nil, message`) and `Raise(err)` for a mistake in the script. `Call` must return soon after its `ctx` ends: otherwise the plugin is given up.
+- **Whatever calls a plugin** (events, timers) starts and stops with `Plugin.WhileRunning`, never directly: a version that fails to load must leave nothing behind. Call the script with `Callback.Call`; pass `events.WithOrigin` in its `ctx`.
+- An event consumer that gets `ErrStopped` waits for its `ctx` to end and returns that error: the plugin is about to be removed, and the event then counts as not delivered instead of failed.
+- An error of `Callback.Call` can hold ticket contents. Don't store it as a consumer's error; the plugin's status has it.
+- **Nothing of a plugin runs before the user enabled it.** `luavm.Declaration` reads the name and permissions from the syntax tree. `Enable` takes the exact permissions the user saw.
+- **The sandbox is an allow-list** (`lib.go`). A function of the engine may only be added if it can be interrupted, or its work is bounded: a call can only be stopped between two instructions. A Go stack overflow kills the daemon, so bound every recursion that a script controls. `TestSandbox_OnlyKnownGlobals` lists all there is; attacks go in `TestTimeout` and `TestLimits`.
+- `luavm` changes the syntax tree to avoid mistakes of the engine; `compile.go` says which. After an update of gopher-lua, check that they are still needed.
+- Tests set `TICKETER_CONFIG_DIR` or `Options.Dir` to a temporary directory. Never use `~/.config/ticketer`.
 
 ## CLI
 

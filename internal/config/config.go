@@ -25,6 +25,9 @@ type Config struct {
 	// DataDir holds everything the daemon stores (TICKETER_DATA_DIR). Always
 	// absolute.
 	DataDir string
+	// ConfigDir holds the files the user writes: config.lua and plugins
+	// (TICKETER_CONFIG_DIR). Always absolute; it need not exist.
+	ConfigDir string
 	// Database is the database's path (TICKETER_DATABASE), or "" for the
 	// default. Read it with DatabasePath.
 	Database string
@@ -52,6 +55,9 @@ func (c Config) DatabasePath() string {
 // LogPath is the daemon's log file.
 func (c Config) LogPath() string { return filepath.Join(c.DataDir, "logs", "ticketer.log") }
 
+// PluginsPath is the file that says which plugins the user allowed, and what.
+func (c Config) PluginsPath() string { return filepath.Join(c.DataDir, "config", "plugins.json") }
+
 // URL is the daemon's address.
 func (c Config) URL() string { return "http://127.0.0.1:" + strconv.Itoa(c.Port) }
 
@@ -61,7 +67,11 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := Config{DataDir: dir, EventRetentionDays: DefaultEventRetentionDays}
+	configDir, err := configDir()
+	if err != nil {
+		return nil, err
+	}
+	cfg := Config{DataDir: dir, ConfigDir: configDir, EventRetentionDays: DefaultEventRetentionDays}
 
 	if raw := os.Getenv("TICKETER_LOG_LEVEL"); raw != "" {
 		if err := cfg.LogLevel.UnmarshalText([]byte(raw)); err != nil {
@@ -96,6 +106,23 @@ func DataDir() (string, error) {
 	dir, err := filepath.Abs(raw)
 	if err != nil {
 		return "", fmt.Errorf("resolving TICKETER_DATA_DIR: %w", err)
+	}
+	return dir, nil
+}
+
+// configDir is ~/.config/ticketer, on macOS too.
+func configDir() (string, error) {
+	dir := os.Getenv("TICKETER_CONFIG_DIR")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("finding the home directory (set TICKETER_CONFIG_DIR instead): %w", err)
+		}
+		dir = filepath.Join(home, ".config", "ticketer")
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolving TICKETER_CONFIG_DIR: %w", err)
 	}
 	return dir, nil
 }

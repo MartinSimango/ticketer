@@ -23,6 +23,7 @@ func isolate(t *testing.T) string {
 	}
 	dir := t.TempDir()
 	t.Setenv("TICKETER_DATA_DIR", dir)
+	t.Setenv("TICKETER_CONFIG_DIR", filepath.Join(dir, "scripts"))
 	return dir
 }
 
@@ -43,6 +44,21 @@ func TestLoad(t *testing.T) {
 		assert.Equal(t, filepath.Join(dir, "ticketer.db"), cfg.DatabasePath())
 		assert.Empty(t, cfg.AllowedOrigins)
 		assert.NoDirExists(t, filepath.Join(dir, "config"), "loading writes nothing")
+	})
+
+	t.Run("config directory", func(t *testing.T) {
+		isolate(t)
+		t.Setenv("HOME", "/home/me")
+		for env, want := range map[string]string{"": "/home/me/.config/ticketer", "/etc/x/../t": "/etc/t"} {
+			t.Setenv("TICKETER_CONFIG_DIR", env)
+			cfg, err := config.Load()
+			require.NoError(t, err)
+			assert.Equal(t, want, cfg.ConfigDir)
+		}
+		t.Setenv("TICKETER_CONFIG_DIR", "some/dir")
+		cfg, err := config.Load()
+		require.NoError(t, err)
+		assert.True(t, filepath.IsAbs(cfg.ConfigDir))
 	})
 
 	t.Run("default data directory", func(t *testing.T) {

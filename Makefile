@@ -4,9 +4,10 @@ VERSION=$(shell git describe --tags --always --dirty)
 
 .PHONY: run fmt vet web build build-go generate lint-spec
 
-# Development data stays in ./.data, away from the installed app's.
+# Development data stays in ./.data, away from the installed app's, and so do
+# Lua plugins.
 run:
-	TICKETER_DATA_DIR=$(CURDIR)/.data go run ./cmd/ticketer serve
+	TICKETER_DATA_DIR=$(CURDIR)/.data TICKETER_CONFIG_DIR=$(CURDIR)/.data/lua go run ./cmd/ticketer serve
 
 fmt:
 	go fmt ./...

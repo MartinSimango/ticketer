@@ -304,6 +304,7 @@ https://raw.githubusercontent.com/MartinSimango/ticketer/main/api/spec.yaml
 |-----------------------|------------------------------------------|--------------------------------|
 | `TICKETER_PORT`       | `7331`                                   | Port, always on 127.0.0.1      |
 | `TICKETER_DATA_DIR`   | `~/Library/Application Support/Ticketer` | Data directory (macOS default) |
+| `TICKETER_CONFIG_DIR` | `~/.config/ticketer`                     | Your [Lua plugins](docs/lua.md) and their settings |
 | `TICKETER_DATABASE`   | `ticketer.db` in the data directory      | Database file                  |
 | `TICKETER_ALLOWED_ORIGINS` | none                                | Other web origins that may use the API, separated by commas |
 | `TICKETER_LOG_LEVEL`  | `info`                                   | `debug`, `info`, `warn`, `error` |

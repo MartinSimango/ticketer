@@ -27,6 +27,7 @@ func TestStreamEvents_Format(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store, err := storage.Open(t.Context(), filepath.Join(t.TempDir(), "ticketer.db"))
 		require.NoError(t, err)
+		store.OneConnection()
 		defer store.Close()
 		dispatcher := events.NewDispatcher(store, 24*time.Hour)
 		require.NoError(t, dispatcher.Start(t.Context()))

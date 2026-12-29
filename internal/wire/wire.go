@@ -11,6 +11,7 @@ import (
 	"github.com/MartinSimango/ticketer/internal/handler"
 	"github.com/MartinSimango/ticketer/internal/mcp"
 	"github.com/MartinSimango/ticketer/internal/safehttp"
+	"github.com/MartinSimango/ticketer/internal/scripting"
 	"github.com/MartinSimango/ticketer/internal/server"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/storage"
@@ -23,10 +24,12 @@ type App struct {
 	Server   *server.Server
 	Events   *events.Dispatcher
 	Webhooks *webhooks.Sender
+	Plugins  *scripting.Manager
 }
 
 // Wire builds storage → services → handler → server. New domains add their
-// service here, and event consumers go in the call of NewDispatcher.
+// service here, event consumers go in the call of NewDispatcher, and what plugins
+// can call goes in the APIs of the scripting manager.
 func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *App {
 	retention := time.Duration(cfg.EventRetentionDays) * 24 * time.Hour
 	client := safehttp.New(safehttp.Options{OwnPort: cfg.Port})
@@ -50,5 +53,6 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 		Server:   server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
 		Events:   dispatcher,
 		Webhooks: hooks,
+		Plugins:  scripting.NewManager(scripting.Options{Dir: cfg.ConfigDir, GrantsPath: cfg.PluginsPath()}),
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MartinSimango/ticketer/internal/db"
 	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/service"
@@ -71,6 +72,7 @@ func open(t *testing.T, path string) fixture {
 	t.Helper()
 	s, err := storage.Open(t.Context(), path)
 	require.NoError(t, err)
+	s.OneConnection()
 	return fixture{t, s, service.NewProjectService(s), service.NewTicketService(s)}
 }
 
@@ -279,6 +281,7 @@ func TestDispatcher_PollsForEventsOfOtherProcesses(t *testing.T) {
 		d := f.start(month, a)
 		defer d.Stop()
 		sub := d.Subscribe(1)
+		time.Sleep(time.Second) // two connections may wait for each other's locks
 		_, err := other.projects.Create(t.Context(), api.ProjectCreate{Key: "WEB", Name: "Web"})
 		require.NoError(t, err)
 		time.Sleep(time.Minute)
@@ -420,5 +423,150 @@ func TestOrder_WithConcurrentWriters(t *testing.T) {
 		synctest.Wait()
 		assert.Equal(t, ids(2, 151), a.got())
 		assert.Equal(t, ids(2, 151), received(sub))
+	})
+}
+
+func TestDispatcher_AddAndRemove(t *testing.T) {
+	t.Run("while running", func(t *testing.T) {
+		bubble(t, func(t *testing.T, f fixture) {
+			d := f.start(month)
+			defer d.Stop()
+			a := &consumer{name: "a"}
+			require.NoError(t, d.Add(t.Context(), a))
+			f.add(1)
+			synctest.Wait()
+			assert.Equal(t, ids(2, 2), a.got(), "a new consumer starts from now")
+			assert.ErrorContains(t, d.Add(t.Context(), &consumer{name: "a"}), `"a"`, "names are unique")
+
+			d.Remove("a")
+			d.Remove("a")
+			d.Remove("never added")
+			f.add(2)
+			synctest.Wait()
+			assert.Equal(t, ids(2, 2), a.got())
+
+			require.NoError(t, d.Add(t.Context(), a))
+			synctest.Wait()
+			assert.Equal(t, ids(2, 4), a.got(), "goes on where it left off")
+		})
+	})
+
+	t.Run("one the dispatcher started with", func(t *testing.T) {
+		bubble(t, func(t *testing.T, f fixture) {
+			a, b := &consumer{name: "a"}, &consumer{name: "b"}
+			d := f.start(month, a, b)
+			defer d.Stop()
+			d.Remove("a")
+			f.add(1)
+			synctest.Wait()
+			assert.Empty(t, a.got())
+			assert.Equal(t, ids(2, 2), b.got())
+		})
+	})
+
+	t.Run("removing interrupts the delivery, and waits for it", func(t *testing.T) {
+		bubble(t, func(t *testing.T, f fixture) {
+			d := f.start(month)
+			defer d.Stop()
+			ended := false
+			a := &consumer{name: "a", handle: func(ctx context.Context, _ api.Event) error {
+				<-ctx.Done()
+				time.Sleep(time.Second)
+				ended = true
+				return ctx.Err()
+			}}
+			require.NoError(t, d.Add(t.Context(), a))
+			f.add(1)
+			synctest.Wait()
+			d.Remove("a")
+			assert.True(t, ended)
+
+			a.handle = nil
+			require.NoError(t, d.Add(t.Context(), a))
+			synctest.Wait()
+			assert.Equal(t, []string{"2", "2"}, a.got(), "delivered again, at once")
+		})
+	})
+
+	t.Run("removing doesn't wait forever", func(t *testing.T) {
+		bubble(t, func(t *testing.T, f fixture) {
+			d := f.start(month)
+			defer d.Stop()
+			a := &consumer{name: "a", handle: func(context.Context, api.Event) error {
+				time.Sleep(time.Minute) // ignores ctx
+				return nil
+			}}
+			require.NoError(t, d.Add(t.Context(), a))
+			f.add(1)
+			synctest.Wait()
+			began := time.Now()
+			d.Remove("a")
+			assert.Equal(t, 5*time.Second, time.Since(began))
+			time.Sleep(time.Minute) // let the consumer end before the bubble does
+		})
+	})
+
+	t.Run("before the start and after the stop", func(t *testing.T) {
+		bubble(t, func(t *testing.T, f fixture) {
+			a, b := &consumer{name: "a"}, &consumer{name: "b"}
+			d := events.NewDispatcher(f.store, month, b)
+			require.NoError(t, d.Add(t.Context(), a))
+			d.Remove("b")
+			require.NoError(t, d.Start(t.Context()))
+			f.add(1)
+			synctest.Wait()
+			assert.Equal(t, ids(2, 2), a.got())
+			assert.Empty(t, b.got())
+			d.Stop()
+			d.Remove("a")
+			assert.Error(t, d.Add(t.Context(), b))
+		})
+	})
+
+	t.Run("while events are written", func(t *testing.T) {
+		bubble(t, func(t *testing.T, f fixture) {
+			d := f.start(month)
+			defer d.Stop()
+			a := &consumer{name: "a"}
+			var wg sync.WaitGroup
+			wg.Go(func() { f.add(50) })
+			require.NoError(t, d.Add(t.Context(), a))
+			for range 20 {
+				d.Remove("a")
+				require.NoError(t, d.Add(t.Context(), a))
+			}
+			wg.Wait()
+			synctest.Wait()
+			got := a.got()
+			slices.Sort(got)
+			assert.Len(t, slices.Compact(got), len(a.got()), "none twice, since no delivery was interrupted for good")
+			assert.Equal(t, "51", a.got()[len(a.got())-1])
+		})
+	})
+}
+
+func TestDispatcher_RetentionWaitsOnlyForLoadedConsumers(t *testing.T) {
+	const retention = 6 * time.Hour
+	bubble(t, func(t *testing.T, f fixture) {
+		d := f.start(retention)
+		defer d.Stop()
+		stuck := &consumer{name: "stuck", handle: func(ctx context.Context, _ api.Event) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}}
+		require.NoError(t, d.Add(t.Context(), stuck))
+		f.add(2)
+		time.Sleep(2 * retention)
+		synctest.Wait()
+		n, err := f.store.ListEvents(t.Context(), db.ListEventsParams{Max: 10})
+		require.NoError(t, err)
+		assert.Len(t, n, 2, "event 2 waits for it")
+		d.Remove("stuck")
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+		n, err = f.store.ListEvents(t.Context(), db.ListEventsParams{Max: 10})
+		require.NoError(t, err)
+		require.Len(t, n, 1, "only the newest stays")
+		assert.EqualValues(t, 3, n[0].ID)
 	})
 }

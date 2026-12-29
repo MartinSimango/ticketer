@@ -107,6 +107,7 @@ func newManager(t *testing.T) (*Manager, *fakeLaunchd) {
 	require.NoError(t, l.Close())
 	dir := t.TempDir()
 	t.Setenv("TICKETER_DATA_DIR", dir)
+	t.Setenv("TICKETER_CONFIG_DIR", t.TempDir())
 
 	launchd := &fakeLaunchd{t: t, jobs: map[string]*exec.Cmd{}}
 	m, err := New(dir)

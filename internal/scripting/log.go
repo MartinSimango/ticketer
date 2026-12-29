@@ -1,0 +1,52 @@
+package scripting
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/MartinSimango/ticketer/internal/scripting/luavm"
+)
+
+const (
+	// maxLogMessage is the size limit of one message, in bytes.
+	maxLogMessage = 2 << 10
+	// A plugin can log logBurst messages at once, and one more each logEvery.
+	logBurst = 50
+	logEvery = 200 * time.Millisecond
+)
+
+// scriptLog writes what a plugin logs. The text is the plugin author's own, so
+// it may hold ticket contents; nothing else in the log does. Only the plugin's
+// goroutine uses it.
+type scriptLog struct {
+	plugin  string
+	tokens  float64
+	updated time.Time
+	dropped int
+}
+
+func newScriptLog(plugin string) *scriptLog {
+	return &scriptLog{plugin: plugin, tokens: logBurst, updated: time.Now()}
+}
+
+func (l *scriptLog) write(level slog.Level, message string) {
+	now := time.Now()
+	l.tokens = min(logBurst, l.tokens+float64(now.Sub(l.updated))/float64(logEvery))
+	l.updated = now
+	if l.tokens < 1 {
+		l.dropped++
+		return
+	}
+	l.tokens--
+	l.flush()
+	slog.Log(context.Background(), level, "plugin: "+luavm.Truncate(message, maxLogMessage), "plugin", l.plugin)
+}
+
+// flush says how much was left out since the last message.
+func (l *scriptLog) flush() {
+	if l.dropped > 0 {
+		slog.Warn("a plugin logged too much, some messages were dropped", "plugin", l.plugin, "count", l.dropped)
+		l.dropped = 0
+	}
+}

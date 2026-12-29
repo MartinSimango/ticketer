@@ -31,6 +31,7 @@ export async function startLocally() {
       url: `${apiURL}/health`,
       env: {
         TICKETER_DATA_DIR: path.join(dir, "data"),
+        TICKETER_CONFIG_DIR: path.join(dir, "config"),
         TICKETER_PORT: env.E2E_API_PORT,
         // Whatever the developer has set for their own daemon.
         TICKETER_DATABASE: "",

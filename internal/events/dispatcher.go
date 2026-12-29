@@ -2,10 +2,12 @@ package events
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,8 +22,8 @@ const (
 	pollInterval = time.Minute
 	// pruneInterval is how often old events are deleted.
 	pruneInterval = time.Hour
-	// stopTimeout is how long consumers get to finish after Stop. It matches
-	// the server's, and runs at the same time.
+	// stopTimeout is how long consumers get to finish after Stop or Remove. It
+	// matches the server's, and runs at the same time.
 	stopTimeout = 5 * time.Second
 
 	// The attempts at an event are spread over about three hours.
@@ -51,8 +53,16 @@ type Consumer interface {
 type Dispatcher struct {
 	store     *storage.Store
 	retention time.Duration
-	workers   []*worker
 	hub       hub
+
+	// changing is held while consumers are registered and old events deleted,
+	// so a consumer's place is never passed by a deletion.
+	changing sync.Mutex
+	// mu guards the rest. It is held only briefly: each commit needs it.
+	mu      sync.Mutex
+	workers []*worker
+	running sync.WaitGroup
+	ctx     context.Context // nil before Start
 
 	cancel  context.CancelFunc
 	stopped chan struct{}
@@ -63,7 +73,7 @@ type Dispatcher struct {
 func NewDispatcher(store *storage.Store, retention time.Duration, consumers ...Consumer) *Dispatcher {
 	d := &Dispatcher{store: store, retention: retention, hub: newHub(store)}
 	for _, c := range consumers {
-		d.workers = append(d.workers, &worker{store: store, consumer: c, wake: make(chan struct{}, 1)})
+		d.workers = append(d.workers, newWorker(store, c))
 	}
 	return d
 }
@@ -71,8 +81,11 @@ func NewDispatcher(store *storage.Store, retention time.Duration, consumers ...C
 // Start registers the consumers and starts delivering, until Stop is called or
 // ctx is done.
 func (d *Dispatcher) Start(ctx context.Context) error {
+	d.changing.Lock()
+	defer d.changing.Unlock()
+	workers := d.list()
 	if err := d.store.Tx(ctx, func(q *storage.Queries) error {
-		for _, w := range d.workers {
+		for _, w := range workers {
 			if err := q.AddEventConsumer(ctx, w.consumer.Name()); err != nil {
 				return err
 			}
@@ -88,20 +101,24 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	d.stopped = make(chan struct{})
 	d.store.OnEvents(d.wakeAll)
 
-	var running sync.WaitGroup
-	for _, w := range d.workers {
-		running.Go(func() { w.run(ctx) })
+	d.mu.Lock()
+	d.ctx = ctx
+	for _, w := range workers {
+		d.run(w)
 	}
-	running.Go(func() { d.hub.run(ctx) })
-	running.Go(func() { d.prune(ctx) })
-	finished := make(chan struct{})
-	go func() {
-		running.Wait()
-		close(finished)
-	}()
+	d.running.Go(func() { d.hub.run(ctx) })
+	d.running.Go(func() { d.prune(ctx) })
+	d.mu.Unlock()
 	go func() {
 		defer close(d.stopped)
 		<-ctx.Done()
+		finished := make(chan struct{})
+		go func() {
+			defer close(finished)
+			d.mu.Lock() // whoever holds it may be starting one more
+			d.mu.Unlock()
+			d.running.Wait()
+		}()
 		select {
 		case <-finished:
 		case <-time.After(stopTimeout):
@@ -109,6 +126,75 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 		}
 	}()
 	return nil
+}
+
+// run starts a worker. d.mu must be held, and d.ctx set.
+func (d *Dispatcher) run(w *worker) {
+	var ctx context.Context
+	ctx, w.cancel = context.WithCancel(d.ctx)
+	d.running.Go(func() {
+		defer close(w.stopped)
+		defer w.cancel()
+		w.run(ctx)
+	})
+}
+
+// list returns the workers there are now.
+func (d *Dispatcher) list() []*worker {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.workers)
+}
+
+// Add adds a consumer, which gets the events after the last one it was done
+// with. Old events are kept for it until it is removed.
+func (d *Dispatcher) Add(ctx context.Context, c Consumer) error {
+	d.changing.Lock()
+	defer d.changing.Unlock()
+	if slices.ContainsFunc(d.list(), func(w *worker) bool { return w.consumer.Name() == c.Name() }) {
+		return fmt.Errorf("there is already an event consumer %q", c.Name())
+	}
+	if err := d.store.Tx(ctx, func(q *storage.Queries) error { return q.AddEventConsumer(ctx, c.Name()) }); err != nil {
+		return fmt.Errorf("registering the event consumer %q: %w", c.Name(), err)
+	}
+	w := newWorker(d.store, c)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ctx != nil {
+		if d.ctx.Err() != nil {
+			return errors.New("the event dispatcher has stopped")
+		}
+		d.run(w)
+	}
+	d.workers = append(d.workers, w)
+	return nil
+}
+
+// Remove removes the consumer with this name, if there is one. It ends the
+// context of a delivery in progress and waits for it, but not for long; that
+// event is delivered again if the consumer comes back. A consumer must not
+// remove itself while it handles an event.
+func (d *Dispatcher) Remove(name string) {
+	d.mu.Lock()
+	i := slices.IndexFunc(d.workers, func(w *worker) bool { return w.consumer.Name() == name })
+	if i < 0 {
+		d.mu.Unlock()
+		return
+	}
+	w := d.workers[i]
+	started := w.cancel != nil
+	d.mu.Unlock()
+	if started {
+		w.cancel()
+		select {
+		case <-w.stopped:
+		case <-time.After(stopTimeout):
+			slog.Warn("an event consumer didn't stop in time", "consumer", name)
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.workers = slices.DeleteFunc(d.workers, func(other *worker) bool { return other == w })
 }
 
 // Stop stops delivering and waits for the consumers to finish, but not for
@@ -119,7 +205,7 @@ func (d *Dispatcher) Stop() {
 }
 
 func (d *Dispatcher) wakeAll() {
-	for _, w := range d.workers {
+	for _, w := range d.list() {
 		signal(w.wake)
 	}
 	signal(d.hub.wake)
@@ -165,12 +251,15 @@ func (d *Dispatcher) prune(ctx context.Context) {
 // is gone for good must not keep events forever. The newest event always
 // stays: its id tells clients of the event stream if they missed anything.
 func (d *Dispatcher) deleteOldEvents(ctx context.Context) (deleted int64, err error) {
+	d.changing.Lock()
+	defer d.changing.Unlock()
+	workers := d.list()
 	err = d.store.Tx(ctx, func(q *storage.Queries) error {
 		before, err := q.LastEventID(ctx)
 		if err != nil {
 			return err
 		}
-		for _, w := range d.workers {
+		for _, w := range workers {
 			first, err := q.FirstUnfinishedEvent(ctx, w.consumer.Name())
 			if err != nil {
 				return err
@@ -191,6 +280,13 @@ type worker struct {
 	store    *storage.Store
 	consumer Consumer
 	wake     chan struct{}
+
+	cancel  context.CancelFunc // nil until it runs
+	stopped chan struct{}      // closed when it no longer runs
+}
+
+func newWorker(store *storage.Store, c Consumer) *worker {
+	return &worker{store: store, consumer: c, wake: make(chan struct{}, 1), stopped: make(chan struct{})}
 }
 
 func (w *worker) run(ctx context.Context) {

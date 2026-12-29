@@ -178,20 +178,27 @@ func (e *SettingsFileError) Error() string {
 	return "the settings file " + strconv.Quote(e.Path) + " " + e.Reason + ". Correct it, or delete it to use the defaults"
 }
 
-// SaveSettings replaces the settings file. A crash leaves the old one or the
-// new one, never part of one.
+// SaveSettings replaces the settings file.
 func (c Config) SaveSettings(s Settings) error {
-	path := c.settingsPath()
+	if err := WriteJSON(c.settingsPath(), s); err != nil {
+		return fmt.Errorf("saving the settings: %w", err)
+	}
+	return nil
+}
+
+// WriteJSON replaces a file that only the user may read. A crash leaves the
+// old one or the new one, never part of one.
+func WriteJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("saving the settings: %w", err)
+		return err
 	}
-	b, err := json.MarshalIndent(s, "", "  ")
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+"-*.tmp") // mode 0600
 	if err != nil {
-		return fmt.Errorf("saving the settings: %w", err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "settings-*.tmp") // mode 0600
-	if err != nil {
-		return fmt.Errorf("saving the settings: %w", err)
+		return err
 	}
 	_, err = tmp.Write(append(b, '\n'))
 	err = errors.Join(err, tmp.Sync(), tmp.Close())
@@ -200,7 +207,6 @@ func (c Config) SaveSettings(s Settings) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("saving the settings: %w", err)
 	}
-	return nil
+	return err
 }

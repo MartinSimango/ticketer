@@ -56,6 +56,7 @@ func command(t *testing.T, port int, args ...string) (*exec.Cmd, *bytes.Buffer) 
 	var out bytes.Buffer
 	cmd := exec.Command(binary, args...)
 	cmd.Env = append(os.Environ(), fmt.Sprintf("TICKETER_PORT=%d", port), "TICKETER_DATA_DIR="+t.TempDir(), "TICKETER_DB=", "TICKETER_SERVER=",
+		"TICKETER_CONFIG_DIR="+t.TempDir(),
 		"HOME="+t.TempDir()) // so that the user's LaunchAgents are out of reach
 	cmd.Stdout, cmd.Stderr = &out, &out
 	return cmd, &out

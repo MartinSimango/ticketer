@@ -81,6 +81,8 @@ func serve(ctx context.Context, cfg config.Config, instance daemon.Instance) err
 		return fmt.Errorf("can't send webhooks: %w", err)
 	}
 	defer app.Webhooks.Stop()
-	defer cancel() // both stop at the same time, also when the server failed
+	app.Plugins.Start(ctx)
+	defer app.Plugins.Stop()
+	defer cancel() // all stop at the same time, also when the server failed
 	return app.Server.Run(ctx)
 }

@@ -129,6 +129,11 @@ func NewMigrator(conn *sql.DB) (*goose.Provider, error) {
 // Close closes the database.
 func (s *Store) Close() error { return s.sql.Close() }
 
+// OneConnection makes everything take turns on one connection. It is for tests
+// in a synctest bubble: SQLite waits for another connection's lock by sleeping,
+// and time there is virtual, so the test goes on without it, or hangs.
+func (s *Store) OneConnection() { s.sql.SetMaxOpenConns(1) }
+
 // Ping reports whether the database answers.
 func (s *Store) Ping(ctx context.Context) error {
 	var n int

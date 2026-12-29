@@ -115,6 +115,7 @@ func start(t *testing.T, path string, opts safehttp.Options, retention time.Dura
 	t.Helper()
 	store, err := storage.Open(t.Context(), path)
 	require.NoError(t, err)
+	store.OneConnection()
 	client := safehttp.New(opts)
 	sender := webhooks.NewSender(store, client, "v1.2.3", retention)
 	f := &fixture{
