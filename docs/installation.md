@@ -5,7 +5,7 @@ Ticketer runs on macOS, Windows and Linux. It is one program with everything in 
 ## macOS
 
 <div class="app">
-  <img src="https://martinsimango.github.io/ticketer/icon-180.png" width="56" height="56" alt="">
+  <img src="https://martinsimango.github.io/ticketer/logo.svg" width="56" height="56" alt="">
   <p><strong>Ticketer for macOS</strong><br>Requires macOS 13 or later</p>
   <a class="download" href="https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer.dmg">Download</a>
 </div>
@@ -14,16 +14,12 @@ macOS blocks the app the first time, because Apple hasn't checked it. Choose **D
 click **Open Anyway** in System Settings → **Privacy & Security**.
 
 For the `ticketer` command, choose **Ticketer → Install “ticketer” Command in PATH** in the
-app. Or install only the command:
-
-```bash
-curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
-```
+app.
 
 ## Windows
 
 <div class="app">
-  <img src="https://martinsimango.github.io/ticketer/icon-180.png" width="56" height="56" alt="">
+  <img src="https://martinsimango.github.io/ticketer/logo.svg" width="56" height="56" alt="">
   <p><strong>Ticketer for Windows</strong><br>Requires 64-bit Windows 10 or 11</p>
   <a class="download" href="https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer-setup.exe">Download</a>
 </div>
@@ -33,21 +29,38 @@ It also installs the `ticketer` command, for new terminals.
 
 ## Linux
 
-The app, with the `ticketer` command:
+<div class="app">
+  <img src="https://martinsimango.github.io/ticketer/logo.svg" width="56" height="56" alt="">
+  <p><strong>Ticketer for Linux</strong><br>For Ubuntu, Debian, Fedora and openSUSE</p>
+  <a class="download" href="https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-amd64.deb">.deb</a>
+  <a class="download" href="https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-x86_64.rpm">.rpm</a>
+</div>
 
-| | PC (x86_64) | ARM |
-| --- | --- | --- |
-| Ubuntu 22.04, Debian 12 or later | [.deb](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-amd64.deb) | [.deb](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-arm64.deb) |
-| Fedora, openSUSE | [.rpm](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-x86_64.rpm) | [.rpm](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-aarch64.rpm) |
+The `.deb` is for Ubuntu 22.04, Debian 12 or later, the `.rpm` for Fedora and openSUSE. For
+ARM processors, take this [.deb](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-arm64.deb)
+or [.rpm](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-aarch64.rpm).
+Each also installs the `ticketer` command.
 
-Or install only the command:
+## Linux (CLI only)
 
 ```bash
 curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
 ```
 
-The script puts the latest release in `~/.ticketer/bin` and adds that to your PATH. Open a
-new terminal, and go on with the [Quick Start](quick-start.md).
+For a computer without a desktop, or if you don't want the app. You get the `ticketer` command, which has the
+[daemon](daemon.md), the [web UI](web-ui.md) and the [board in the terminal](terminal-ui.md)
+in it. It runs on x86_64 and ARM.
+
+The script puts the latest release in `~/.ticketer/bin`, without root, and adds that to your
+PATH. Open a new terminal, and go on with the [Quick Start](quick-start.md).
+
+## macOS (CLI only)
+
+```bash
+curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
+```
+
+The same script and the same command, for Apple silicon and Intel.
 
 ## Upgrade
 

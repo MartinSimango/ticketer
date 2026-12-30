@@ -45,6 +45,9 @@ export function article(html: string, group?: string, fold?: true): string {
       return link.endsWith(".svg") ? `<a href="${link}">${image}</a>` : image;
     })
     .replace(/(<a [^>]*?href=")([^"]*)"/g, (_, start: string, link: string) => `${start}${onSite(link)}"`)
+    // The page has the address of the site, for GitHub. Show the files of this build.
+    .replaceAll('src="https://martinsimango.github.io/ticketer/', `src="${base}/`)
+    .replace(/ \((CLI only)\)(?=<\/h2>)/g, ' <span class="tag">$1</span>')
     .replace(/<table>/g, '<div class="table-panel"><table>')
     .replace(/<\/table>/g, "</table></div>")
     .replace(/<pre /g, '<div class="code-block"><pre ')

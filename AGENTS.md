@@ -55,7 +55,7 @@ docs/               the documentation, in Markdown, for GitHub and for the site
   automations.md    the same for automation rules
   migrate.md        how to move from the old app to this one, and back; not on the site
 apps/docs/          the documentation site, on GitHub Pages: Astro; its own pnpm project
-assets/             the logo, which the icons in apps/web and src-tauri are made from
+assets/             the logo, which the icons in apps/web and src-tauri are made from: up to 32 px from logo-small.svg
 apps/web/           the web UI: Vite, React Router, Tailwind; its own pnpm project
   src/api/          typed fetch client; schema.gen.ts is generated from the spec, don't edit
   src/store/        server state: one store per project, plus the project list

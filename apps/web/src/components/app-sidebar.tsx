@@ -115,7 +115,7 @@ export function AppSidebar({ projects }: { projects: Project[] }) {
     <>
       <Sidebar>
         <div className="flex h-14 shrink-0 items-center gap-2.5 px-4">
-          <img src="/logo.svg" alt="" className="size-7 rounded-lg" />
+          <img src="/logo.svg" alt="" className="size-7" />
           <span className="font-semibold text-foreground text-sm">Ticketer</span>
         </div>
 
