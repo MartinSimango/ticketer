@@ -72,8 +72,8 @@ mv ticketer ~/.local/bin/
 ticketer version
 ```
 
-The archive also holds `THIRD_PARTY_LICENSES.txt`, the licences of the software that
-Ticketer contains. The command above leaves it there. In the Mac app it is in
+Ticketer is under the [MIT licence](../LICENSE). The archive also holds
+`THIRD_PARTY_LICENSES.txt`, the licences of the software that Ticketer contains. The command above leaves it there. In the Mac app it is in
 `Contents/Resources`.
 
 macOS doesn't stop a program that you download and unpack in the terminal, as here.

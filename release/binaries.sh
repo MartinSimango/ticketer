@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the program for every platform into dist, each in an archive of its own
-# with the licences of what others wrote in it, and the spec with its version.
+# with its licence and those of what others wrote in it, and the spec with its version.
 # Needs apps/web/dist; see "make release-binaries".
 set -euo pipefail
 version=$1
@@ -13,6 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 # One for all files, so it also has what is only in the Mac app.
 node release/licenses.mjs > "$tmp/THIRD_PARTY_LICENSES.txt"
+cp LICENSE "$tmp/LICENSE"
 
 for platform in macos-arm64 macos-amd64 linux-arm64 linux-amd64; do
   os=${platform%-*}
@@ -22,7 +23,7 @@ for platform in macos-arm64 macos-amd64 linux-arm64 linux-amd64; do
   CGO_ENABLED=0 GOOS=${os/macos/darwin} GOARCH=${platform#*-} go build -trimpath -tags webui \
     -ldflags "-s -w -X main.Version=$version" -o "$tmp/ticketer" ./cmd/ticketer
   # COPYFILE_DISABLE: without the Mac's extended attributes.
-  COPYFILE_DISABLE=1 tar -czf "dist/ticketer-$platform.tar.gz" -C "$tmp" ticketer THIRD_PARTY_LICENSES.txt
+  COPYFILE_DISABLE=1 tar -czf "dist/ticketer-$platform.tar.gz" -C "$tmp" ticketer LICENSE THIRD_PARTY_LICENSES.txt
 done
 
 go run ./release/spec "$version" > dist/spec.yaml

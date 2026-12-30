@@ -98,7 +98,7 @@ release-binaries: web
 # the licences in the app's Contents/Resources.
 release-app:
 	release/sidecars.sh
-	$(TAURI_BUILD) --target universal-apple-darwin --config '{"bundle":{"resources":{"binaries/THIRD_PARTY_LICENSES.txt":"THIRD_PARTY_LICENSES.txt"}}}'
+	$(TAURI_BUILD) --target universal-apple-darwin --config '{"bundle":{"resources":{"binaries/LICENSE":"LICENSE","binaries/THIRD_PARTY_LICENSES.txt":"THIRD_PARTY_LICENSES.txt"}}}'
 	cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg dist/Ticketer.dmg
 
 release-checksums:

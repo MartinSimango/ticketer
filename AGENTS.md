@@ -255,6 +255,7 @@ https://martinsimango.github.io/ticketer/ shows the files in `docs/`. The README
 - **One version.** `VERSION` in the Makefile goes into the program, `/health`, the app and the spec: `1.2.3`, without a `v`. No file has it, so a release changes no source, needs no commit, and can't start another. The release notes on GitHub are the changelog.
 - **`info.version`** in `api/spec.yaml` stays `0.0.0`. `api.Versioned` fills it in for `/openapi.yaml` and for the `spec.yaml` of a release.
 - **The names of the files** are part of `install.sh`, README, `docs/installation.md`, `docs/migrate.md` and links to `releases/latest/download/`: don't change them. A new one also goes in `release/check.sh`, `publish.sh` and `plan.mjs`.
+- **Ticketer's licence** is MIT, in `LICENSE`. `release/check.sh` checks that every download has it.
 - **Licences of others:** `release/licenses.mjs` makes `THIRD_PARTY_LICENSES.txt`, for the archives and the app, from what is linked in. It stops a release if something has no licence file or a licence that isn't on its list. Read the licence, then add an exception with its reason, or don't use the package.
 - **Try it** with `make release-dry-run`, on a Mac; `TAURI_FLAGS` as for `make app`. On GitHub, run the workflow by hand, or push a branch `release-dry-run/<name>`. Neither publishes. `make -s release-plan` prints the next version.
 - **If a release fails,** there is no tag, at most a draft. Run the failed jobs again, or push the fix: the next release gets the same version and removes the draft.

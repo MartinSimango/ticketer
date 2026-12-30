@@ -15,4 +15,6 @@ tar -xzOf dist/ticketer-macos-amd64.tar.gz ticketer > "$dir/ticketer-x86_64-appl
 lipo -create "$dir/ticketer-aarch64-apple-darwin" "$dir/ticketer-x86_64-apple-darwin" \
   -output "$dir/ticketer-universal-apple-darwin"
 chmod 755 "$dir"/ticketer-*-apple-darwin
-tar -xzOf dist/ticketer-macos-arm64.tar.gz THIRD_PARTY_LICENSES.txt > "$dir/THIRD_PARTY_LICENSES.txt"
+for file in LICENSE THIRD_PARTY_LICENSES.txt; do
+  tar -xzOf dist/ticketer-macos-arm64.tar.gz "$file" > "$dir/$file"
+done

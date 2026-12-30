@@ -6,6 +6,7 @@
 set -euo pipefail
 version=$1
 cd "$(dirname "$0")/../dist"
+licence=$(cd .. && pwd)/LICENSE
 
 fail() {
   echo "release check: $*" >&2
@@ -43,7 +44,8 @@ for platform in macos-arm64 macos-amd64 linux-arm64 linux-amd64; do
   mkdir "$tmp/$platform"
   tar -xzf "ticketer-$platform.tar.gz" -C "$tmp/$platform"
   held=$(ls -A "$tmp/$platform" | LC_ALL=C sort | tr '\n' ' ')
-  [ "$held" = "THIRD_PARTY_LICENSES.txt ticketer " ] || fail "ticketer-$platform.tar.gz holds: $held"
+  [ "$held" = "LICENSE THIRD_PARTY_LICENSES.txt ticketer " ] || fail "ticketer-$platform.tar.gz holds: $held"
+  cmp "$tmp/$platform/LICENSE" "$licence"
   licences "$tmp/$platform/THIRD_PARTY_LICENSES.txt"
   kind=$(file -b "$tmp/$platform/ticketer")
   case $platform:$kind in
@@ -109,6 +111,7 @@ if [ "$(uname -s)" = Darwin ]; then
   for key in CFBundleShortVersionString CFBundleVersion; do
     [ "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" = "$version" ] || fail "the app's $key isn't $version"
   done
+  cmp "$app/Contents/Resources/LICENSE" "$licence"
   licences "$app/Contents/Resources/THIRD_PARTY_LICENSES.txt"
   codesign --verify --deep --strict "$app"
   try "$app/Contents/MacOS/ticketer"

@@ -78,3 +78,7 @@ make test
 ```
 
 [AGENTS.md](AGENTS.md) has the architecture, the conventions and the other commands.
+
+## Licence
+
+[MIT](LICENSE)
