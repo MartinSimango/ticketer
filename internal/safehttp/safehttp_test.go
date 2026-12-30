@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MartinSimango/ticketer/internal/safehttp"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 const ownPort = 7331
@@ -294,7 +295,7 @@ func TestTimeouts(t *testing.T) {
 		require.NoError(t, err)
 		l.Close()
 		_, err = c.Do(t.Context(), "GET", "http://"+l.Addr().String()+"/private", nil, nil)
-		assert.ErrorContains(t, err, "connection refused")
+		assert.ErrorContains(t, err, testsupport.Refused)
 		assert.NotContains(t, err.Error(), "private")
 	})
 }

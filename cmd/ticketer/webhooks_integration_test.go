@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -82,7 +81,7 @@ func TestServe_Webhooks(t *testing.T) {
 			return string(b)
 		})
 		began := time.Now()
-		require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+		require.NoError(t, terminate(cmd))
 		require.NoError(t, cmd.Wait(), "output:\n%s", out)
 		assert.Less(t, time.Since(began), 3*time.Second, "stopping doesn't wait for receivers")
 	}

@@ -1,4 +1,6 @@
-//go:build integration
+// They need a Unix terminal.
+
+//go:build integration && !windows
 
 package tui
 

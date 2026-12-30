@@ -1,16 +1,17 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/osfile"
 )
 
 // The commands that write to the database, for Acquire.
@@ -68,6 +69,7 @@ func (e *InUseError) Error() string {
 type Lock struct {
 	instance Instance
 	files    []*os.File // in the order to release them
+	stops    stopRequests
 }
 
 // Acquire takes the lock for cfg's data directory and database. Take it before
@@ -107,6 +109,10 @@ func Acquire(cfg config.Config, command, version string) (_ *Lock, err error) {
 		return nil, &InUseError{What: "the database " + cfg.DatabasePath()}
 	}
 
+	// Before anyone can find out about this process.
+	if l.stops, err = listenForStop(l.instance); err != nil {
+		return nil, err
+	}
 	if err := l.publish(filepath.Join(cfg.DataDir, stateFile)); err != nil {
 		return nil, fmt.Errorf("writing the daemon's state: %w", err)
 	}
@@ -116,6 +122,13 @@ func Acquire(cfg config.Config, command, version string) (_ *Lock, err error) {
 // Instance describes this process.
 func (l *Lock) Instance() Instance { return l.instance }
 
+// Context returns one that ends when parent does, or when a stop is requested
+// in another way than with a signal; see Instance.RequestStop. Call cancel
+// before Release.
+func (l *Lock) Context(parent context.Context) (context.Context, context.CancelFunc) {
+	return l.stops.context(parent)
+}
+
 // Release gives up the lock. The files stay: deleting a lock file would let
 // two processes lock different files with the same name.
 func (l *Lock) Release() error {
@@ -124,6 +137,8 @@ func (l *Lock) Release() error {
 		err = errors.Join(err, f.Close())
 	}
 	l.files = nil
+	err = errors.Join(err, l.stops.Close())
+	l.stops = stopRequests{}
 	return err
 }
 
@@ -136,7 +151,7 @@ func (l *Lock) take(path string) (busy bool, err error) {
 		return false, err
 	}
 	for deadline := time.Now().Add(lockPatience); ; time.Sleep(pollInterval) {
-		locked, err := flock(f, syscall.LOCK_EX)
+		locked, err := flock(f, true)
 		if locked {
 			l.files = append(l.files, f)
 			return false, nil
@@ -152,7 +167,7 @@ func (l *Lock) take(path string) (busy bool, err error) {
 // locked before it gets its name: whoever finds it locked knows that the
 // process that wrote it is alive, and that the pid in it isn't a leftover.
 func (l *Lock) publish(path string) error {
-	f, err := os.OpenFile(path+".tmp", os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
+	f, err := osfile.Open(path+".tmp", os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
@@ -160,16 +175,16 @@ func (l *Lock) publish(path string) error {
 	if err := json.NewEncoder(f).Encode(l.instance); err != nil {
 		return err
 	}
-	if locked, err := flock(f, syscall.LOCK_EX); err != nil || !locked {
-		return errors.Join(err, errors.New("can't lock "+f.Name()))
+	if locked, err := flock(f, true); err != nil || !locked {
+		return errors.Join(err, errors.New("can't lock "+path+".tmp"))
 	}
-	return os.Rename(f.Name(), path)
+	return osfile.Rename(path+".tmp", path)
 }
 
 // Current returns the process that holds the lock on dataDir, or nil. It
 // changes nothing, and can be called at any time.
 func Current(dataDir string) (*Instance, error) {
-	f, err := os.Open(filepath.Join(dataDir, stateFile))
+	f, err := osfile.Open(filepath.Join(dataDir, stateFile), os.O_RDONLY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -177,7 +192,7 @@ func Current(dataDir string) (*Instance, error) {
 		return nil, fmt.Errorf("reading the daemon's state: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	free, err := flock(f, syscall.LOCK_SH)
+	free, err := flock(f, false)
 	if err != nil {
 		return nil, fmt.Errorf("checking the daemon's lock: %w", err)
 	}
@@ -192,21 +207,6 @@ func Current(dataDir string) (*Instance, error) {
 		return nil, fmt.Errorf("the daemon's state in %s has the pid %d", f.Name(), i.PID)
 	}
 	return &i, nil
-}
-
-// flock tries to lock f. It reports false if another process has it.
-func flock(f *os.File, how int) (bool, error) {
-	for {
-		err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
-		switch {
-		case err == nil:
-			return true, nil
-		case errors.Is(err, syscall.EWOULDBLOCK):
-			return false, nil
-		case !errors.Is(err, syscall.EINTR):
-			return false, err
-		}
-	}
 }
 
 // resolve follows symbolic links, so that one database has one lock. The file

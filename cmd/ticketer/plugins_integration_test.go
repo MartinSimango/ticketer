@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -35,7 +34,7 @@ func serveWithPlugins(t *testing.T, configDir, dataDir string, use func(base str
 	}, 10*time.Second, 20*time.Millisecond)
 	use(base)
 	began := time.Now()
-	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+	require.NoError(t, terminate(cmd))
 	require.NoError(t, cmd.Wait(), "output:\n%s", out)
 	assert.Less(t, time.Since(began), 3*time.Second, "stopping doesn't wait for plugins")
 	log, err := os.ReadFile(filepath.Join(dataDir, "logs", "ticketer.log"))

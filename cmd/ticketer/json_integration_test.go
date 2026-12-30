@@ -5,7 +5,9 @@ package main_test
 import (
 	"encoding/json"
 	"net"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -58,11 +60,33 @@ func TestDaemon_JSON(t *testing.T) {
 
 // The link would break when the test's directory goes.
 func TestLink_RefusesTemporaryExecutables(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "bin")
+	bin, want := filepath.Join(t.TempDir(), "bin"), "a temporary file, or on a disk image"
+	if runtime.GOOS == "windows" {
+		want = "in a folder for temporary files"
+	}
 	code, out := newInstance(t).run("link", "--dir", bin, "--json")
 	assert.Equal(t, 1, code)
 	var v map[string]string
 	require.NoError(t, json.Unmarshal([]byte(out), &v), out)
-	assert.Contains(t, v["message"], "a temporary file, or on a disk image")
+	assert.Contains(t, v["message"], want)
 	assert.NoDirExists(t, bin)
+}
+
+// The program is in a temporary directory, which is nobody's PATH.
+func TestLink_Remove(t *testing.T) {
+	args := []string{"link", "--remove", "--json"}
+	if runtime.GOOS != "windows" {
+		bin := t.TempDir()
+		require.NoError(t, os.Symlink(binary, filepath.Join(bin, "ticketer")))
+		args = append(args, "--dir", bin)
+	}
+	i := newInstance(t)
+	for _, removed := range []bool{runtime.GOOS != "windows", false} {
+		code, out := i.run(args...)
+		assert.Zero(t, code, out)
+		var v map[string]any
+		require.NoError(t, json.Unmarshal([]byte(out), &v), out)
+		assert.Equal(t, map[string]any{"path": v["path"], "removed": removed, "message": v["message"]}, v)
+	}
+	assert.NoDirExists(t, i.dir)
 }

@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -60,7 +59,7 @@ func (d *testDaemon) start() {
 func (d *testDaemon) stop() {
 	d.t.Helper()
 	began := time.Now()
-	require.NoError(d.t, d.cmd.Process.Signal(syscall.SIGTERM))
+	require.NoError(d.t, terminate(d.cmd))
 	require.NoError(d.t, d.cmd.Wait(), "output:\n%s", d.out)
 	assert.Less(d.t, time.Since(began), 2*time.Second)
 }

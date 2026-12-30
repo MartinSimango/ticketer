@@ -1,0 +1,2 @@
+# On Windows too: the program embeds some of these, and tests compare others.
+* text=auto eol=lf

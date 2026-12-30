@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -43,7 +42,7 @@ func TestServe_StopsPromptlyWithOpenStreams(t *testing.T) {
 	}
 
 	began := time.Now()
-	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+	require.NoError(t, terminate(cmd))
 	for _, in := range streams {
 		_, err := io.Copy(io.Discard, in)
 		assert.NoError(t, err, "it ends, it isn't cut off")

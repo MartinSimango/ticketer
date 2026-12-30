@@ -18,6 +18,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 // result is what a command did.
@@ -162,7 +164,7 @@ func TestReadText(t *testing.T) {
 	_, err = a.readText(filepath.Join(dir, "binary"))
 	assert.ErrorContains(t, err, "UTF-8")
 	_, err = a.readText(filepath.Join(dir, "missing"))
-	assert.ErrorContains(t, err, "no such file")
+	assert.ErrorContains(t, err, testsupport.NoFile)
 }
 
 func TestCompletion_DoesntHang(t *testing.T) {

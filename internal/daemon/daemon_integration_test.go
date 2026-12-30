@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"syscall"
@@ -20,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 const testLabel = "com.ticketer.daemon.test"
@@ -35,6 +37,9 @@ func TestMain(m *testing.M) {
 		}
 		defer os.RemoveAll(dir)
 		binary = filepath.Join(dir, "ticketer")
+		if runtime.GOOS == "windows" {
+			binary += ".exe"
+		}
 		out, err := exec.Command("go", "build", "-ldflags",
 			"-X github.com/MartinSimango/ticketer/internal/daemon.label="+testLabel, "-o", binary, "../../cmd/ticketer").CombinedOutput()
 		if err != nil {
@@ -104,6 +109,15 @@ func (f *fakeLaunchd) launchctl(_ context.Context, args ...string) error {
 	return nil
 }
 
+// needsLaunchd skips a test on Windows: `daemon install` is for macOS. Linux
+// can run them, with launchd's stand-in.
+func needsLaunchd(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("there is no LaunchAgent on Windows")
+	}
+}
+
 // newManager returns a Manager for a new data directory and a free port, with
 // no LaunchAgent installed, and launchd's stand-in.
 func newManager(t *testing.T) (*Manager, *fakeLaunchd) {
@@ -120,7 +134,9 @@ func newManager(t *testing.T) (*Manager, *fakeLaunchd) {
 	m, err := New(dir)
 	require.NoError(t, err)
 	m.executable, m.tempDirs = binary, nil
-	m.agent = &launchAgent{label: testLabel, dir: filepath.Join(t.TempDir(), "LaunchAgents"), domain: "gui/0", launchctl: launchd.launchctl}
+	if runtime.GOOS != "windows" {
+		m.agent = &launchAgent{label: testLabel, dir: filepath.Join(t.TempDir(), "LaunchAgents"), domain: "gui/0", launchctl: launchd.launchctl}
+	}
 	t.Cleanup(func() {
 		_, err := m.Stop(context.Background())
 		assert.NoError(t, err)
@@ -134,8 +150,8 @@ func TestManager_StopTimesOut(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, started)
 
-	require.NoError(t, syscall.Kill(d.PID, syscall.SIGSTOP))
-	t.Cleanup(func() { _ = syscall.Kill(d.PID, syscall.SIGCONT) }) // before Stop
+	require.NoError(t, suspend(d.PID))
+	t.Cleanup(func() { _ = resume(d.PID) }) // before Stop
 	m.stopTimeout = 200 * time.Millisecond
 	_, err = m.Stop(t.Context())
 	assert.ErrorContains(t, err, fmt.Sprintf("the daemon (pid %d) didn't stop within 200ms\nLog: ", d.PID))
@@ -149,6 +165,9 @@ func TestManager_StopTimesOut(t *testing.T) {
 func TestManager_NeverSignalsAPidFromALeftover(t *testing.T) {
 	m, _ := newManager(t)
 	bystander := exec.Command("sleep", "60")
+	if runtime.GOOS == "windows" {
+		bystander = exec.Command("ping", "-n", "60", "127.0.0.1")
+	}
 	require.NoError(t, bystander.Start())
 	exited := make(chan struct{})
 	go func() { _ = bystander.Wait(); close(exited) }()
@@ -186,6 +205,7 @@ func TestManager_FindsAForegroundServer(t *testing.T) {
 }
 
 func TestManager_LaunchAgent(t *testing.T) {
+	needsLaunchd(t)
 	m, launchd := newManager(t)
 	ctx := t.Context()
 	direct, _, err := m.Start(ctx)
@@ -216,7 +236,9 @@ func TestManager_LaunchAgent(t *testing.T) {
 	assert.True(t, started)
 	assert.Equal(t, []string{"bootstrap", "bootout", "bootstrap", "bootout", "bootstrap"}, launchd.calls)
 
-	require.NoError(t, syscall.Kill(d.PID, syscall.SIGKILL))
+	p, err := os.FindProcess(d.PID)
+	require.NoError(t, err)
+	require.NoError(t, p.Kill())
 	require.Eventually(t, func() bool {
 		current, err := Current(m.dataDir)
 		return err == nil && current == nil
@@ -236,6 +258,7 @@ func TestManager_LaunchAgent(t *testing.T) {
 }
 
 func TestManager_FailedInstallIsUndone(t *testing.T) {
+	needsLaunchd(t)
 	m, launchd := newManager(t)
 	l, err := net.Listen("tcp", "127.0.0.1:"+os.Getenv("TICKETER_PORT"))
 	require.NoError(t, err)
@@ -256,6 +279,7 @@ func TestManager_FailedInstallIsUndone(t *testing.T) {
 
 // A daemon for development must not disturb the one that starts at login.
 func TestManager_LeavesTheLaunchAgentOfAnotherDataDirectoryAlone(t *testing.T) {
+	needsLaunchd(t)
 	installed, _ := newManager(t)
 	theirs, err := installed.Install(t.Context())
 	require.NoError(t, err)
@@ -280,6 +304,7 @@ func TestManager_LeavesTheLaunchAgentOfAnotherDataDirectoryAlone(t *testing.T) {
 }
 
 func TestManager_LaunchAgentWithoutItsExecutable(t *testing.T) {
+	needsLaunchd(t)
 	m, _ := newManager(t)
 	require.NoError(t, os.MkdirAll(m.agent.dir, 0o755))
 	require.NoError(t, os.WriteFile(m.agent.path(), writePlist(testLabel, job{
@@ -292,9 +317,10 @@ func TestManager_LaunchAgentWithoutItsExecutable(t *testing.T) {
 // TestManager_MovesDataOfLaunchAgent restarts the daemon of a LaunchAgent that
 // Ticketer 0.1 installed, with a Manager from before the move and a new one.
 func TestManager_MovesDataOfLaunchAgent(t *testing.T) {
+	needsLaunchd(t)
 	m, launchd := newManager(t)
 	launchd.home = t.TempDir()
-	t.Setenv("HOME", launchd.home)
+	testsupport.SetHome(t, launchd.home)
 	t.Setenv("XDG_DATA_HOME", "")
 	t.Setenv("TICKETER_DATA_DIR", "")
 	old, err := config.OldDataDir()

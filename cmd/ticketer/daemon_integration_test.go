@@ -13,12 +13,13 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 // instance is one data directory and port to run ticketer commands with.
@@ -98,7 +99,7 @@ func TestDaemon_StartStatusStop(t *testing.T) {
 	code, _ = i.run("daemon", "status")
 	assert.Equal(t, 4, code)
 	_, err := http.Get(i.base() + "/health")
-	assert.ErrorIs(t, err, syscall.ECONNREFUSED)
+	assert.ErrorContains(t, err, testsupport.Refused)
 }
 
 func TestDaemon_ConcurrentStarts(t *testing.T) {
@@ -151,12 +152,12 @@ func TestServe_OneInstance(t *testing.T) {
 	assert.Contains(t, projects, `"key":"WEB"`)
 }
 
-func TestDaemon_RecoversFromSIGKILL(t *testing.T) {
+func TestDaemon_RecoversFromBeingKilled(t *testing.T) {
 	i := newInstance(t)
 	i.must("daemon", "start")
 	i.createProject()
 	pid := i.pid()
-	require.NoError(t, syscall.Kill(pid, syscall.SIGKILL))
+	kill(t, pid)
 	require.Eventually(t, func() bool {
 		code, _ := i.run("daemon", "status")
 		return code == 4

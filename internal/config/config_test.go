@@ -5,12 +5,14 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 // isolate unsets the variables Load reads, except for the data directory,
@@ -26,6 +28,9 @@ func isolate(t *testing.T) string {
 	t.Setenv("TICKETER_CONFIG_DIR", filepath.Join(dir, "scripts"))
 	return dir
 }
+
+// slashes is a path as it can stand in JSON.
+func slashes(path string) string { return filepath.ToSlash(testsupport.Path(path)) }
 
 func writeSettings(t *testing.T, dir, content string) {
 	t.Helper()
@@ -48,12 +53,15 @@ func TestLoad(t *testing.T) {
 
 	t.Run("config directory", func(t *testing.T) {
 		isolate(t)
-		t.Setenv("HOME", "/home/me")
+		testsupport.SetHome(t, testsupport.Path("/home/me"))
 		for env, want := range map[string]string{"": "/home/me/.ticketer", "/etc/x/../t": "/etc/t"} {
+			if env != "" {
+				env = testsupport.Path(env)
+			}
 			t.Setenv("TICKETER_CONFIG_DIR", env)
 			cfg, err := config.Load()
 			require.NoError(t, err)
-			assert.Equal(t, want, cfg.ConfigDir)
+			assert.Equal(t, testsupport.Path(want), cfg.ConfigDir)
 		}
 		t.Setenv("TICKETER_CONFIG_DIR", "some/dir")
 		cfg, err := config.Load()
@@ -63,14 +71,14 @@ func TestLoad(t *testing.T) {
 
 	t.Run("environment, then file, then default", func(t *testing.T) {
 		dir := isolate(t)
-		writeSettings(t, dir, `{"port":8001,"database_path":"/data/file.db"}`)
+		writeSettings(t, dir, `{"port":8001,"database_path":"`+slashes("/data/file.db")+`"}`)
 		t.Setenv("TICKETER_PORT", "8123")
 		t.Setenv("TICKETER_LOG_LEVEL", "debug")
 		t.Setenv("TICKETER_EVENT_RETENTION_DAYS", "7")
 		cfg, err := config.Load()
 		require.NoError(t, err)
 		assert.Equal(t, 8123, cfg.Port, "environment")
-		assert.Equal(t, "/data/file.db", cfg.DatabasePath(), "file")
+		assert.Equal(t, testsupport.Path("/data/file.db"), cfg.DatabasePath(), "file")
 		assert.Empty(t, cfg.AllowedOrigins, "default")
 		assert.Equal(t, "DEBUG", cfg.LogLevel.String())
 		assert.Equal(t, 7, cfg.EventRetentionDays)
@@ -78,7 +86,7 @@ func TestLoad(t *testing.T) {
 
 	t.Run("everything from the environment", func(t *testing.T) {
 		dir := isolate(t)
-		writeSettings(t, dir, `{"port":8001,"database_path":"/data/file.db","allowed_origins":["http://file"]}`)
+		writeSettings(t, dir, `{"port":8001,"database_path":"`+slashes("/data/file.db")+`","allowed_origins":["http://file"]}`)
 		t.Setenv("TICKETER_PORT", "8123")
 		t.Setenv("TICKETER_DATABASE", "rel/env.db")
 		t.Setenv("TICKETER_ALLOWED_ORIGINS", "http://localhost:5173, tauri://localhost")
@@ -113,7 +121,7 @@ func TestLoad(t *testing.T) {
 		"port too low":      {"TICKETER_PORT", "80"},
 		"port too high":     {"TICKETER_PORT", "70000"},
 		"unknown log level": {"TICKETER_LOG_LEVEL", "loud"},
-		"old database":      {"TICKETER_DATABASE", "/x/tickets.db"},
+		"old database":      {"TICKETER_DATABASE", testsupport.Path("/x/tickets.db")},
 		"wildcard origin":   {"TICKETER_ALLOWED_ORIGINS", "*"},
 		"no retention":      {"TICKETER_EVENT_RETENTION_DAYS", "0"},
 	} {
@@ -136,7 +144,7 @@ func TestLoad_InvalidSettingsFile(t *testing.T) {
 		"unknown setting": {`{"prot":8000}`, "prot"},
 		"invalid port":    {`{"port":80}`, "between 1024 and 65535"},
 		"relative path":   {`{"database_path":"x.db"}`, "absolute"},
-		"old database":    {`{"database_path":"/x/tickets.db"}`, "old Ticketer app"},
+		"old database":    {`{"database_path":"` + slashes("/x/tickets.db") + `"}`, "old Ticketer app"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := isolate(t)
@@ -167,6 +175,9 @@ func TestSettings_Normalize(t *testing.T) {
 			"/a/b\x00.db":    "",
 			link:             "",
 		} {
+			if rest, ok := strings.CutPrefix(strings.TrimSpace(path), "/"); ok {
+				path = " " + testsupport.Path("/"+rest) + " "
+			}
 			got, invalid := config.Settings{DatabasePath: &path}.Normalize()
 			if want == "" {
 				require.Len(t, invalid, 1, "%q", path)
@@ -174,7 +185,7 @@ func TestSettings_Normalize(t *testing.T) {
 				continue
 			}
 			assert.Empty(t, invalid, "%q", path)
-			assert.Equal(t, want, *got.DatabasePath)
+			assert.Equal(t, testsupport.Path(want), *got.DatabasePath)
 		}
 	})
 
@@ -218,5 +229,5 @@ func TestConfig_SaveSettings(t *testing.T) {
 	require.Len(t, entries, 1, "no temporary files are left")
 	info, err := entries[0].Info()
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	testsupport.AssertPrivate(t, info)
 }

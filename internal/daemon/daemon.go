@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/MartinSimango/ticketer/internal/config"
@@ -50,7 +49,7 @@ func New(dataDir string) (*Manager, error) {
 		executable:   exe,
 		startTimeout: 30 * time.Second,
 		stopTimeout:  15 * time.Second, // serve allows itself about 10
-		tempDirs:     []string{os.TempDir(), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"},
+		tempDirs:     passingDirs(),
 	}
 	m.agent, err = systemAgent()
 	return m, err
@@ -126,7 +125,7 @@ func (m *Manager) lock(ctx context.Context) (unlock func(), err error) {
 		return nil, err
 	}
 	for {
-		locked, err := flock(f, syscall.LOCK_EX)
+		locked, err := flock(f, true)
 		if locked {
 			return func() { _ = f.Close() }, nil
 		}
@@ -269,6 +268,8 @@ func (m *Manager) stop(ctx context.Context) (*Instance, error) {
 		return nil, nil
 	}
 
+	process := openProcess(d.PID)
+	defer process.close()
 	signalled := false
 	for {
 		now, err := m.serving()
@@ -276,11 +277,12 @@ func (m *Manager) stop(ctx context.Context) (*Instance, error) {
 			return nil, err
 		}
 		if !d.is(now) {
+			process.wait(wait)
 			return d, nil
 		}
 		// The lock is held, so the pid is the daemon's.
 		if !signalled {
-			if err := syscall.Kill(d.PID, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
+			if err := d.RequestStop(); err != nil {
 				return nil, fmt.Errorf("can't stop the daemon (pid %d): %w", d.PID, err)
 			}
 			signalled = true
@@ -303,23 +305,21 @@ func (m *Manager) serving() (*Instance, error) {
 	return i, nil
 }
 
-// launch runs the daemon in a session of its own, so that it outlives this
-// process and its terminal. exited is closed when it exits.
+// launch runs the daemon so that it outlives this process and its terminal.
+// exited is closed when it exits.
 func (m *Manager) launch(stderr *os.File) (exited <-chan struct{}, err error) {
 	env, err := environment()
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(m.executable, "serve")
-	cmd.Dir = "/" // don't keep the current directory in use
 	cmd.Env = os.Environ()
 	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+m.dataDir)
 	cmd.Stderr = stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
+	if cmd, err = startDetached(cmd); err != nil {
 		return nil, err
 	}
 	done := make(chan struct{})
@@ -371,7 +371,7 @@ func (m *Manager) openStderr() (*os.File, int64, error) {
 	}
 	info, err := f.Stat()
 	if err == nil && info.Size() > maxStderr {
-		if err = f.Truncate(0); err == nil {
+		if err = os.Truncate(path, 0); err == nil {
 			return f, 0, nil
 		}
 	}

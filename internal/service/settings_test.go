@@ -14,6 +14,7 @@ import (
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/storage"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 // settings returns the service of a daemon running with the defaults and env.
@@ -81,9 +82,9 @@ func TestSettings_RefusesInvalidValues(t *testing.T) {
 	}{
 		"port":              {api.SettingsUpdate{Port: new(80)}, "port", "between 1024 and 65535"},
 		"relative path":     {api.SettingsUpdate{DatabasePath: new("x.db")}, "database_path", "absolute"},
-		"old database":      {api.SettingsUpdate{DatabasePath: new("/x/tickets.db")}, "database_path", "old Ticketer app"},
+		"old database":      {api.SettingsUpdate{DatabasePath: new(testsupport.Path("/x/tickets.db"))}, "database_path", "old Ticketer app"},
 		"not a database":    {api.SettingsUpdate{DatabasePath: &text}, "database_path", "not a database"},
-		"unusable location": {api.SettingsUpdate{DatabasePath: new(filepath.Join(text, "x.db"))}, "database_path", "not a directory"},
+		"unusable location": {api.SettingsUpdate{DatabasePath: new(filepath.Join(text, "x.db"))}, "database_path", testsupport.NoDirectory},
 		"origin":            {api.SettingsUpdate{AllowedOrigins: &[]string{"*"}}, "allowed_origins", "http://localhost:5173"},
 	} {
 		t.Run(name, func(t *testing.T) {

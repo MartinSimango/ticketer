@@ -150,31 +150,6 @@ titles +disabled +plugins/titles.lua +tickets:read, tickets:write *\n$`, i.ok("p
 	assert.Contains(t, i.api("/plugins/titles"), `"state":"disabled"`)
 }
 
-// A person in a terminal sees the permissions in plain words, and is asked.
-func TestCLI_EnableAsks(t *testing.T) {
-	i := running(t)
-	i.plugin("titles", titlesPlugin)
-	enable := func(answer string) (int, string) {
-		cmd, _ := command(t, i.port, "plugin", "enable", "titles")
-		cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+i.dir)
-		cmd.Stdout, cmd.Stderr = nil, nil
-		term := testsupport.StartInTerminal(t, cmd, 100, 24)
-		term.Sees("Enable it? [y/N]")
-		term.Sees("read all tickets, and see each change to them (tickets:read)")
-		term.Sees("create, change and move tickets in all projects (tickets:write)")
-		term.Type(answer)
-		return term.Exits(), term.Screen()
-	}
-	code, screen := enable("n\r")
-	assert.Equal(t, 1, code)
-	assert.Contains(t, screen, "the plugin was not enabled")
-	assert.Contains(t, i.api("/plugins/titles"), `"state":"disabled"`)
-	code, screen = enable("y\r")
-	assert.Zero(t, code)
-	assert.Contains(t, screen, "Enabled the plugin titles.")
-	assert.Contains(t, i.api("/plugins/titles"), `"state":"running"`)
-}
-
 func TestCLI_Run(t *testing.T) {
 	i := running(t)
 	i.ok("project", "create", "WEB", "Web")
@@ -213,7 +188,7 @@ func TestCLI_Run(t *testing.T) {
 	}
 	code, _, errs = i.cli("", "run", script+"x")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, errs, "no such file")
+	assert.Contains(t, errs, testsupport.NoFile)
 	assert.Equal(t, "[]\n", i.api("/plugins"), "nothing of a script stays")
 	for _, private := range []string{"Private title", "careful", "print(", "my script"} {
 		assert.NotContains(t, i.log(), private)

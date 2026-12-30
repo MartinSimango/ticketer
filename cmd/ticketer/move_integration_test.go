@@ -5,9 +5,10 @@ package main_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
-	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,7 +30,7 @@ func oldInstance(t *testing.T) (i *instance, old, dir string, before, now func(a
 		return func(args ...string) (int, string) {
 			t.Helper()
 			cmd, out := command(t, i.port, args...)
-			cmd.Env = append(cmd.Env, "HOME="+home, "XDG_DATA_HOME=", "TICKETER_CONFIG_DIR=", "TICKETER_DATA_DIR="+dataDir)
+			cmd.Env = append(cmd.Env, "HOME="+home, "USERPROFILE="+home, "XDG_DATA_HOME=", "TICKETER_CONFIG_DIR=", "TICKETER_DATA_DIR="+dataDir)
 			_ = cmd.Run()
 			return cmd.ProcessState.ExitCode(), out.String()
 		}
@@ -73,7 +74,7 @@ func TestMove_Restart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "the Node app's", string(b))
 	_, out = now("daemon", "status")
-	assert.Regexp(t, `Data: +`+dir+`\n`, out)
+	assert.Regexp(t, `Data: +`+regexp.QuoteMeta(dir)+`\n`, out)
 	_, out = now("ticket", "show", "WEB-001")
 	assert.Contains(t, out, "Kept")
 
@@ -91,12 +92,14 @@ func TestMove_Restart(t *testing.T) {
 // of which a move that was interrupted took the first part.
 func TestMove_AfterCrash(t *testing.T) {
 	i, old, dir, _, now := oldInstance(t)
-	require.NoError(t, syscall.Kill(i.pid(), syscall.SIGKILL))
+	kill(t, i.pid())
 	info, err := os.Stat(filepath.Join(old, "ticketer.db-wal"))
 	require.NoError(t, err)
 	require.NotZero(t, info.Size())
 	require.NoError(t, os.Mkdir(dir, 0o700))
-	require.NoError(t, os.Rename(filepath.Join(old, "ticketer.db-wal"), filepath.Join(dir, "ticketer.db-wal")))
+	require.Eventually(t, func() bool { // Windows takes a moment to close its files
+		return os.Rename(filepath.Join(old, "ticketer.db-wal"), filepath.Join(dir, "ticketer.db-wal")) == nil
+	}, 10*time.Second, 20*time.Millisecond)
 
 	code, out := now("daemon", "start")
 	require.Zero(t, code, out)

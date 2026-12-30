@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -216,7 +215,9 @@ func TestManager_RunsOnlyWhatIsEnabled(t *testing.T) {
 	assert.Equal(t, []any{"a"}, f.taken())
 	info, err := os.Stat(f.grants)
 	require.NoError(t, err)
-	assert.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
+	if runtime.GOOS != "windows" { // which has no such modes
+		assert.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
+	}
 
 	// The daemon is started again.
 	again := NewManager(f.opts)
@@ -437,7 +438,7 @@ func TestManager_Files(t *testing.T) {
 	f.write("elsewhere.lua", "")
 	require.NoError(t, os.Symlink(filepath.Join(f.dir, "elsewhere.lua"), filepath.Join(f.dir, "plugins/link.lua")))
 	require.NoError(t, os.Symlink("/nowhere", filepath.Join(f.dir, "plugins/broken.lua")))
-	require.NoError(t, syscall.Mkfifo(filepath.Join(f.dir, "plugins/pipe.lua"), 0o600))
+	pipe := makePipe(t, filepath.Join(f.dir, "plugins/pipe.lua"))
 	require.NoError(t, os.Mkdir(filepath.Join(f.dir, "plugins/dir.lua"), 0o700))
 	list, err := f.List()
 	require.NoError(t, err)
@@ -445,10 +446,11 @@ func TestManager_Files(t *testing.T) {
 	for _, s := range list {
 		names[s.Name] = s.File + " " + s.Error
 	}
-	assert.Equal(t, map[string]string{
-		"one": "plugins/one.lua ", "two": "plugins/two/init.lua ", "link": "plugins/link.lua ",
-		"pipe": "plugins/pipe.lua plugins/pipe.lua: it is not a file",
-	}, names)
+	want := map[string]string{"one": "plugins/one.lua ", "two": "plugins/two/init.lua ", "link": "plugins/link.lua "}
+	if pipe {
+		want["pipe"] = "plugins/pipe.lua plugins/pipe.lua: it is not a file"
+	}
+	assert.Equal(t, want, names)
 }
 
 func TestManager_Require(t *testing.T) {
@@ -461,7 +463,7 @@ func TestManager_Require(t *testing.T) {
 	f.write("plugins/p/bad.lua", `x = =`)
 	require.NoError(t, os.Symlink(secret, filepath.Join(f.dir, "plugins/p/link.lua")))
 	require.NoError(t, os.Symlink(filepath.Dir(f.dir), filepath.Join(f.dir, "plugins/p/up")))
-	require.NoError(t, syscall.Mkfifo(filepath.Join(f.dir, "plugins/p/pipe.lua"), 0o600))
+	makePipe(t, filepath.Join(f.dir, "plugins/p/pipe.lua"))
 	f.write("plugins/p/init.lua", `
 		ticketer.note(require("util").double(2), require("lib.deep"), require("util") == require("util"))
 		ticketer.handle(function(name) return require(name) end)`)

@@ -445,11 +445,12 @@ Serve MCP over stdio, for AI agents that start a command.
 
 ### `ticketer link`
 
-Put this ticketer on your PATH, with a symbolic link to it. Only a link to Ticketer.app is ever replaced.
+Put this ticketer on your PATH, with a symbolic link to it. Only a link to Ticketer.app is ever replaced. On Windows it adds the folder that this ticketer is in to your PATH instead. `--remove` undoes it, and leaves everything else as it is.
 
 | Flag | Description |
 |------|-------------|
 | `--dir <directory>` | The directory for the link (default `~/.local/bin`). |
+| `--remove` | Take this ticketer off your PATH again. |
 | `--json` | Print JSON, as the API gives it, also for errors. |
 
 ### `ticketer import`

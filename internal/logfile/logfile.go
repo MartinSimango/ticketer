@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/MartinSimango/ticketer/internal/osfile"
 )
 
 // Writer appends to a file. When a write would take the file over its maximum
@@ -38,7 +40,7 @@ func Open(path string, maxSize int64, keep int) (*Writer, error) {
 
 // open switches to the file at w.path. On failure the current one stays.
 func (w *Writer) open() error {
-	f, err := os.OpenFile(w.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := osfile.Open(w.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
@@ -78,7 +80,7 @@ func (w *Writer) rotate() error {
 			if i > 1 {
 				from = w.old(i - 1)
 			}
-			if err := os.Rename(from, w.old(i)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := osfile.Rename(from, w.old(i)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
 		}

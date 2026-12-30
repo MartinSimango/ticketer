@@ -10,8 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
+
+	"github.com/MartinSimango/ticketer/internal/osfile"
 )
 
 // The settings' names, in JSON and in error messages.
@@ -175,7 +176,7 @@ func (c Config) ReadSettings() (Settings, error) {
 type SettingsFileError struct{ Path, Reason string }
 
 func (e *SettingsFileError) Error() string {
-	return "the settings file " + strconv.Quote(e.Path) + " " + e.Reason + ". Correct it, or delete it to use the defaults"
+	return "the settings file " + osfile.Quote(e.Path) + " " + e.Reason + ". Correct it, or delete it to use the defaults"
 }
 
 // SaveSettings replaces the settings file.

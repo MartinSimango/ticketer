@@ -17,6 +17,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 // cli runs a command as a script would: without a terminal.
@@ -244,7 +246,7 @@ func TestCLI_Errors(t *testing.T) {
 		{"ticket create WEB x --type nope", 1, "validation_failed", `Invalid type: "nope" (use one of: story, task, bug, epic)`},
 		{"project create WEB x", 1, "conflict", "already"},
 		{"column delete WEB todo --yes", 1, "conflict", "has 1 ticket(s)"},
-		{"ticket update WEB-001 --description-file /nope", 1, "error", "reading the description: open /nope: no such file or directory"},
+		{"ticket update WEB-001 --description-file /nope", 1, "error", "reading the description: open /nope: " + testsupport.NoFile},
 
 		{"ticket", 2, "usage", ""},
 		{"ticket nope", 2, "usage", `unknown command "ticket nope"`},
@@ -344,6 +346,9 @@ func TestCLI_AnotherProgramOnThePort(t *testing.T) {
 }
 
 func TestCLI_Open(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("it would open a browser: a shell script can't stand in for what opens it")
+	}
 	i := running(t)
 	bin := t.TempDir()
 	opened := filepath.Join(bin, "opened")

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -60,7 +59,7 @@ func TestServe_KilledBeforeDispatch(t *testing.T) {
 	require.NoError(t, err)
 	res.Body.Close()
 	require.Equal(t, http.StatusCreated, res.StatusCode)
-	require.NoError(t, cmd.Process.Signal(syscall.SIGKILL))
+	require.NoError(t, cmd.Process.Kill())
 	require.Error(t, cmd.Wait(), "output:\n%s", out)
 	require.Empty(t, got, "not delivered yet")
 

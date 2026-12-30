@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -44,7 +45,11 @@ func TestMigrations_RoundTrip(t *testing.T) {
 
 func TestOpen(t *testing.T) {
 	// A path that needs escaping in a database URL.
-	dir := filepath.Join(t.TempDir(), "Application Support", "100% #1?")
+	name := "100% #1?"
+	if runtime.GOOS == "windows" {
+		name = "100% #1" // no file there can have a question mark
+	}
+	dir := filepath.Join(t.TempDir(), "Application Support", name)
 	path := filepath.Join(dir, "ticketer.db")
 
 	s, err := storage.Open(t.Context(), path)
@@ -55,7 +60,7 @@ func TestOpen(t *testing.T) {
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	testsupport.AssertPrivate(t, info)
 
 	s, err = storage.Open(t.Context(), path)
 	require.NoError(t, err, "opening it again changes nothing")

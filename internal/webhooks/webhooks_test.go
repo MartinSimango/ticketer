@@ -38,6 +38,7 @@ import (
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/storage"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 	"github.com/MartinSimango/ticketer/internal/webhooks"
 )
 
@@ -218,7 +219,7 @@ func ids(from, to int) []string {
 
 func eventually(t *testing.T, condition func() bool, msg string) {
 	t.Helper()
-	require.Eventually(t, condition, 10*time.Second, 2*time.Millisecond, msg)
+	require.Eventually(t, condition, 30*time.Second, 2*time.Millisecond, msg)
 }
 
 func TestDelivery(t *testing.T) {
@@ -411,7 +412,7 @@ func TestRetries(t *testing.T) {
 			synctest.Wait()
 			d := f.log(id)[0]
 			assert.Equal(t, 2, d.Attempts)
-			assert.Contains(t, *d.Error, "connection refused")
+			assert.Contains(t, *d.Error, testsupport.Refused)
 			assert.Nil(t, d.StatusCode)
 		})
 	})

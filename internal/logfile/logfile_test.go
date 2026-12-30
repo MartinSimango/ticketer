@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MartinSimango/ticketer/internal/logfile"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 func open(t *testing.T, path string, maxSize int64, keep int) *logfile.Writer {
@@ -43,7 +44,7 @@ func files(t *testing.T, dir string) map[string]string {
 		out[e.Name()] = string(b)
 		info, err := e.Info()
 		require.NoError(t, err)
-		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), e.Name())
+		testsupport.AssertPrivate(t, info)
 	}
 	return out
 }

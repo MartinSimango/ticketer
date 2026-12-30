@@ -2,7 +2,9 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 
 	"github.com/spf13/cobra"
@@ -26,11 +28,14 @@ func (a *app) open(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	opener := "xdg-open"
-	if runtime.GOOS == "darwin" {
-		opener = "open"
+	opener := []string{"xdg-open"}
+	switch runtime.GOOS {
+	case "darwin":
+		opener = []string{"open"}
+	case "windows":
+		opener = []string{filepath.Join(os.Getenv("SystemRoot"), "System32", "rundll32.exe"), "url.dll,FileProtocolHandler"}
 	}
-	if err := exec.CommandContext(cmd.Context(), opener, c.URL()).Run(); err != nil {
+	if err := exec.CommandContext(cmd.Context(), opener[0], append(opener[1:], c.URL())...).Run(); err != nil {
 		return fmt.Errorf("can't open a browser (%w). The web UI is at %s", err, c.URL())
 	}
 	return a.say("Opened %s", c.URL())

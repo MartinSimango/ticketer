@@ -1,4 +1,6 @@
-//go:build integration
+// They need a Unix terminal.
+
+//go:build integration && !windows
 
 package main_test
 
@@ -203,4 +205,29 @@ func TestTUI_CannotStart(t *testing.T) {
 
 	term = other.tui(80, 24, "TICKETER_SERVER="+fmt.Sprintf("http://127.0.0.1:%d", freePort(t)))
 	assert.Equal(t, 4, term.Exits())
+}
+
+// A person in a terminal sees the permissions in plain words, and is asked.
+func TestCLI_EnableAsks(t *testing.T) {
+	i := running(t)
+	i.plugin("titles", titlesPlugin)
+	enable := func(answer string) (int, string) {
+		cmd, _ := command(t, i.port, "plugin", "enable", "titles")
+		cmd.Env = append(cmd.Env, "TICKETER_DATA_DIR="+i.dir)
+		cmd.Stdout, cmd.Stderr = nil, nil
+		term := testsupport.StartInTerminal(t, cmd, 100, 24)
+		term.Sees("Enable it? [y/N]")
+		term.Sees("read all tickets, and see each change to them (tickets:read)")
+		term.Sees("create, change and move tickets in all projects (tickets:write)")
+		term.Type(answer)
+		return term.Exits(), term.Screen()
+	}
+	code, screen := enable("n\r")
+	assert.Equal(t, 1, code)
+	assert.Contains(t, screen, "the plugin was not enabled")
+	assert.Contains(t, i.api("/plugins/titles"), `"state":"disabled"`)
+	code, screen = enable("y\r")
+	assert.Zero(t, code)
+	assert.Contains(t, screen, "Enabled the plugin titles.")
+	assert.Contains(t, i.api("/plugins/titles"), `"state":"running"`)
 }

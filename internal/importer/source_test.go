@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MartinSimango/ticketer/internal/importer"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 func TestDefaultSource(t *testing.T) {
@@ -23,12 +24,12 @@ func TestDefaultSource(t *testing.T) {
 		env, settings, want string
 	}{
 		"no settings":            {want: inDir},
-		"dbPath":                 {settings: `{"port": 5164, "dbPath": "/data/work.db"}`, want: "/data/work.db"},
+		"dbPath":                 {settings: `{"port": 5164, "dbPath": "` + filepath.ToSlash(testsupport.Path("/data/work.db")) + `"}`, want: testsupport.Path("/data/work.db")},
 		"relative dbPath":        {settings: `{"dbPath": "work.db"}`, want: filepath.Join(wd, "work.db")},
 		"blank dbPath":           {settings: `{"dbPath": "  "}`, want: inDir},
 		"no dbPath":              {settings: `{"port": 5164}`, want: inDir},
 		"broken settings":        {settings: `{"dbPath": `, want: inDir},
-		"TICKETER_DB":            {env: "/env/work.db", settings: `{"dbPath": "/data/work.db"}`, want: "/env/work.db"},
+		"TICKETER_DB":            {env: testsupport.Path("/env/work.db"), settings: `{"dbPath": "` + filepath.ToSlash(testsupport.Path("/data/work.db")) + `"}`, want: testsupport.Path("/env/work.db")},
 		"a relative TICKETER_DB": {env: "work.db", want: filepath.Join(wd, "work.db")},
 	} {
 		t.Run(name, func(t *testing.T) {

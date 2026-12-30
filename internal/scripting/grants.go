@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/osfile"
 )
 
 // grant is what the user decided about a plugin. File is what the decision was
@@ -41,7 +42,7 @@ func (k Kind) readGrants(path string) (map[string]grant, error) {
 	}
 	var file grantsFile
 	if err := json.Unmarshal(b, &file); err != nil {
-		return nil, fmt.Errorf("the file %q, which says which %[2]ss are allowed, is not valid (%[3]w). Correct it, or delete it to disable all %[2]ss", path, k.noun, err)
+		return nil, fmt.Errorf("the file %[1]s, which says which %[2]ss are allowed, is not valid (%[3]w). Correct it, or delete it to disable all %[2]ss", osfile.Quote(path), k.noun, err)
 	}
 	if file[k.dir] == nil {
 		return map[string]grant{}, nil

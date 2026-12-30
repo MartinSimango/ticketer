@@ -59,7 +59,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	}
 	_ = f.Close()
 
-	dsn := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{
+	conn, err := sql.Open("sqlite", Address(path, url.Values{
 		"_pragma": {
 			"busy_timeout(10000)", // first, so it covers switching to WAL
 			"journal_mode(WAL)",
@@ -69,8 +69,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		// first and writes later could otherwise fail with "database is
 		// locked" however long the timeout.
 		"_txlock": {"immediate"},
-	}.Encode()}
-	conn, err := sql.Open("sqlite", dsn.String())
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("opening the database: %w", err)
 	}
@@ -94,8 +93,7 @@ func checkOurs(ctx context.Context, path string) error {
 	if info.IsDir() {
 		return fmt.Errorf("%s is a directory", path)
 	}
-	dsn := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&_pragma=busy_timeout(10000)"}
-	conn, err := sql.Open("sqlite", dsn.String())
+	conn, err := sql.Open("sqlite", Address(path, url.Values{"mode": {"ro"}, "_pragma": {"busy_timeout(10000)"}}))
 	if err != nil {
 		return fmt.Errorf("opening the database: %w", err)
 	}

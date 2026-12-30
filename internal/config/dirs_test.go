@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 // newHome makes the default directories those of a new home directory. It
@@ -20,7 +21,7 @@ func newHome(t *testing.T) (old, dir string) {
 	t.Helper()
 	isolate(t)
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testsupport.SetHome(t, home)
 	t.Setenv("XDG_DATA_HOME", "")
 	t.Setenv("TICKETER_DATA_DIR", "")
 	t.Setenv("TICKETER_CONFIG_DIR", "")
@@ -69,10 +70,10 @@ func TestDirs(t *testing.T) {
 		source, err := config.NodeAppDir()
 		require.NoError(t, err)
 		assert.Equal(t, old, source)
-		t.Setenv("TICKETER_DATA_DIR", "/else/where")
+		t.Setenv("TICKETER_DATA_DIR", testsupport.Path("/else/where"))
 		source, err = config.NodeAppDir()
 		require.NoError(t, err)
-		assert.Equal(t, "/else/where", source)
+		assert.Equal(t, testsupport.Path("/else/where"), source)
 	})
 
 	t.Run("scripts stay in ~/.config/ticketer", func(t *testing.T) {
@@ -119,7 +120,7 @@ func TestMoveData(t *testing.T) {
 		}
 		info, err := os.Stat(dir)
 		require.NoError(t, err)
-		assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+		testsupport.AssertPrivate(t, info)
 		require.NoError(t, config.MoveData(), "again")
 	})
 
@@ -155,10 +156,10 @@ func TestMoveData(t *testing.T) {
 				old, dir := newHome(t)
 				in := func(path string) string {
 					d, base := filepath.Split(path)
-					return filepath.Join(map[string]string{"OLD/": old, "NEW/": dir, "/data/": "/data"}[d], base)
+					return filepath.Join(map[string]string{"OLD/": old, "NEW/": dir, "/data/": testsupport.Path("/data")}[d], base)
 				}
 				write(t, old, "ticketer.db")
-				writeSettings(t, old, `{"port":8001,"database_path":"`+in(tc.path)+`"}`)
+				writeSettings(t, old, `{"port":8001,"database_path":"`+slashes(in(tc.path))+`"}`)
 				require.NoError(t, config.MoveData())
 				cfg, err := config.Load()
 				require.NoError(t, err)
@@ -170,7 +171,7 @@ func TestMoveData(t *testing.T) {
 
 		t.Run("alone", func(t *testing.T) {
 			old, dir := newHome(t)
-			writeSettings(t, old, `{"port":8001,"database_path":"/data/x.db"}`)
+			writeSettings(t, old, `{"port":8001,"database_path":"`+slashes("/data/x.db")+`"}`)
 			assert.Equal(t, old, dataDir(t))
 			require.NoError(t, config.MoveData())
 			assert.Equal(t, dir, dataDir(t))

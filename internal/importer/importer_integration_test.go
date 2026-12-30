@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -249,6 +250,9 @@ func TestRun_ReadsTheWALAndLeavesTheSourceAlone(t *testing.T) {
 		check(t, afterCrash(t))
 	})
 	t.Run("in a directory that can't be written", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("a directory has no mode there that keeps its owner from writing in it")
+		}
 		if os.Geteuid() == 0 {
 			t.Skip("root can write anywhere")
 		}
@@ -265,6 +269,9 @@ func TestRun_ReadsTheWALAndLeavesTheSourceAlone(t *testing.T) {
 func TestRun_CleanlyClosedSource(t *testing.T) {
 	for name, mode := range map[string]fs.FileMode{"writable directory": 0o700, "read-only directory": 0o500} {
 		t.Run(name, func(t *testing.T) {
+			if mode != 0o700 && runtime.GOOS == "windows" {
+				t.Skip("a directory has no mode there that keeps its owner from writing in it")
+			}
 			dir := t.TempDir()
 			from := filepath.Join(dir, "tickets.db")
 			require.NoError(t, oldApp(t, from, oldSchema, fixture).Close())

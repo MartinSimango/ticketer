@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -87,10 +88,22 @@ func New(o Options) *Client {
 			return c.check(addr.Addr(), int(addr.Port()))
 		},
 	}
+	dial := dialer.DialContext
+	if runtime.GOOS == "windows" {
+		// There, Control is given 127.0.0.1 for the unspecified address.
+		dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+			if addr, err := netip.ParseAddrPort(address); err == nil {
+				if err := c.check(addr.Addr(), int(addr.Port())); err != nil {
+					return nil, err
+				}
+			}
+			return dialer.DialContext(ctx, network, address)
+		}
+	}
 	c.http = &http.Client{
 		Transport: &http.Transport{
 			Proxy:                  nil,
-			DialContext:            dialer.DialContext,
+			DialContext:            dial,
 			TLSHandshakeTimeout:    o.ConnectTimeout,
 			DisableKeepAlives:      true, // requests are few, and an idle connection may be dead
 			DisableCompression:     true, // so MaxBody is what comes over the network

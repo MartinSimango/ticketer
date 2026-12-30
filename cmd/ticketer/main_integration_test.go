@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -21,6 +22,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	spec "github.com/MartinSimango/ticketer/api"
+	"github.com/MartinSimango/ticketer/internal/daemon"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 // binary is the ticketer executable the tests run, built once by TestMain.
@@ -34,6 +37,9 @@ func TestMain(m *testing.M) {
 		}
 		defer os.RemoveAll(dir)
 		binary = filepath.Join(dir, "ticketer")
+		if runtime.GOOS == "windows" {
+			binary += ".exe"
+		}
 		out, err := exec.Command("go", "build", "-ldflags", "-X main.Version=v9.9.9-test -X github.com/MartinSimango/ticketer/internal/daemon.label=com.ticketer.daemon.test", "-o", binary, ".").CombinedOutput()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "build failed: %v\n%s", err, out)
@@ -55,11 +61,42 @@ func command(t *testing.T, port int, args ...string) (*exec.Cmd, *bytes.Buffer) 
 	t.Helper()
 	var out bytes.Buffer
 	cmd := exec.Command(binary, args...)
+	home := t.TempDir() // so that the user's LaunchAgents are out of reach
 	cmd.Env = append(os.Environ(), fmt.Sprintf("TICKETER_PORT=%d", port), "TICKETER_DATA_DIR="+t.TempDir(), "TICKETER_DB=", "TICKETER_SERVER=",
 		"TICKETER_CONFIG_DIR="+t.TempDir(),
-		"HOME="+t.TempDir()) // so that the user's LaunchAgents are out of reach
+		"HOME="+home, "USERPROFILE="+home)
 	cmd.Stdout, cmd.Stderr = &out, &out
 	return cmd, &out
+}
+
+// terminate asks a `ticketer serve` to stop: with SIGTERM, or on Windows as
+// `ticketer daemon stop` does.
+func terminate(cmd *exec.Cmd) error {
+	if runtime.GOOS != "windows" {
+		return cmd.Process.Signal(syscall.SIGTERM)
+	}
+	var dir string
+	for _, v := range cmd.Env { // the last one counts
+		if value, ok := strings.CutPrefix(v, "TICKETER_DATA_DIR="); ok {
+			dir = value
+		}
+	}
+	serving, err := daemon.Current(dir)
+	if err != nil {
+		return err
+	}
+	if serving == nil || serving.PID != cmd.Process.Pid {
+		return fmt.Errorf("it doesn't serve %s", dir)
+	}
+	return serving.RequestStop()
+}
+
+// kill ends a process without a chance to clean up.
+func kill(t *testing.T, pid int) {
+	t.Helper()
+	p, err := os.FindProcess(pid)
+	require.NoError(t, err)
+	require.NoError(t, p.Kill())
 }
 
 func get(t *testing.T, url string) (int, string) {
@@ -73,8 +110,12 @@ func get(t *testing.T, url string) (int, string) {
 }
 
 func TestServe(t *testing.T) {
-	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
-		t.Run(sig.String(), func(t *testing.T) {
+	stops := map[string]func(*exec.Cmd) error{"stop": terminate}
+	if runtime.GOOS != "windows" { // where nothing can send Ctrl+C to one process
+		stops["interrupt"] = func(cmd *exec.Cmd) error { return cmd.Process.Signal(syscall.SIGINT) }
+	}
+	for name, stop := range stops {
+		t.Run(name, func(t *testing.T) {
 			port := freePort(t)
 			base := fmt.Sprintf("http://127.0.0.1:%d", port)
 			cmd, out := command(t, port, "serve")
@@ -107,12 +148,12 @@ func TestServe(t *testing.T) {
 			assert.Equal(t, string(spec.Versioned("v9.9.9-test")), served)
 			assert.Contains(t, served, "\n  version: \"v9.9.9-test\"\n")
 
-			require.NoError(t, cmd.Process.Signal(sig))
+			require.NoError(t, stop(cmd))
 			select {
 			case err := <-exited:
 				assert.NoError(t, err, "exit code should be 0; output:\n%s", out)
 			case <-time.After(10 * time.Second):
-				t.Fatal("did not exit after the signal")
+				t.Fatal("did not exit")
 			}
 		})
 	}
@@ -146,7 +187,7 @@ func TestServe_KeepsItsDataAndIgnoresTheOldDatabase(t *testing.T) {
 			_, projects := get(t, base+"/api/v1/projects")
 			assert.Contains(t, projects, `"key":"WEB"`)
 		}
-		require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+		require.NoError(t, terminate(cmd))
 		require.NoError(t, cmd.Wait(), "output:\n%s", out)
 	}
 	after, err := os.ReadFile(filepath.Join(dir, "tickets.db"))
@@ -216,8 +257,8 @@ func TestCommands(t *testing.T) {
 		{"import help", []string{"import", "-h"}, 0, "Usage: ticketer import"},
 		{"import with an argument", []string{"import", "old.db"}, 2, `unexpected argument "old.db"`},
 		{"import with an unknown flag", []string{"import", "--force"}, 2, "-force"},
-		{"import with one-dash flags", []string{"import", "-dry-run", "-from=/nope/old.db"}, 1, "/nope/old.db: no such file"},
-		{"import without an old database", []string{"import"}, 1, "tickets.db: no such file"},
+		{"import with one-dash flags", []string{"import", "-dry-run", "-from=" + testsupport.Path("/old.db")}, 1, testsupport.Path("/old.db") + ": " + testsupport.NoFile},
+		{"import without an old database", []string{"import"}, 1, "tickets.db: " + testsupport.NoFile},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd, out := command(t, freePort(t), tc.args...)
@@ -254,7 +295,7 @@ func TestServe_LogsToAFileWithoutPrivateData(t *testing.T) {
 	}
 	get(t, base+"/api/v1/tickets?q=secret-query")
 	get(t, base+"/secret-path")
-	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+	require.NoError(t, terminate(cmd))
 	require.NoError(t, cmd.Wait(), "output:\n%s", out)
 
 	path := filepath.Join(dir, "logs", "ticketer.log")
@@ -265,13 +306,13 @@ func TestServe_LogsToAFileWithoutPrivateData(t *testing.T) {
 	assert.NotContains(t, string(logs), "secret-")
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	testsupport.AssertPrivate(t, info)
 }
 
 func TestServe_RefusesBadConfiguration(t *testing.T) {
 	for name, tc := range map[string]struct{ file, env, want string }{
 		"malformed settings file": {file: `{"port":`, want: "settings.json"},
-		"old database":            {env: "TICKETER_DATABASE=/x/tickets.db", want: "old Ticketer app"},
+		"old database":            {env: "TICKETER_DATABASE=" + testsupport.Path("/x/tickets.db"), want: "old Ticketer app"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

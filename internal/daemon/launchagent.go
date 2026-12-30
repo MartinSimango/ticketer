@@ -13,7 +13,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/MartinSimango/ticketer/internal/config"
 )
@@ -275,14 +274,7 @@ func (m *Manager) Uninstall(ctx context.Context) (bool, error) {
 // the app was opened from its disk image. macOS also runs a downloaded app
 // from a temporary read-only copy until someone moves it.
 func (m *Manager) Temporary() bool {
-	return m.temporary(m.executable) || runtime.GOOS == "darwin" && readOnly(m.executable)
-}
-
-// readOnly reports whether a file is on a read-only volume.
-func readOnly(path string) bool {
-	const rdonly = 1 // MNT_RDONLY, which the syscall package lacks
-	var fs syscall.Statfs_t
-	return syscall.Statfs(path, &fs) == nil && fs.Flags&rdonly != 0
+	return m.temporary(m.executable) || onDiskImage(m.executable)
 }
 
 func (m *Manager) temporary(exe string) bool {

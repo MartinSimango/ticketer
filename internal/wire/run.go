@@ -47,6 +47,8 @@ func run(version string) error {
 		return err
 	}
 	defer func() { _ = lock.Release() }()
+	ctx, cancel = lock.Context(ctx)
+	defer cancel()
 	logs, err := logfile.Open(cfg.LogPath(), maxLogSize, oldLogs)
 	if err != nil {
 		return fmt.Errorf("can't write logs: %w", err)

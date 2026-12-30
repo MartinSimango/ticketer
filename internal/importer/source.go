@@ -17,6 +17,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/MartinSimango/ticketer/internal/db"
+	"github.com/MartinSimango/ticketer/internal/storage"
 )
 
 // DefaultSource is the database the old app uses, found the way that app
@@ -125,11 +126,10 @@ func copyFile(from, to string) error {
 // database file), as the last connection normally does. It does use the -shm
 // file, which is how it stops the others from checkpointing under it.
 func openReadOnly(path string) (*sql.DB, error) {
-	dsn := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{
+	return sql.Open("sqlite", storage.Address(path, url.Values{
 		"mode":    {"ro"},
 		"_pragma": {"busy_timeout(10000)"},
-	}.Encode()}
-	return sql.Open("sqlite", dsn.String())
+	}))
 }
 
 func querySource(ctx context.Context, path string) (*source, error) {

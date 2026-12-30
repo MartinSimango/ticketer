@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
 
 func acquire(t *testing.T, cfg config.Config) *Lock {
@@ -76,7 +77,7 @@ func TestAcquire_OneDatabaseInTwoDataDirectories(t *testing.T) {
 
 func TestAcquire_RefusesABrokenLink(t *testing.T) {
 	cfg := config.Config{DataDir: t.TempDir()}
-	require.NoError(t, os.Symlink("/nowhere/x.db", cfg.DatabasePath()))
+	require.NoError(t, os.Symlink(testsupport.Path("/nowhere/x.db"), cfg.DatabasePath()))
 	_, err := Acquire(cfg, CommandServe, "v1")
 	assert.ErrorContains(t, err, "symbolic link")
 	cfg.Database = filepath.Join(cfg.DataDir, "other.db")
@@ -198,7 +199,7 @@ func TestPlist(t *testing.T) {
 }
 
 func TestTemporary(t *testing.T) {
-	m := &Manager{tempDirs: []string{"/tmp", "/var/folders"}}
+	m := &Manager{tempDirs: []string{testsupport.Path("/tmp"), testsupport.Path("/var/folders")}}
 	for exe, want := range map[string]bool{
 		"/tmp/x/ticketer": true,
 		"/var/folders/ab/T/go-build12/b001/exe/ticketer":  true,
@@ -206,7 +207,7 @@ func TestTemporary(t *testing.T) {
 		"/usr/local/bin/ticketer":                         false,
 		"/tmpfiles/ticketer":                              false,
 	} {
-		assert.Equal(t, want, m.temporary(exe), exe)
+		assert.Equal(t, want, m.temporary(testsupport.Path(exe)), exe)
 	}
 }
 

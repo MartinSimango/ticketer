@@ -116,6 +116,72 @@ jobs:
 
       - run: make test-integration
 
+  windows:
+    name: Program and tests on Windows
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      EXE: ${{ github.workspace }}\ticketer.exe
+      TICKETER_PORT: "17331"
+      TICKETER_DATA_DIR: ${{ github.workspace }}\..\e2e data
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build the web UI
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile && pnpm build
+
+      - name: Build the program
+        run: |
+          GOARCH=arm64 go build -tags webui -o "$RUNNER_TEMP/arm64.exe" ./cmd/ticketer
+          go build -tags webui -ldflags "-X main.Version=0.0.0-ci" -o ticketer.exe ./cmd/ticketer
+
+      # From the shell that most people have. The daemon has to outlive it.
+      - name: Start the daemon
+        shell: pwsh
+        run: '& $env:EXE daemon start'
+
+      - name: Use, stop and restart it
+        run: |
+          set -x
+          "$EXE" daemon status
+          curl -fsS "http://127.0.0.1:$TICKETER_PORT/" | grep '<script'
+          "$EXE" project create WEB "Web"
+          "$EXE" ticket create WEB "Kept"
+          "$EXE" daemon stop
+          code=0; "$EXE" daemon status || code=$?
+          test "$code" = 4
+          "$EXE" daemon start
+          "$EXE" ticket show WEB-001 | grep Kept
+          "$EXE" daemon restart
+          "$EXE" ticket list | grep WEB-001
+          "$EXE" daemon stop
+
+      # They have their own data directories and ports. The disk of the usual
+      # folder for temporary files is very slow.
+      - name: Unit tests
+        run: TEMP="$RUNNER_TEMP" TMP="$RUNNER_TEMP" env -u TICKETER_PORT -u TICKETER_DATA_DIR go run gotest.tools/gotestsum@v1.13.0 --format testdox -- -tags=unit ./...
+
+      - name: Integration tests
+        run: TEMP="$RUNNER_TEMP" TMP="$RUNNER_TEMP" env -u TICKETER_PORT -u TICKETER_DATA_DIR go run gotest.tools/gotestsum@v1.13.0 --format testdox -- -tags=integration ./...
+
   web:
     name: Web UI
     runs-on: ubuntu-latest

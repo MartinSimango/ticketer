@@ -51,11 +51,18 @@ func New(routes http.Handler, cfg config.Config) *Server {
 	return s
 }
 
+// What Windows says instead of EADDRINUSE; the second one if the other program
+// wants the port for itself alone, or if Windows does.
+const (
+	wsaEADDRINUSE = syscall.Errno(10048)
+	wsaEACCES     = syscall.Errno(10013)
+)
+
 // Run serves until ctx is done, then lets requests in progress finish.
 func (s *Server) Run(ctx context.Context) error {
 	var lc net.ListenConfig
 	l, err := lc.Listen(ctx, "tcp", s.addr)
-	if errors.Is(err, syscall.EADDRINUSE) {
+	if errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, wsaEADDRINUSE) || errors.Is(err, wsaEACCES) {
 		return fmt.Errorf("another program is using %s. Stop it, or choose another port with TICKETER_PORT or in the settings (%w)", s.addr, err)
 	}
 	if err != nil {

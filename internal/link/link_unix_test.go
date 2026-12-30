@@ -1,4 +1,4 @@
-//go:build unit
+//go:build unit && !windows
 
 package link
 
@@ -127,4 +127,38 @@ func TestLoginPath(t *testing.T) {
 	assert.Equal(t, "/usr/bin:/bin", LoginPath(t.Context()))
 	t.Setenv("SHELL", "/nowhere")
 	assert.Equal(t, "/usr/bin:/bin", LoginPath(t.Context()))
+}
+
+func TestRemove(t *testing.T) {
+	root := root(t)
+	exe, other := program(t, root, "ticketer"), program(t, root, "other", "ticketer")
+	bin := filepath.Join(root, "bin")
+	path := filepath.Join(bin, "ticketer")
+
+	r, err := Remove(exe, bin)
+	require.NoError(t, err)
+	assert.Equal(t, &Removal{Path: path, Message: "There is no " + path + ", so nothing was changed."}, r)
+
+	_, err = Install(exe, bin, bin)
+	require.NoError(t, err)
+	r, err = Remove(other, bin)
+	require.NoError(t, err)
+	assert.Equal(t, &Removal{Path: path, Message: path + " isn't a link to this ticketer, so nothing was changed."}, r)
+	assert.FileExists(t, path)
+
+	r, err = Remove(path, bin) // the command that runs is the link
+	require.NoError(t, err)
+	assert.Equal(t, &Removal{Path: path, Removed: true, Message: "Removed the link " + path + "."}, r)
+	assert.NoFileExists(t, path)
+	assert.FileExists(t, exe)
+
+	r, err = Remove(exe, root) // the program itself, not a link
+	require.NoError(t, err)
+	assert.False(t, r.Removed)
+	assert.FileExists(t, exe)
+
+	t.Setenv("HOME", root)
+	r, err = Remove(exe, "")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(root, ".local", "bin", "ticketer"), r.Path)
 }
