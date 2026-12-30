@@ -14,7 +14,7 @@ const [previous, next] = [pages[at - 1], pages[at + 1]];
 ---
 
 <Layout title={page.title} description={page.description} page={page} sections={sections}>
-  <article class="article" data-pagefind-body data-pagefind-meta={`title:${page.title}`} set:html={article(rendered!.html, group)} />
+  <article class="article" data-pagefind-body data-pagefind-meta={`title:${page.title}`} set:html={article(rendered!.html, group, page.fold)} />
   <nav class="turn" aria-label="Previous and next page">
     {previous && <a href={url(previous)} rel="prev"><span>Previous</span>{previous.title}</a>}
     {next && <a href={url(next)} rel="next"><span>Next</span>{next.title}</a>}

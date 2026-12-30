@@ -20,9 +20,10 @@ func (a *app) ticketCommand() *cobra.Command {
 	}))
 
 	list := &cobra.Command{
-		Use:               "list",
-		Short:             "List tickets by status, then position",
-		Example:           "  ticketer ticket list --project WEB --status in_progress",
+		Use:   "list",
+		Short: "List tickets by status, then position",
+		Example: `  ticketer ticket list --project WEB --status in_progress
+  ticketer ticket list --project WEB --json | jq -r '.[].title'`,
 		Args:              arguments(),
 		ValidArgsFunction: completeArgs(),
 		RunE:              func(cmd *cobra.Command, _ []string) error { return a.listTickets(cmd, nil) },
@@ -30,6 +31,7 @@ func (a *app) ticketCommand() *cobra.Command {
 	search := &cobra.Command{
 		Use:               "search <text>",
 		Short:             "Find tickets by text in the id, title, description or labels",
+		Example:           "  ticketer ticket search login --project WEB",
 		Args:              arguments("text"),
 		ValidArgsFunction: completeArgs(),
 		RunE:              func(cmd *cobra.Command, args []string) error { return a.listTickets(cmd, &args[0]) },

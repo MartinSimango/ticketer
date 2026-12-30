@@ -52,6 +52,7 @@ func (a *app) automationCommand() *cobra.Command {
 
 	history := &cobra.Command{
 		Use:               "history [automation]",
+		Example:           "  ticketer automation history triage --status failed",
 		Short:             "List what rules did, newest first",
 		Args:              atMostOne("automation"),
 		ValidArgsFunction: completeArgs(a.completeAutomation),

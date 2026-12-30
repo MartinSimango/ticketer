@@ -11,21 +11,8 @@ ticketer daemon status
 ```
 
 `ticketer mcp`, which agents use, starts it if needed, and the Mac app offers to. The other
-commands need it to run.
-
-## Commands
-
-| Command              | What it does                                                  |
-|----------------------|---------------------------------------------------------------|
-| `daemon start`       | Start it, unless it runs                                      |
-| `daemon status`      | Address, pid, version and uptime; exits with 4 if it doesn't answer |
-| `daemon restart`     | Restart it, for example after changing the settings           |
-| `daemon stop`        | Stop it                                                       |
-| `daemon install`     | macOS: start it now and at every login                        |
-| `daemon uninstall`   | Undo that, and stop it                                        |
-| `serve`              | Run it in the foreground instead                              |
-
-`start`, `restart` and `status` print the status as JSON with `--json`.
+commands need it to run. Closing the app leaves it running, so your agents can go on.
+[CLI Commands](cli.md#daemon) has the rest, such as `restart` and `stop`.
 
 ## Start at login
 

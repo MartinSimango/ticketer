@@ -1,3 +1,5 @@
+//go:generate go test -tags=unit -run ^TestCommandReference$ -update .
+
 // Package cli is the ticketer command. Apart from serve, mcp, daemon,
 // link and import, its commands are clients of the daemon's API.
 package cli

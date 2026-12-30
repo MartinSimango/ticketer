@@ -34,6 +34,7 @@ func (a *app) columnCommand() *cobra.Command {
 
 	remove := &cobra.Command{
 		Use:               "delete <project> <column>",
+		Example:           "  ticketer column delete WEB in_review --move-to done",
 		Short:             "Delete a column",
 		Args:              arguments("project", "column"),
 		ValidArgsFunction: completeArgs(a.completeProject, completeSlug),
@@ -77,6 +78,7 @@ func (a *app) columnCommand() *cobra.Command {
 		&cobra.Command{
 			Use:               "move <project> <column> <position>",
 			Short:             "Move a column to a place, counted from 0",
+			Example:           "  ticketer column move WEB in_review 2",
 			Args:              arguments("project", "column", "position"),
 			ValidArgsFunction: completeArgs(a.completeProject, completeSlug),
 			RunE:              a.moveColumn,

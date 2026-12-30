@@ -43,6 +43,14 @@ addEventListener("scroll", mark, { passive: true });
 mark();
 $('[aria-current="page"]', menu)?.scrollIntoView({ block: "nearest" });
 
+// A link to a command opens it
+function unfold() {
+  const details = document.getElementById(decodeURIComponent(location.hash.slice(1)))?.closest("details");
+  if (details) details.open = true;
+}
+addEventListener("hashchange", unfold);
+unfold();
+
 // Search
 type Part = { title: string; url: string; excerpt: string };
 type Data = { meta: { title: string }; sub_results: Part[] };

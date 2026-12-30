@@ -63,6 +63,7 @@ func (a *app) webhookCommand() *cobra.Command {
 
 	deliveries := &cobra.Command{
 		Use:               "deliveries <webhook>",
+		Example:           "  ticketer webhook deliveries 1 --status failed",
 		Short:             "List what a webhook sent, newest first",
 		Args:              arguments("webhook"),
 		ValidArgsFunction: completeArgs(a.completeWebhook),

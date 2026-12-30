@@ -57,7 +57,7 @@ setup="$from/Contents/MacOS/ticketer"
 ```
 
 If you download it with a browser instead, macOS refuses to open the app in step 6.
-[Installation](installation.md#the-mac-app) says how to allow it.
+[Installation](installation.md#macos) says how to allow it.
 
 **Or build** it, with Go 1.27, Node 24, pnpm and Rust 1.90 or later. Clone into a
 **new** folder:

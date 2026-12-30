@@ -1,63 +1,491 @@
-# Command Line
+# CLI Commands
 
-Work with projects, columns and tickets from the terminal or from scripts.
+<!-- Made from the help of the commands by "make generate". Don't edit it. -->
 
-## Examples
+Every `ticketer` command and its flags. `ticketer help <command>` shows the same in the
+terminal. Most commands need [the daemon](daemon.md) to run.
+
+## Board
+
+### `ticketer open`
+
+Open the web UI in the browser.
+
+| Flag | Description |
+|------|-------------|
+| `--server <address>` | Use the server at this address (default: `$TICKETER_SERVER`, or the local daemon). |
+
+### `ticketer tui`
+
+Show the board in the terminal, and change tickets with the keyboard. Press ? in it for the keys.
+
+| Flag | Description |
+|------|-------------|
+| `--server <address>` | Use the server at this address (default: `$TICKETER_SERVER`, or the local daemon). |
+
+## Tickets
+
+### `ticketer ticket list`
+
+List tickets by status, then position.
+
+| Flag | Description |
+|------|-------------|
+| `--label <label>` | Only with this label. |
+| `--project <project>` | Only this project. |
+| `--status <column>` | Only this column. |
 
 ```bash
-ticketer ticket create WEB "Release notes" --status todo --description-file notes.md
-git log -1 --format=%b | ticketer ticket create WEB "Review this" --description-file -
-ticketer ticket list --project WEB --status todo
-ticketer ticket search login
-ticketer ticket show WEB-001
-ticketer ticket update WEB-001 --assignee Ada --label auth,urgent
-ticketer ticket move WEB-001 in_progress --position 0
-ticketer ticket delete WEB-003
+ticketer ticket list --project WEB --status in_progress
 ticketer ticket list --project WEB --json | jq -r '.[].title'
 ```
 
-`update --label` replaces all labels. `move` puts the ticket at the end of the
-column unless you give a position. `delete` asks first.
+### `ticketer ticket search <text>`
 
-## Commands
+Find tickets by text in the id, title, description or labels.
 
-Those for the background process are on [The Daemon](daemon.md).
+| Flag | Description |
+|------|-------------|
+| `--label <label>` | Only with this label. |
+| `--project <project>` | Only this project. |
+| `--status <column>` | Only this column. |
 
-| Command                                          | What it does                                        |
-|--------------------------------------------------|-----------------------------------------------------|
-| `ticket list`, `search <text>`                   | Find tickets, with `--project`, `--status` and `--label` |
-| `ticket show <ticket>`                           | One ticket with its description                     |
-| `ticket create <project> <title>`                | Create one; a flag for every other field            |
-| `ticket update <ticket>`                         | Change the fields given as flags                    |
-| `ticket move <ticket> <column>`                  | Move to a column, or `--position` in it             |
-| `ticket delete <ticket>`                         | Delete it                                           |
-| `project list`, `create <key> <name>`, `show <project>`, `rename <project> <name>`, `delete <project>` | Projects |
-| `column list <project>`, `create <project> <name>`, `rename <project> <column> <name>`, `move <project> <column> <position>`, `show` or `hide <project> <column>`, `delete <project> <column>` | A project's columns; `hide` keeps one off the board, and `delete --move-to` keeps the tickets |
-| `label list`                                     | Labels with their ticket counts                     |
-| `webhook list`, `show`, `create`, `update`, `delete`, `test`, `deliveries`, `redeliver` | See [Webhooks](webhooks.md) |
-| `plugin list`, `enable`, `disable`, `reload`     | See [Lua plugins](lua.md)                     |
-| `automation list`, `enable`, `disable`, `reload`, `history` | See [Automation rules](automations.md) |
-| `run <script>`                                   | Run a Lua script once; see [Lua plugins](lua.md) |
-| `tui`                                            | The board in the terminal; see [Terminal UI](terminal-ui.md) |
-| `open`                                           | Open the web UI in the browser                      |
-| `link`                                           | Put this `ticketer` on your PATH, in `~/.local/bin` or `--dir` |
+```bash
+ticketer ticket search login --project WEB
+```
 
-`ticketer help <command>` lists the flags.
+### `ticketer ticket show <ticket>`
 
-## In scripts
+Show a ticket with its description.
 
-- `--json` prints exactly the API's JSON on stdout, and errors on stderr as
-  `{"code", "message", "fields"}`. A delete prints what it deleted.
-- Deletes ask for confirmation. Without a terminal, as in scripts, they fail
-  unless you use `--yes`.
-- `--server <address>` or `TICKETER_SERVER` picks another address than the local
-  daemon's.
-- The exit code is 0 if all is well, 1 for an error, 2 for a wrong command line,
-  3 if something doesn't exist and 4 if the daemon can't be reached.
-- Tables leave out control characters in ticket text, which could mislead you.
+### `ticketer ticket create <project> <title>`
 
-## Completion
+Create a ticket at the end of its column: the backlog, or the first column if there is no backlog, unless `--status` names another.
 
-For completion of commands, ticket ids, projects and columns, load the output of
-`ticketer completion zsh` (or `bash`, `fish`) when your shell starts;
-`ticketer completion zsh -h` says how.
+| Flag | Description |
+|------|-------------|
+| `--assignee <assignee>` | Who works on it. |
+| `--description <description>` | Description. |
+| `--description-file <file>` | Read the description from this file, or from stdin for `-`. |
+| `--label <label>` | A label; repeat the flag, or separate labels with commas. |
+| `--priority <priority>` | `low`, `medium`, `high` or `urgent`. |
+| `--status <column>` | The column to put it in. |
+| `--type <type>` | `story`, `task`, `bug` or `epic`. |
+
+```bash
+ticketer ticket create WEB "Fix the login" --type bug --priority high --label auth
+git log -1 --format=%b | ticketer ticket create WEB "Review this" --description-file -
+```
+
+### `ticketer ticket update <ticket>`
+
+Change the given fields of a ticket. `--label` replaces all its labels. An empty value clears the description, the assignee or the labels.
+
+| Flag | Description |
+|------|-------------|
+| `--assignee <assignee>` | Who works on it. |
+| `--description <description>` | Description. |
+| `--description-file <file>` | Read the description from this file, or from stdin for `-`. |
+| `--label <label>` | A label; repeat the flag, or separate labels with commas. |
+| `--priority <priority>` | `low`, `medium`, `high` or `urgent`. |
+| `--status <column>` | The column to put it in. |
+| `--title <title>` | Title. |
+| `--type <type>` | `story`, `task`, `bug` or `epic`. |
+
+```bash
+ticketer ticket update WEB-001 --priority urgent --assignee ""
+```
+
+### `ticketer ticket move <ticket> <column>`
+
+Move a ticket to a column, or within its column.
+
+| Flag | Description |
+|------|-------------|
+| `--position <number>` | Place in the column, counted from 0 (default: the end). |
+
+```bash
+ticketer ticket move WEB-001 in_progress --position 0
+```
+
+### `ticketer ticket delete <ticket>`
+
+Delete a ticket.
+
+| Flag | Description |
+|------|-------------|
+| `-y, --yes` | Don't ask for confirmation. |
+
+### `ticketer label list`
+
+List the labels in use with their ticket counts.
+
+| Flag | Description |
+|------|-------------|
+| `--project <project>` | Only this project. |
+
+## Projects
+
+### `ticketer project list`
+
+List the projects.
+
+### `ticketer project create <key> <name>`
+
+Create a project. Its ticket ids start with the key.
+
+```bash
+ticketer project create WEB "Web App"
+```
+
+### `ticketer project show <project>`
+
+Show a project.
+
+### `ticketer project rename <project> <name>`
+
+Change a project's name. The key stays.
+
+### `ticketer project delete <project>`
+
+Delete a project with its columns and tickets.
+
+| Flag | Description |
+|------|-------------|
+| `-y, --yes` | Don't ask for confirmation. |
+
+## Columns
+
+List and change a project's columns. A column is named by its slug, such as `in_progress`, which is the status of its tickets and never changes.
+
+### `ticketer column list <project>`
+
+List a project's columns in order.
+
+### `ticketer column create <project> <name>`
+
+Add a column at the end.
+
+| Flag | Description |
+|------|-------------|
+| `--off-board` | Keep it off the board, like the backlog. |
+
+```bash
+ticketer column create WEB "In Review"
+```
+
+### `ticketer column rename <project> <column> <name>`
+
+Change a column's name. The slug stays.
+
+```bash
+ticketer column rename WEB in_review "Code Review"
+```
+
+### `ticketer column show <project> <column>`
+
+Show a column on the board.
+
+### `ticketer column hide <project> <column>`
+
+Keep a column off the board, like the backlog.
+
+### `ticketer column move <project> <column> <position>`
+
+Move a column to a place, counted from 0.
+
+```bash
+ticketer column move WEB in_review 2
+```
+
+### `ticketer column delete <project> <column>`
+
+Delete a column.
+
+| Flag | Description |
+|------|-------------|
+| `--move-to <column>` | Column that takes its tickets; needed if it has any. |
+| `-y, --yes` | Don't ask for confirmation. |
+
+```bash
+ticketer column delete WEB in_review --move-to done
+```
+
+## Automations
+
+Manage automation rules, and see what they did. An automation is a file with rules, in `automations/` in the config directory, `~/.ticketer` by default. Only those you enable run. See [Automation Rules](automations.md).
+
+### `ticketer automation list`
+
+List the automations with their rules, and what is wrong with them.
+
+### `ticketer automation enable <automation>`
+
+Grant an automation what it asks for, and load it. It shows the permissions and asks first. Without a terminal, `--allow` has to name exactly what it asks for.
+
+| Flag | Description |
+|------|-------------|
+| `--allow <permission>` | Don't ask, and grant this permission; repeat it for each one the automation asks for, or use none if it asks for nothing. |
+
+```bash
+ticketer automation enable triage
+ticketer automation enable triage --allow tickets:read --allow tickets:write
+```
+
+### `ticketer automation disable <automation>`
+
+Stop an automation at once, until it is enabled again.
+
+### `ticketer automation reload [automation]`
+
+Load an automation again after changing it, or all of them. One that can't be loaded goes on as it was. It exits with 1 if something is wrong with one.
+
+### `ticketer automation history [automation]`
+
+List what rules did, newest first.
+
+| Flag | Description |
+|------|-------------|
+| `--before <run>` | Only those before the run with this id. |
+| `--limit <number>` | At most this many, up to 500 (default: 100). |
+| `--rule <rule>` | Only this rule. |
+| `--status <status>` | Only `running`, `retrying`, `succeeded`, `failed` or `cancelled`. |
+
+```bash
+ticketer automation history triage --status failed
+```
+
+## Plugins
+
+Manage Lua plugins, and what they may do. They are the files in `plugins/` in the config directory, `~/.ticketer` by default. Only those you enable run. See [Lua Plugins](lua.md).
+
+### `ticketer plugin list`
+
+List the plugins, what they ask for and what is wrong with them.
+
+### `ticketer plugin enable <plugin>`
+
+Grant a plugin what it asks for, and load it. It shows the permissions and asks first. Without a terminal, `--allow` has to name exactly what the plugin asks for.
+
+| Flag | Description |
+|------|-------------|
+| `--allow <permission>` | Don't ask, and grant this permission; repeat it for each one the plugin asks for, or use none if it asks for nothing. |
+
+```bash
+ticketer plugin enable notify
+ticketer plugin enable notify --allow tickets:read --allow network:hooks.example.com
+```
+
+### `ticketer plugin disable <plugin>`
+
+Stop a plugin at once, until it is enabled again.
+
+### `ticketer plugin reload [plugin]`
+
+Load a plugin again after changing it, or all of them. One that can't be loaded goes on as it was. It exits with 1 if something is wrong with a plugin.
+
+### `ticketer run <script>`
+
+Run a Lua script once in the daemon, and print what it logs. It runs in the sandbox of plugins and may do only what `--allow` says. Use `-` to read it from stdin. It exits with 1 if the script fails.
+
+| Flag | Description |
+|------|-------------|
+| `--allow <permission>` | Let the script do this: `tickets:read`, `tickets:write`, `projects:read`, `projects:write` or `network:<host>`; repeat the permission flag for each. |
+| `--json` | Print JSON, as the API gives it, also for errors. |
+| `--server <address>` | Use the server at this address (default: `$TICKETER_SERVER`, or the local daemon). |
+
+```bash
+ticketer run ./report.lua --allow tickets:read
+ticketer run ./cleanup.lua --allow tickets:read --allow tickets:write
+```
+
+## Webhooks
+
+See [Webhooks](webhooks.md).
+
+### `ticketer webhook list`
+
+List the webhooks.
+
+### `ticketer webhook show <webhook>`
+
+Show a webhook, without its secret and header values.
+
+### `ticketer webhook create <url>`
+
+Create a webhook: from now on, events of the types given with `--event` are sent to the URL. Secrets and header values can't be read back.
+
+| Flag | Description |
+|------|-------------|
+| `--ask-header <name>` | Ask for the value of the request header with this name, without showing it. |
+| `--ask-secret` | Ask for the secret to sign requests with, without showing it. |
+| `--enabled` | Whether it sends anything; `--enabled=false` pauses it. |
+| `--event <type>` | Event type to send, or `*` for all; repeat it, or separate types with commas. |
+| `--generate-secret` | Make a new secret and print it once, on stderr. |
+| `--header-env <name=variable>` | Take a header's value from an environment variable: name=variable. |
+| `--header-file <file>` | Read request headers from this file, or from stdin for `-`; one `Name: value` per line. |
+| `--project <project>` | Send only this project's events. |
+| `--retry-limit <number>` | How often to retry a delivery, up to 20 (default: 8 for a new webhook). |
+| `--secret-env <variable>` | Take the secret from the environment variable with this name. |
+| `--secret-file <file>` | Read the secret from this file, or from stdin for `-`. |
+| `--to-column <column>` | Of `ticket.moved`, send only moves into this column. |
+
+```bash
+ticketer webhook create http://localhost:8080/hook --event ticket.moved --project WEB --to-column done
+ticketer webhook create http://localhost:8080/hook --event '*' --generate-secret
+ticketer webhook create http://localhost:8080/hook --event '*' --header-env Authorization=HOOK_AUTH
+```
+
+### `ticketer webhook update <webhook>`
+
+Change the given fields of a webhook. Headers that aren't named stay as they are. An empty `--project` or `--to-column` stands for all of them.
+
+| Flag | Description |
+|------|-------------|
+| `--ask-header <name>` | Ask for the value of the request header with this name, without showing it. |
+| `--ask-secret` | Ask for the secret to sign requests with, without showing it. |
+| `--enabled` | Whether it sends anything; `--enabled=false` pauses it. |
+| `--event <type>` | Event type to send, or `*` for all; repeat it, or separate types with commas. |
+| `--generate-secret` | Make a new secret and print it once, on stderr. |
+| `--header-env <name=variable>` | Take a header's value from an environment variable: name=variable. |
+| `--header-file <file>` | Read request headers from this file, or from stdin for `-`; one `Name: value` per line. |
+| `--no-secret` | Stop signing requests. |
+| `--project <project>` | Send only this project's events. |
+| `--remove-header <name>` | Remove the request header with this name. |
+| `--retry-limit <number>` | How often to retry a delivery, up to 20 (default: 8 for a new webhook). |
+| `--secret-env <variable>` | Take the secret from the environment variable with this name. |
+| `--secret-file <file>` | Read the secret from this file, or from stdin for `-`. |
+| `--to-column <column>` | Of `ticket.moved`, send only moves into this column. |
+| `--url <url>` | Where to send events. |
+
+```bash
+ticketer webhook update 1 --enabled=false
+ticketer webhook update 1 --ask-secret --remove-header Authorization
+```
+
+### `ticketer webhook delete <webhook>`
+
+Delete a webhook and its deliveries.
+
+| Flag | Description |
+|------|-------------|
+| `-y, --yes` | Don't ask for confirmation. |
+
+### `ticketer webhook test <webhook>`
+
+Send a sample event now; exits with 1 if the receiver doesn't take it.
+
+### `ticketer webhook deliveries <webhook>`
+
+List what a webhook sent, newest first.
+
+| Flag | Description |
+|------|-------------|
+| `--before <delivery>` | Only those before the delivery with this id. |
+| `--limit <number>` | At most this many, up to 500 (default: 100). |
+| `--status <status>` | Only `pending`, `succeeded` or `failed`. |
+
+```bash
+ticketer webhook deliveries 1 --status failed
+```
+
+### `ticketer webhook redeliver <webhook> <delivery>`
+
+Send a delivery again.
+
+## Daemon
+
+See [The Daemon](daemon.md).
+
+### `ticketer daemon start`
+
+Start the daemon, unless it is running.
+
+| Flag | Description |
+|------|-------------|
+| `--json` | Print JSON, as the API gives it, also for errors. |
+
+### `ticketer daemon stop`
+
+Stop the daemon.
+
+### `ticketer daemon restart`
+
+Stop the daemon and start it again.
+
+| Flag | Description |
+|------|-------------|
+| `--json` | Print JSON, as the API gives it, also for errors. |
+
+### `ticketer daemon status`
+
+Show whether it is running; exits with 4 if it doesn't answer.
+
+| Flag | Description |
+|------|-------------|
+| `--json` | Print JSON, as the API gives it, also for errors. |
+
+### `ticketer daemon install`
+
+Start the daemon now and at every login (macOS).
+
+### `ticketer daemon uninstall`
+
+Stop starting it at login (macOS).
+
+### `ticketer serve`
+
+Run the server in the foreground.
+
+## Other
+
+### `ticketer mcp`
+
+Serve MCP over stdio, for AI agents that start a command.
+
+### `ticketer link`
+
+Put this ticketer on your PATH, with a symbolic link to it. Only a link to Ticketer.app is ever replaced.
+
+| Flag | Description |
+|------|-------------|
+| `--dir <directory>` | The directory for the link (default `~/.local/bin`). |
+| `--json` | Print JSON, as the API gives it, also for errors. |
+
+### `ticketer import`
+
+Copy the projects and tickets of the old Ticketer app, which kept them in `tickets.db`, into an empty database. The old database is only read, and the old app can stay open.
+
+| Flag | Description |
+|------|-------------|
+| `--dry-run` | Check the import and show the counts, but write nothing. |
+| `--from <database>` | The old database (default: the one the old app uses). |
+
+### `ticketer completion <shell>`
+
+Print a script that completes commands, ticket ids, projects and columns in bash, zsh, fish or
+PowerShell. `ticketer completion zsh -h` says how to load it.
+
+### `ticketer version`
+
+Print the version.
+
+## Global Options
+
+Commands that read or change the board accept these.
+
+| Flag | Description |
+|------|-------------|
+| `--json` | Print JSON, as the [HTTP API](http-api.md) gives it. Errors go to stderr as `{"code", "message", "fields"}`. |
+| `--server <address>` | Use the server at this address. Defaults to `$TICKETER_SERVER`, or the local daemon. |
+| `-h, --help` | Show the help of the command. Every command has it. |
+
+## Exit Codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | All is well |
+| `1` | An error |
+| `2` | A wrong command line, or a delete in a script without `--yes` |
+| `3` | Something doesn't exist |
+| `4` | The daemon can't be reached |

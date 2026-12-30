@@ -36,7 +36,7 @@ There is one private board for all your work, whichever repository it is in, and
 for what is in none. No ticket makes a commit. All of it is one program and one folder,
 `~/.ticketer`, with no account and no server to look after.
 
-You reach it from the [browser](web-ui.md), a [Mac app](mac-app.md), the
+You reach it from the [browser](web-ui.md), a [Mac app](installation.md#macos), the
 [command line](cli.md), the [terminal](terminal-ui.md) and any program that can use the
 [HTTP API](http-api.md).
 

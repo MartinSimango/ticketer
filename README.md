@@ -39,13 +39,12 @@ curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
 ```
 
 Then open a new terminal. [The script](install.sh) checks the download and puts the program
-in `~/.ticketer/bin`; [Installation](https://martinsimango.github.io/ticketer/installation)
-has its options and other ways.
+in `~/.ticketer/bin`. `bash -s -- --help` instead of `bash` shows its options.
 
 **Mac app:** download
 [Ticketer.dmg](https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer.dmg).
 macOS blocks it the first time;
-[here is how to open it](https://martinsimango.github.io/ticketer/installation#the-mac-app).
+[here is how to open it](https://martinsimango.github.io/ticketer/installation#macos).
 
 ## Start
 

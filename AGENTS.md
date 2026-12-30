@@ -241,6 +241,8 @@ Everything of a user is in `~/.ticketer`: the data directory and the config dire
 https://martinsimango.github.io/ticketer/ shows the files in `docs/`. The README stays short: it says what Ticketer is, how to install it and how to start. Everything else goes in `docs/`, in the same change as the code.
 
 - **A new page** needs a line in `apps/docs/src/nav.ts`, or the build fails.
+- **`cli.md` is generated** from the help of the commands. Change the help in `internal/cli` and run `make generate`; a test fails if they differ, or if a new command has no section in `internal/cli/docs_test.go`. On the site each command opens to show its flags (`fold` in `nav.ts`).
+- **`installation.md` stays short**: one card or command for each system.
 - **Links** are those that work on GitHub, such as `lua.md#limits` and `../api/spec.yaml`; `src/links.ts` turns them into links for the site. `check.mjs` fails on a broken one.
 - **The guides** `first-automation.md` and `first-plugin.md` are for people who have never done it. `internal/scripting/luaapi/docs_test.go` runs their code step by step, and that of `lua.md` and `lua-api.md`.
 - **Don't name similar apps**, neither here nor in the README: say what Ticketer does, and when it is the wrong choice (`why.md`).

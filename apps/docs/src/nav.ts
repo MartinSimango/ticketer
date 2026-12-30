@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 
-export type Page = { file: string; title: string; description: string };
+// With fold, each h3 of the page is a line that opens to show its text.
+export type Page = { file: string; title: string; description: string; fold?: true };
 
 // The pages of the site, in the order of the menu. Each is a file in docs/.
 export const groups: { title?: string; pages: Page[] }[] = [
@@ -8,7 +9,7 @@ export const groups: { title?: string; pages: Page[] }[] = [
     pages: [
       { file: "what-is-ticketer", title: "What’s Ticketer", description: "An AI-extensible Kanban ticketing system that runs on your own computer." },
       { file: "why", title: "Why Ticketer", description: "A board you can program, and when it is the wrong choice." },
-      { file: "installation", title: "Installation", description: "Install, upgrade and uninstall Ticketer on macOS and Linux." },
+      { file: "installation", title: "Installation", description: "Get Ticketer for macOS and Linux." },
       { file: "quick-start", title: "Quick Start", description: "Make a board, connect an agent and add a rule." },
     ],
   },
@@ -16,8 +17,6 @@ export const groups: { title?: string; pages: Page[] }[] = [
     title: "Use It",
     pages: [
       { file: "web-ui", title: "Web UI", description: "The board in your browser." },
-      { file: "mac-app", title: "Mac App", description: "The board in a window of its own." },
-      { file: "cli", title: "Command Line", description: "Projects, columns and tickets from the terminal and from scripts." },
       { file: "terminal-ui", title: "Terminal UI", description: "The board in the terminal, and its keys." },
       { file: "daemon", title: "The Daemon", description: "Start, stop and restart Ticketer, and start it at login." },
     ],
@@ -47,6 +46,7 @@ export const groups: { title?: string; pages: Page[] }[] = [
   {
     title: "Reference",
     pages: [
+      { file: "cli", title: "CLI Commands", description: "Every command of ticketer, with its flags and examples.", fold: true },
       { file: "lua-api", title: "Lua API", description: "The functions, events and Lua that plugins have." },
       { file: "http-api", title: "HTTP API", description: "Use Ticketer from any program." },
       { file: "live-events", title: "Live Events", description: "Follow changes as they happen." },

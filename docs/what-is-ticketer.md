@@ -22,7 +22,7 @@ ticket. An agent can write them for you, and none runs before you allow it.
 and no cloud, and only your own computer can reach the server.
 
 **You use it where you work.** There is a [web UI](web-ui.md) with drag and drop, a
-[Mac app](mac-app.md), a [command line](cli.md) and a [board in the terminal](terminal-ui.md).
+[Mac app](installation.md#macos), a [command line](cli.md) and a [board in the terminal](terminal-ui.md).
 Other programs can use the [HTTP API](http-api.md), [live events](live-events.md) and
 [webhooks](webhooks.md).
 
