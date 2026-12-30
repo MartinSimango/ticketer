@@ -284,6 +284,7 @@ aside nav a[aria-current="page"] {
   color: var(--muted);
 }
 .article code {
+  overflow-wrap: anywhere; /* long paths, on a phone */
   padding: 0.1em 0.35em;
   border-radius: 0.25rem;
   background: var(--wash);

@@ -242,6 +242,8 @@ https://martinsimango.github.io/ticketer/ shows the files in `docs/`. The README
 
 - **A new page** needs a line in `apps/docs/src/nav.ts`, or the build fails.
 - **Links** are those that work on GitHub, such as `lua.md#limits` and `../api/spec.yaml`; `src/links.ts` turns them into links for the site. `check.mjs` fails on a broken one.
+- **The guides** `first-automation.md` and `first-plugin.md` are for people who have never done it. `internal/scripting/luaapi/docs_test.go` runs their code step by step, and that of `lua.md` and `lua-api.md`.
+- **Don't name similar apps**, neither here nor in the README: say what Ticketer does, and when it is the wrong choice (`why.md`).
 - **Try it** in `apps/docs` with `pnpm install` and `pnpm dev`. Search needs a finished site: `pnpm build && pnpm preview`.
 - `.github/workflows/docs.yaml` publishes it after each push to `main` that changes it. Don't wait for a release, so describe only what is on `main`.
 - The colours are at the top of `src/style.css`, for light and dark.

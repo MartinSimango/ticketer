@@ -7,6 +7,7 @@ export const groups: { title?: string; pages: Page[] }[] = [
   {
     pages: [
       { file: "what-is-ticketer", title: "What’s Ticketer", description: "An AI-extensible Kanban ticketing system that runs on your own computer." },
+      { file: "why", title: "Why Ticketer", description: "A board you can program, and when it is the wrong choice." },
       { file: "installation", title: "Installation", description: "Install, upgrade and uninstall Ticketer on macOS and Linux." },
       { file: "quick-start", title: "Quick Start", description: "Make a board, connect an agent and add a rule." },
     ],
@@ -24,8 +25,15 @@ export const groups: { title?: string; pages: Page[] }[] = [
   {
     title: "AI Agents",
     pages: [
-      { file: "agents", title: "Connect an Agent", description: "Let Claude Code and other agents work on your tickets over MCP." },
+      { file: "agents", title: "Connect an Agent", description: "Let Claude Code, opencode, Codex, Copilot and others work on your tickets." },
       { file: "mcp-tools", title: "MCP Tools", description: "The tools that agents get, with their arguments." },
+    ],
+  },
+  {
+    title: "Guides",
+    pages: [
+      { file: "first-automation", title: "Your First Automation", description: "Write a rule, watch it work, and break it on purpose." },
+      { file: "first-plugin", title: "Your First Plugin", description: "Write a Lua plugin step by step, without knowing Lua." },
     ],
   },
   {

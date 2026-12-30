@@ -6,6 +6,8 @@ example: when a bug is created, assign it to Ada.
 What an action does is not a rule's business. Ticketer has [three of its
 own](#actions), and [plugins](lua-api.md#actions) can offer more.
 
+New to this? [Your First Automation](first-automation.md) goes step by step.
+
 ## A rule
 
 Put this in `~/.ticketer/automations/triage.lua`:

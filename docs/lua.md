@@ -10,6 +10,8 @@ are in [plugins/](plugins). A script that you only need now and then doesn't hav
 be a plugin: see [Running a script once](#running-a-script-once). If all you want is to
 run an action when something happens, write a [rule](automations.md) instead.
 
+New to this? [Your First Plugin](first-plugin.md) goes step by step.
+
 ## Files
 
 ```

@@ -56,6 +56,7 @@ ticketer automation history triage
 
 ## Next
 
-- [Automation Rules](automations.md) and [Lua Plugins](lua.md), to make it do more
+- [Your First Automation](first-automation.md) and [Your First Plugin](first-plugin.md),
+  step by step
 - [Command Line](cli.md) and [Terminal UI](terminal-ui.md)
 - [The Daemon](daemon.md), to start it at login

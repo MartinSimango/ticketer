@@ -16,6 +16,7 @@ MCP. What they change shows up on your open board at once. See
 assigning each new bug to Ada. [Lua plugins](lua.md) do more: they react to changes, run on
 timers, talk to other programs, and offer actions that you or an agent can run on a
 ticket. An agent can write them for you, and none runs before you allow it.
+[Why Ticketer](why.md) says when that is worth it.
 
 **It is all on your computer.** Your tickets are in one SQLite file. There is no account
 and no cloud, and only your own computer can reach the server.

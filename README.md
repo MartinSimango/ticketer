@@ -10,9 +10,25 @@ do what you need.
 
 - A web UI, a Mac app, a command line and a board in the terminal
 - An MCP server for AI agents
-- Lua plugins and automation rules, which only run after you allow them
 - An HTTP API, live events and webhooks
-- One program, and all of its data in `~/.ticketer`, with no account and no cloud
+- One program, and all of its data in `~/.ticketer`
+
+## Why
+
+Most boards only store your tickets. Ticketer is a board you can program: things happen
+when a ticket changes, and you decide what.
+
+- **Rules and plugins are small files.** Each new bug gets a priority, a finished one gets
+  a follow-up ticket, your chat hears about it. You or your agent write them.
+- **You stay in control.** They run in a sandbox, and none runs before you allow exactly
+  what it may do.
+- **Your agents get new abilities.** Any connected agent can run an action that you add.
+- **Your tickets stay out of your repositories.** One private board for all your work,
+  with no commits, no account and no server to look after.
+
+It isn't for teams, and it doesn't keep tickets in Git.
+[Why Ticketer](https://martinsimango.github.io/ticketer/why) says more, also when to take
+something else.
 
 ## Install
 
@@ -46,7 +62,9 @@ Connect Claude Code, for all your projects:
 claude mcp add --scope user ticketer -- "$(command -v ticketer)" mcp
 ```
 
-The [Quick Start](https://martinsimango.github.io/ticketer/quick-start) goes on from here.
+[Other agents](https://martinsimango.github.io/ticketer/agents), such as opencode, Codex and
+Copilot, take one command too. Then write
+[your first automation](https://martinsimango.github.io/ticketer/first-automation).
 
 ## Build it
 
