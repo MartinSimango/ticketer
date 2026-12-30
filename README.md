@@ -65,6 +65,14 @@ claude mcp add --scope user ticketer -- "$(command -v ticketer)" mcp
 Copilot, take one command too. Then write
 [your first automation](https://martinsimango.github.io/ticketer/first-automation).
 
+## How it works
+
+The daemon owns the tickets. Everything else talks to it, on your own computer only.
+
+![The web UI, desktop app, terminal UI, command line and AI agents talk to the daemon, which keeps the database, runs rules and plugins, and calls webhooks](docs/images/architecture.svg)
+
+[How It Works](https://martinsimango.github.io/ticketer/architecture) explains it.
+
 ## Build it
 
 You need Go 1.27, Node 24 and pnpm:

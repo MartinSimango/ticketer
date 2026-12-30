@@ -11,6 +11,7 @@ export const groups: { title?: string; pages: Page[] }[] = [
       { file: "why", title: "Why Ticketer", description: "A board you can program, and when it is the wrong choice." },
       { file: "installation", title: "Installation", description: "Get Ticketer for macOS and Linux." },
       { file: "quick-start", title: "Quick Start", description: "Make a board, connect an agent and add a rule." },
+      { file: "architecture", title: "How It Works", description: "How the web UI, the apps, the terminal and your agents talk to the daemon." },
     ],
   },
   {

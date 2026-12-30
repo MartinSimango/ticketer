@@ -30,7 +30,8 @@ Other programs can use the [HTTP API](http-api.md), [live events](live-events.md
 
 One program, `ticketer`, has everything in it. In the background it runs as
 [the daemon](daemon.md), which owns the data. All the others ask the daemon, so whatever
-changes a ticket, all of them show it at once.
+changes a ticket, all of them show it at once. [How It Works](architecture.md) has a
+picture of it.
 
 ## Projects, columns and tickets
 

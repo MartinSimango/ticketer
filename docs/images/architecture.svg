@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 560" width="920" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">How Ticketer fits together</title>
+  <desc id="desc">The web UI, the desktop app, the terminal UI, the command line and AI agents all talk to one daemon on this computer. The daemon keeps the tickets in a SQLite file, runs rules and plugins, and calls webhooks.</desc>
+  <style>
+    svg { --bg: #ffffff; --card: #fafafa; --edge: #d4d4d4; --ink: #262626; --soft: #525252; --line: #737373; --main: #2563eb; --part: #1d4ed8; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg: #161616; --card: #222222; --edge: #404040; --ink: #f5f5f5; --soft: #a3a3a3; --line: #a3a3a3; }
+    }
+    .bg { fill: var(--bg); }
+    .box { fill: var(--card); stroke: var(--edge); }
+    .daemon { fill: var(--main); }
+    .part { fill: var(--part); }
+    .line { fill: none; stroke: var(--line); stroke-width: 1.75; }
+    .tip { fill: var(--line); }
+    text { fill: var(--ink); font-size: 16px; }
+    .head { fill: var(--soft); font-size: 15px; font-weight: 500; }
+    .title { font-size: 19px; font-weight: 600; }
+    .soft, .small { fill: var(--soft); }
+    .small { font-size: 14px; }
+    .label { font-size: 16px; font-weight: 500; }
+    .mono { fill: var(--soft); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; }
+    .ink { fill: var(--ink); }
+    .partt { fill: #ffffff; font-weight: 500; }
+    .light { fill: #ffffff; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path class="tip" d="M0 0 10 5 0 10z"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="920" height="560" rx="16"/>
+  <text x="20" y="36" class="head">You and your agents</text>
+  <text x="482" y="36" class="head">In the background</text>
+  <text x="716" y="36" class="head">What it works with</text>
+  <rect class="box" x="20" y="56" width="212" height="84" rx="12"/>
+  <text x="36" y="92" class="title">Web UI</text>
+  <text x="36" y="117" class="soft">in your browser</text>
+  <rect class="box" x="20" y="156" width="212" height="84" rx="12"/>
+  <text x="36" y="192" class="title">Desktop app</text>
+  <text x="36" y="217" class="soft">a window for the web UI</text>
+  <rect class="box" x="20" y="256" width="212" height="84" rx="12"/>
+  <text x="36" y="292" class="title">Terminal UI</text>
+  <text x="36" y="317" class="mono">ticketer tui</text>
+  <rect class="box" x="20" y="356" width="212" height="84" rx="12"/>
+  <text x="36" y="392" class="title">Command line</text>
+  <text x="36" y="417" class="mono">ticketer ticket list</text>
+  <rect class="box" x="20" y="456" width="212" height="84" rx="12"/>
+  <text x="36" y="492" class="title">AI agent</text>
+  <text x="36" y="517" class="soft">such as Claude Code</text>
+  <rect class="daemon" x="482" y="56" width="176" height="484" rx="16"/>
+  <text x="570" y="98" text-anchor="middle" class="title light">The daemon</text>
+  <rect class="part" x="498" y="124" width="144" height="46" rx="10"/>
+  <text x="570" y="153" text-anchor="middle" class="partt">Web UI’s files</text>
+  <rect class="part" x="498" y="184" width="144" height="46" rx="10"/>
+  <text x="570" y="213" text-anchor="middle" class="partt">HTTP API</text>
+  <rect class="part" x="498" y="244" width="144" height="46" rx="10"/>
+  <text x="570" y="273" text-anchor="middle" class="partt">Live events</text>
+  <rect class="part" x="498" y="304" width="144" height="46" rx="10"/>
+  <text x="570" y="333" text-anchor="middle" class="partt">MCP server</text>
+  <text x="570" y="462" text-anchor="middle" class="mono light">127.0.0.1:7331</text>
+  <text x="570" y="492" text-anchor="middle" class="small light">Only your own</text>
+  <text x="570" y="512" text-anchor="middle" class="small light">computer can reach it</text>
+  <path class="line" d="M246 98H472" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="357" y="86" text-anchor="middle" class="label">page, HTTP API, live events</text>
+  <path class="line" d="M246 198H472" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="357" y="186" text-anchor="middle" class="label">same as the browser</text>
+  <text x="357" y="223" text-anchor="middle" class="small">and can start it</text>
+  <path class="line" d="M246 298H472" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="357" y="286" text-anchor="middle" class="label">HTTP API, live events</text>
+  <path class="line" d="M240 398H472" marker-end="url(#arrow)"/>
+  <text x="357" y="386" text-anchor="middle" class="label">HTTP API</text>
+  <path class="line" d="M240 498H288" marker-end="url(#arrow)"/>
+  <text x="264" y="486" text-anchor="middle" class="label">stdio</text>
+  <rect class="box" x="298" y="474" width="118" height="48" rx="10"/>
+  <text x="357" y="503" text-anchor="middle" class="mono ink">ticketer mcp</text>
+  <path class="line" d="M424 498H472" marker-end="url(#arrow)"/>
+  <text x="448" y="486" text-anchor="middle" class="label">MCP</text>
+  <rect class="box" x="716" y="56" width="184" height="136" rx="12"/>
+  <text x="732" y="92" class="title">ticketer.db</text>
+  <text x="732" y="120" class="soft">All your tickets, in</text>
+  <text x="732" y="142" class="soft">one file. Only the</text>
+  <text x="732" y="164" class="soft">daemon opens it.</text>
+  <path class="line" d="M672 124H706" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <rect class="box" x="716" y="230" width="184" height="136" rx="12"/>
+  <text x="732" y="266" class="title">Rules and plugins</text>
+  <text x="732" y="294" class="soft">Your small files that</text>
+  <text x="732" y="316" class="soft">react to changes and</text>
+  <text x="732" y="338" class="soft">can change tickets.</text>
+  <path class="line" d="M672 298H706" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <rect class="box" x="716" y="404" width="184" height="136" rx="12"/>
+  <text x="732" y="440" class="title">Webhooks</text>
+  <text x="732" y="468" class="soft">Other programs, like</text>
+  <text x="732" y="490" class="soft">your chat, hear</text>
+  <text x="732" y="512" class="soft">what changed.</text>
+  <path class="line" d="M666 472H706" marker-end="url(#arrow)"/>
+</svg>
