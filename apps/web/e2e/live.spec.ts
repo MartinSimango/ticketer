@@ -4,6 +4,7 @@ import {
   cards,
   column,
   expect,
+  filterBy,
   randomKey,
   test,
   TestProject,
@@ -33,9 +34,8 @@ test("shows what an agent does over MCP", async ({ page, project }) => {
     labels: ["agent"],
   });
   await expect(cards(page, "Todo")).toHaveText(["Two"]);
-  await expect(
-    page.getByRole("button", { name: "agent", exact: true })
-  ).toBeVisible();
+  await filterBy(page, "agent");
+  await expect(page.getByText("1 ticket with the label agent")).toBeVisible();
   await project.callTool("create_column", {
     project: project.key,
     name: "Blocked",
@@ -55,7 +55,7 @@ test("updates the backlog, the labels and the sidebar", async ({
   await expect(page.getByRole("button", { name: "Later" })).toBeVisible();
 
   await page.getByRole("link", { name: "Labels" }).click();
-  await expect(page.getByText("1 labels")).toBeVisible();
+  await expect(page.getByText("1 label")).toBeVisible();
   await project.ticket({ title: "Other", labels: ["ui"] });
   await expect(page.getByText("2 labels")).toBeVisible();
 
@@ -106,7 +106,7 @@ test("merges changes made elsewhere into an open ticket", async ({
     status: "done",
   });
   await expect(dialog.getByLabel("Assignee")).toHaveValue("Ada");
-  await expect(dialog.getByLabel("Status")).toHaveValue("done");
+  await expect(dialog.getByLabel("Status")).toHaveText("Done");
   await expect(dialog.getByLabel("Description")).toBeFocused();
   await page.keyboard.type("xt");
   await expect(dialog.getByLabel("Description")).toHaveValue("My text");
@@ -208,7 +208,7 @@ test("doesn't flicker when the user's own change comes back", async ({
     const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
     const look = () => {
       const places = Array.from(document.querySelectorAll("main section"))
-        .filter((s) => s.querySelector("p.text-foreground"))
+        .filter((s) => s.querySelector("article"))
         .map((s) => s.getAttribute("aria-label"))
         .join("+");
       if (seen.at(-1) !== places) seen.push(places);

@@ -3,7 +3,8 @@
 // tools that build them, not from a list kept by hand:
 //
 //   Go    the modules of the packages linked in, on any platform, and Go itself
-//   npm   the packages with code in the web UI's bundle
+//   npm   the packages with code in the web UI's bundle, and the components of
+//         coss ui, which are copied into its source
 //   Rust  the crates linked into the app, on both kinds of Mac, and Rust's
 //         standard library. Not build scripts and procedural macros: they run
 //         when it is built, and aren't in it.
@@ -14,17 +15,18 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const macs = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
 
 // The licences that need no more than their texts, which come with the program.
+// OFL-1.1 is for fonts: it only forbids selling them by themselves.
 // MPL-2.0 is weaker than the GPL: it covers only its own files. It also asks to
 // say where their source is, which this file does for everything.
 const accepted = new Set(
-  "0BSD Apache-2.0 BSD-2-Clause BSD-3-Clause BSL-1.0 CC0-1.0 ISC LLVM-exception MIT MIT-0 MPL-2.0 Unicode-3.0 Unlicense Zlib".split(" "),
+  "0BSD Apache-2.0 BSD-2-Clause BSD-3-Clause BSL-1.0 CC0-1.0 ISC LLVM-exception MIT MIT-0 MPL-2.0 OFL-1.1 Unicode-3.0 Unlicense Zlib".split(" "),
 );
 
 // Packages that lack a licence file, with why another one is right for them.
@@ -159,7 +161,7 @@ const read = (files) => [...new Set(files)].map((file) => readFileSync(file, "ut
             const sources =
               file.type === "chunk"
                 ? Object.entries(file.modules).filter(([, m]) => m.renderedLength > 0).map(([id]) => id)
-                : file.originalFileNames;
+                : file.originalFileNames.map((name) => resolve(web, name));
             for (const id of sources) {
               if (id.startsWith("\0vite/")) folders.add(folder(require.resolve("vite")));
               else if (id.startsWith("\0rolldown/")) folders.add(folder(ofVite.resolve("rolldown")));
@@ -186,6 +188,12 @@ const read = (files) => [...new Set(files)].map((file) => readFileSync(file, "ut
     const texts = read(files).map((text) => (name === "vite" ? text.split("\n# Licenses of bundled dependencies")[0] : text));
     add({ kind: "npm", name, version, licence, source: `https://www.npmjs.com/package/${name}/v/${version}` }, texts);
   }
+}
+
+// Copied into the web UI's own source, so no package says so.
+{
+  const licence = join(root, "apps/web/src/components/ui/LICENSE");
+  add({ kind: "npm", name: "coss ui", version: "(changed for Ticketer)", licence: "MIT", source: "https://github.com/cosscom/ui" }, read([licence]));
 }
 
 // Rust
@@ -286,7 +294,7 @@ const rule = "=".repeat(78);
 console.log(`Software of others in Ticketer
 ==============================
 
-Ticketer contains the software listed here, unchanged. The numbers are those of
+Ticketer contains the software listed here, unchanged unless it says so. The numbers are those of
 the licences and notices below. The source code is at the address given with each;
 for what is under the Mozilla Public License 2.0, "MPL-2.0", you have a right to it
 under that licence. Where it says OR, the licence is the one you prefer.

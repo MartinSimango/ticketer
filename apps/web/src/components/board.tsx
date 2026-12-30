@@ -7,20 +7,33 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
 } from "@dnd-kit/core";
-import { Columns3, Plus } from "lucide-react";
+import { Columns3, ListFilter, Plus, Tags, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LabelChip, CountBadge } from "@/components/ui/badge";
+import { IconButton } from "@/components/ui/icon-button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { Toggle } from "@/components/ui/toggle";
 import { findDrop, dropOf, type Drop } from "@/lib/drag";
-import { fullPosition, groupByLabel, inColumn } from "@/lib/tickets";
-import type { Ticket } from "@/lib/types";
+import { countOf, fullPosition, groupByLabel, inColumn } from "@/lib/tickets";
+import type { Column as ColumnType, Ticket } from "@/lib/types";
 import { Column } from "./column";
 import { ColumnsDialog } from "./columns-dialog";
+import { LabelGroups } from "./label-groups";
+import { NothingHere } from "./message";
+import { Page } from "./page";
 import { useProject } from "./project-layout";
-import { TicketCard } from "./ticket-card";
+import type { CardMoves } from "./ticket-card";
 import { useTicketDialog } from "./use-ticket-dialog";
 
 const dragInstructions = {
-  draggable: "Press Enter to open the ticket. Its status is its column.",
+  draggable: "Press Enter to open the ticket. The button after it moves it.",
 };
 
 export function Board() {
@@ -34,6 +47,7 @@ export function Board() {
   const [chosenLabel, setChosenLabel] = React.useState<string | null>(null);
   const [columnsOpen, setColumnsOpen] = React.useState(false);
   const [drop, setDrop] = React.useState<Drop | null>(null);
+  const [moved, setMoved] = React.useState("");
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -91,150 +105,150 @@ export function Board() {
     setHeld(null);
     const target = findMove(event);
     if (!target) return;
-    const id = String(event.active.id);
+    moveTo(String(event.active.id), target.column, target.index);
+  }
+
+  /** Moves a ticket to a place among the cards that are shown. */
+  function moveTo(id: string, column: string, index: number) {
     const others = (list: Ticket[]) =>
-      inColumn(list, target.column).filter((t) => t.id !== id);
+      inColumn(list, column).filter((t) => t.id !== id);
     void store.moveTicket(
       id,
-      target.column,
-      fullPosition(others(live.tickets), others(boardTickets), target.index)
+      column,
+      fullPosition(others(live.tickets), others(boardTickets), index)
     );
   }
 
+  /** The same with the menu, which leaves the focus on the moved card. */
+  function moveWithMenu(ticket: Ticket, column: ColumnType, index?: number) {
+    if (index === undefined) void store.moveTicket(ticket.id, column.slug);
+    else moveTo(ticket.id, column.slug, index);
+    setMoved(
+      index === undefined
+        ? `${ticket.id} moved to ${column.name}`
+        : `${ticket.id} moved to place ${index + 1} in ${column.name}`
+    );
+    // Once the card is in its new place.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => focusCard(ticket, column))
+    );
+  }
+
+  function movesOf(ticket: Ticket): CardMoves {
+    const shown = inColumn(boardTickets, ticket.status);
+    const at = shown.findIndex((t) => t.id === ticket.id);
+    const column = columns.find((c) => c.slug === ticket.status);
+    const step = (by: -1 | 1) =>
+      column && shown[at + by]
+        ? () => moveWithMenu(ticket, column, at + by)
+        : undefined;
+    return {
+      columns,
+      onMoveTo: (to) => moveWithMenu(ticket, to),
+      onMoveUp: step(-1),
+      onMoveDown: step(1),
+    };
+  }
+
   return (
-    <div className="flex h-screen flex-col">
-      <header className="material-chrome sticky top-0 z-20 flex items-center justify-between border-b border-[var(--material-chrome-edge)] px-6 py-4">
-        <div>
-          <h1 className="text-base font-semibold text-foreground">
-            {project.name} · Board
-          </h1>
-          <p className="text-xs text-muted">{boardTickets.length} tickets</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-8 px-0"
-            title="Manage columns"
-            aria-label="Manage columns"
+    <Page
+      title={`${project.name} · Board`}
+      subtitle={
+        countOf(boardTickets.length, "ticket") +
+        (labelFilter ? ` with the label ${labelFilter}` : "")
+      }
+      actions={
+        <>
+          {labelFilter && (
+            <Button
+              variant="secondary"
+              className="max-lg:hidden"
+              aria-label={`Stop filtering by ${labelFilter}`}
+              onClick={() => setChosenLabel(null)}
+            >
+              <span className="max-w-40 truncate">{labelFilter}</span>
+              <X />
+            </Button>
+          )}
+          {allLabels.length > 0 && (
+            <LabelFilter
+              labels={allLabels}
+              chosen={labelFilter}
+              onChoose={setChosenLabel}
+            />
+          )}
+          <Toggle
+            variant="outline"
+            pressed={grouped}
+            onPressedChange={setGrouped}
+            title="Group by label"
+            className="data-pressed:text-primary-text"
+          >
+            <Tags />
+            <span className="max-lg:sr-only">Group by label</span>
+          </Toggle>
+          <IconButton
+            label="Manage columns"
+            variant="outline"
             onClick={() => setColumnsOpen(true)}
           >
-            <Columns3 size={16} />
-          </Button>
-          <Button
-            variant={grouped ? "primary" : "outline"}
-            size="sm"
-            aria-pressed={grouped}
-            onClick={() => setGrouped((v) => !v)}
-          >
-            Group by label
-          </Button>
+            <Columns3 />
+          </IconButton>
           <Button
             onClick={() => openNew((boardColumns[0] ?? columns[0])?.slug ?? "")}
-            size="icon"
-            aria-label="New ticket"
           >
-            <Plus size={18} />
+            <Plus />
+            <span className="max-sm:sr-only">New ticket</span>
           </Button>
-        </div>
-      </header>
-
-      {allLabels.length > 0 && (
-        <div className="material-chrome sticky top-[57px] z-10 flex flex-wrap items-center gap-1.5 border-b border-[var(--material-chrome-edge)] px-6 py-2">
-          <span className="mr-1 text-xs font-medium text-muted">Filter:</span>
-          <button
-            onClick={() => setChosenLabel(null)}
-            aria-pressed={labelFilter === null}
-            className="transition-transform active:scale-95"
+        </>
+      }
+      className="p-0"
+    >
+      <DndContext
+        sensors={sensors}
+        collisionDetection={findDrop}
+        accessibility={{ screenReaderInstructions: dragInstructions }}
+        onDragStart={() => setHeld(live)}
+        onDragMove={handleDragMove}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => {
+          setDrop(null);
+          setHeld(null);
+        }}
+      >
+        {grouped ? (
+          <div className="p-4">
+            <LabelGroups groups={byLabel} onOpen={openEdit} />
+          </div>
+        ) : boardColumns.length === 0 ? (
+          <NothingHere
+            icon={<Columns3 />}
+            title="No columns are shown on the board."
           >
-            <span
-              className={
-                labelFilter === null
-                  ? "rounded-full bg-brand-600 px-2 py-0.5 text-xs font-medium text-white"
-                  : "rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 transition-colors hover:bg-brand-50"
-              }
-            >
-              All
-            </span>
-          </button>
-          {allLabels.map((l) => (
-            <button
-              key={l}
-              onClick={() => setChosenLabel(l)}
-              aria-pressed={labelFilter === l}
-              className="transition-transform active:scale-95"
-            >
-              <span
-                className={
-                  labelFilter === l
-                    ? "rounded-full bg-brand-600 px-2 py-0.5 text-xs font-medium text-white"
-                    : "rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 transition-colors hover:bg-brand-50"
+            Show one with Manage columns.
+          </NothingHere>
+        ) : (
+          // With the page's padding, which would be lost on the right.
+          <div className="flex min-h-full w-max min-w-full gap-3 p-4">
+            {boardColumns.map((column) => (
+              <Column
+                key={column.slug}
+                column={column}
+                tickets={inColumn(boardTickets, column.slug)}
+                dropIndex={
+                  drop?.column === column.slug ? drop.index : undefined
                 }
-              >
-                {l}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      <main className="flex-1 overflow-auto p-6">
-        <DndContext
-          sensors={sensors}
-          collisionDetection={findDrop}
-          accessibility={{ screenReaderInstructions: dragInstructions }}
-          onDragStart={() => setHeld(live)}
-          onDragMove={handleDragMove}
-          onDragEnd={handleDragEnd}
-          onDragCancel={() => {
-            setDrop(null);
-            setHeld(null);
-          }}
-        >
-          {grouped ? (
-            <div className="space-y-6">
-              {byLabel.map(([label, group]) => (
-                <section key={label}>
-                  <div className="mb-2 flex items-center gap-2">
-                    <LabelChip label={label} />
-                    <CountBadge count={group.length} />
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {group.map((t) => (
-                      <div key={t.id} className="w-64">
-                        <TicketCard
-                          ticket={t}
-                          onOpen={openEdit}
-                          draggable={false}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          ) : (
-            <div className="flex gap-4">
-              {boardColumns.map((column) => (
-                <Column
-                  key={column.slug}
-                  column={column}
-                  tickets={inColumn(boardTickets, column.slug)}
-                  dropIndex={
-                    drop?.column === column.slug ? drop.index : undefined
-                  }
-                  onOpen={openEdit}
-                />
-              ))}
-              {boardColumns.length === 0 && (
-                <p className="flex-1 py-16 text-center text-sm text-muted">
-                  No columns are shown on the board.
-                </p>
-              )}
-            </div>
-          )}
-        </DndContext>
-      </main>
+                movesOf={movesOf}
+                onAdd={() => openNew(column.slug)}
+                onOpen={openEdit}
+              />
+            ))}
+          </div>
+        )}
+      </DndContext>
+      <p className="sr-only" aria-live="polite">
+        {moved}
+      </p>
 
       {dialog}
       <ColumnsDialog
@@ -244,6 +258,58 @@ export function Board() {
         columns={columns}
         tickets={tickets}
       />
-    </div>
+    </Page>
+  );
+}
+
+/** Puts the focus on a card's menu, or on its old column if it left the board. */
+function focusCard(ticket: Ticket, column: ColumnType) {
+  const find = (slug: string, inside: string) =>
+    document.querySelector<HTMLElement>(
+      `[data-column="${CSS.escape(slug)}"] ${inside}`
+    );
+  const card = `[data-ticket="${CSS.escape(ticket.id)}"] [aria-haspopup]`;
+  (find(column.slug, card) ?? find(ticket.status, "button"))?.focus();
+}
+
+function LabelFilter({
+  labels,
+  chosen,
+  onChoose,
+}: {
+  labels: string[];
+  chosen: string | null;
+  onChoose: (label: string | null) => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            variant="outline"
+            title="Filter by label"
+            className={chosen ? "text-primary-text" : undefined}
+          />
+        }
+      >
+        <ListFilter />
+        <span className="max-lg:sr-only">Filter</span>
+      </MenuTrigger>
+      <MenuPopup align="end" className="min-w-44">
+        <MenuGroup>
+          <MenuGroupLabel>Label</MenuGroupLabel>
+          <MenuRadioGroup value={chosen} onValueChange={onChoose}>
+            <MenuRadioItem value={null} closeOnClick>
+              All
+            </MenuRadioItem>
+            {labels.map((l) => (
+              <MenuRadioItem key={l} value={l} closeOnClick>
+                {l}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
   );
 }

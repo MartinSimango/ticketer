@@ -1,10 +1,13 @@
 import * as React from "react";
 import { ArrowDown, ArrowUp, Check, Eye, EyeOff, Trash2 } from "lucide-react";
 import { errorMessage } from "@/api/client";
+import { FormDialog } from "@/components/form-dialog";
+import { ErrorText } from "@/components/message";
+import { SelectField } from "@/components/select-field";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { countOf } from "@/lib/tickets";
 import type { Column, Ticket } from "@/lib/types";
 import type { ProjectStore } from "@/store/project";
 
@@ -21,9 +24,9 @@ export function ColumnsDialog({
   ...props
 }: ColumnsProps & { open: boolean; onClose: () => void }) {
   return (
-    <Dialog open={open} onClose={onClose} title="Columns">
+    <FormDialog open={open} onClose={onClose} title="Columns">
       <ColumnsEditor {...props} />
-    </Dialog>
+    </FormDialog>
   );
 }
 
@@ -66,23 +69,27 @@ function ColumnsEditor({ store, columns, tickets }: ColumnsProps) {
 
   return (
     <div className="space-y-4">
-      <ul className="-mx-2 max-h-96 space-y-1 overflow-y-auto px-2 py-1">
+      <ul className="space-y-1">
         {columns.map((column, i) => (
           <li key={column.slug} aria-label={column.name}>
             <div className="flex items-center gap-1">
               <IconButton
+                size="icon-sm"
                 label={`Move ${column.name} up`}
+                className="aria-disabled:opacity-40"
                 aria-disabled={i === 0}
                 onClick={(e) => move(i, -1, e.currentTarget)}
               >
-                <ArrowUp size={14} />
+                <ArrowUp />
               </IconButton>
               <IconButton
+                size="icon-sm"
                 label={`Move ${column.name} down`}
+                className="aria-disabled:opacity-40"
                 aria-disabled={i === columns.length - 1}
                 onClick={(e) => move(i, 1, e.currentTarget)}
               >
-                <ArrowDown size={14} />
+                <ArrowDown />
               </IconButton>
               <NameForm
                 column={column}
@@ -91,6 +98,7 @@ function ColumnsEditor({ store, columns, tickets }: ColumnsProps) {
                 }
               />
               <IconButton
+                size="icon-sm"
                 label={
                   column.on_board
                     ? `Hide ${column.name} from the board`
@@ -104,9 +112,10 @@ function ColumnsEditor({ store, columns, tickets }: ColumnsProps) {
                   )
                 }
               >
-                {column.on_board ? <Eye size={14} /> : <EyeOff size={14} />}
+                {column.on_board ? <Eye /> : <EyeOff />}
               </IconButton>
               <IconButton
+                size="icon-sm"
                 label={`Delete ${column.name}`}
                 disabled={columns.length === 1}
                 onClick={() => {
@@ -114,7 +123,7 @@ function ColumnsEditor({ store, columns, tickets }: ColumnsProps) {
                   setToDelete(toDelete === column.slug ? null : column.slug);
                 }}
               >
-                <Trash2 size={14} />
+                <Trash2 />
               </IconButton>
             </div>
             {toDelete === column.slug && (
@@ -141,16 +150,12 @@ function ColumnsEditor({ store, columns, tickets }: ColumnsProps) {
           placeholder="Add a column"
           onChange={(e) => setNewName(e.target.value)}
         />
-        <Button type="submit" variant="outline" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           Add
         </Button>
       </form>
 
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
+      {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
 }
@@ -172,16 +177,15 @@ function NameForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-1 items-center gap-1">
+    <form onSubmit={submit} className="flex min-w-0 flex-1 items-center gap-1">
       <Input
         value={draft ?? column.name}
         aria-label={`Name of ${column.name}`}
-        className="h-8 px-2"
         onChange={(e) => setDraft(e.target.value)}
       />
       {edited && (
-        <IconButton type="submit" label={`Save the name of ${column.name}`}>
-          <Check size={14} />
+        <IconButton type="submit" size="icon-sm" label={`Save the name of ${column.name}`}>
+          <Check />
         </IconButton>
       )}
     </form>
@@ -209,19 +213,14 @@ function DeleteForm({
     : others[0]?.slug;
 
   return (
-    <div className="my-1 space-y-3 rounded-lg bg-brand-50 p-3 text-sm text-foreground">
-      {count > 0 ? (
-        <label className="block">
-          <span className="mb-1.5 block">
-            Delete {column.name} and move its {count}{" "}
-            {count === 1 ? "ticket" : "tickets"} to
-          </span>
-          <Select
-            value={moveTo}
-            onChange={(e) => setChosen(e.target.value)}
-            options={others.map((c) => ({ value: c.slug, label: c.name }))}
-          />
-        </label>
+    <div className="my-1 space-y-3 rounded-lg border bg-muted p-3 text-sm">
+      {count > 0 && moveTo !== undefined ? (
+        <SelectField
+          label={`Delete ${column.name} and move its ${countOf(count, "ticket")} to`}
+          value={moveTo}
+          onChange={setChosen}
+          options={others.map((c) => ({ value: c.slug, label: c.name }))}
+        />
       ) : (
         <p>Delete {column.name}? It has no tickets.</p>
       )}
@@ -231,7 +230,7 @@ function DeleteForm({
         </Button>
         <Button
           type="button"
-          variant="danger"
+          variant="destructive"
           size="sm"
           disabled={busy}
           onClick={() => onDelete(count > 0 ? moveTo : undefined)}
@@ -240,20 +239,5 @@ function DeleteForm({
         </Button>
       </div>
     </div>
-  );
-}
-
-function IconButton({
-  label,
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      className="rounded-lg p-1.5 text-muted outline-brand-500 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 disabled:opacity-30 aria-disabled:opacity-30"
-      {...props}
-    />
   );
 }

@@ -1,4 +1,5 @@
 import { Message } from "@/components/message";
+import { EmptyDescription } from "@/components/ui/empty";
 import { projectsStore } from "@/store/projects";
 import { useStore } from "@/store/server-store";
 
@@ -8,11 +9,11 @@ export function ProjectsPage() {
   const any = projects.data.length > 0;
   return (
     <Message title={any ? "Pick a project" : "No projects yet"}>
-      <p className="text-sm text-muted">
+      <EmptyDescription>
         {any
           ? "Choose a project from the sidebar to see its board."
           : "Create your first project with the + button in the sidebar."}
-      </p>
+      </EmptyDescription>
     </Message>
   );
 }

@@ -1,94 +1,177 @@
+import * as React from "react";
 import { useDraggable } from "@dnd-kit/core";
+import { ArrowDown, ArrowUp, Ellipsis } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { User } from "lucide-react";
-import { PriorityBadge, TypeIcon, LabelChip } from "@/components/ui/badge";
+import {
+  Assignee,
+  LabelBadge,
+  PriorityIcon,
+  TypeIcon,
+} from "@/components/ticket-badges";
+import { Button } from "@/components/ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
 import { springMomentum } from "@/lib/motion";
-import type { Ticket } from "@/lib/types";
+import type { Column, Ticket } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+/** Where a card's menu can move it. Each must see to where the focus goes. */
+export interface CardMoves {
+  columns: Column[];
+  onMoveTo: (column: Column) => void;
+  /** Undefined at the top of its column. */
+  onMoveUp?: () => void;
+  /** Undefined at the bottom of its column. */
+  onMoveDown?: () => void;
+}
 
 export function TicketCard({
   ticket,
   onOpen,
-  draggable = true,
+  moves,
+  draggable = false,
 }: {
   ticket: Ticket;
   onOpen: (t: Ticket) => void;
+  moves?: CardMoves;
   draggable?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: ticket.id, disabled: !draggable });
 
-  // Track the pointer 1:1 while dragging; spring back to the grid on release.
-  const dragX = transform?.x ?? 0;
-  const dragY = transform?.y ?? 0;
-
   return (
-    <motion.div
+    <motion.article
       ref={setNodeRef}
-      {...(draggable && { ...attributes, ...listeners })}
-      role="button"
-      tabIndex={0}
-      onClick={() => onOpen(ticket)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onOpen(ticket);
-        }
-      }}
-      animate={{
-        x: dragX,
-        y: dragY,
-        opacity: isDragging ? 0.85 : 1,
-        scale: isDragging ? 1.03 : 1,
-        boxShadow: isDragging
-          ? "0 12px 28px -8px rgba(37, 99, 235, 0.35)"
-          : "0 1px 2px 0 rgba(15, 23, 42, 0.06)",
-      }}
+      {...(draggable && listeners)}
+      data-ticket={ticket.id}
+      // Tracks the pointer 1:1 while dragging; springs back on release.
+      animate={{ x: transform?.x ?? 0, y: transform?.y ?? 0 }}
       transition={
         isDragging
-          ? { duration: 0 } // 1:1 tracking while the finger drives it
+          ? { duration: 0 }
           : reduceMotion
             ? { duration: 0.2 }
-            : springMomentum // velocity-aware settle on release
+            : springMomentum
       }
-      whileTap={reduceMotion ? undefined : { scale: 0.98 }}
-      style={{ zIndex: isDragging ? 50 : undefined, position: "relative" }}
-      className="group cursor-grab rounded-xl border border-border bg-surface p-3 outline-brand-500 hover:border-brand-200 focus-visible:outline-2 active:cursor-grabbing"
+      className={cn(
+        "group/card relative rounded-lg border bg-card p-3 text-card-foreground shadow-xs/5 transition-[border-color,box-shadow] duration-150 hover:border-foreground/20",
+        draggable && "cursor-grab active:cursor-grabbing",
+        isDragging && "z-50 border-foreground/20 shadow-lg/15"
+      )}
     >
-      <div className="mb-2 flex items-start gap-2">
-        <TypeIcon type={ticket.type} />
-        <p className="flex-1 text-sm font-medium leading-snug text-foreground">
-          {ticket.title}
-        </p>
-        <PriorityBadge priority={ticket.priority} />
+      <div className="flex items-start gap-1">
+        <h3 className="min-w-0 flex-1 font-medium text-sm leading-snug">
+          {/* Covers the card, so that all of it opens the ticket. */}
+          <button
+            type="button"
+            aria-describedby={
+              draggable ? attributes["aria-describedby"] : undefined
+            }
+            onClick={() => onOpen(ticket)}
+            className="wrap-anywhere cursor-[inherit] text-left outline-none after:absolute after:inset-0 after:rounded-[calc(var(--radius-lg)-1px)] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          >
+            {ticket.title}
+          </button>
+        </h3>
+        {moves && <MoveMenu ticket={ticket} moves={moves} />}
       </div>
       {ticket.description && (
-        <p className="mb-2 line-clamp-2 text-xs text-muted">
+        <p className="wrap-anywhere mt-1 line-clamp-2 text-muted-foreground text-xs">
           {ticket.description}
         </p>
       )}
       {ticket.labels.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1">
+        <div className="mt-2.5 flex flex-wrap gap-1">
           {ticket.labels.map((l) => (
-            <LabelChip key={l} label={l} />
+            <LabelBadge key={l} label={l} />
           ))}
         </div>
       )}
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-brand-600">{ticket.id}</span>
-        {ticket.assignee ? (
-          <span
-            title={ticket.assignee}
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700"
-          >
-            {ticket.assignee.slice(0, 2).toUpperCase()}
-          </span>
-        ) : (
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-muted">
-            <User size={13} />
-          </span>
+      <div className="mt-2 flex h-5 items-center gap-2 text-muted-foreground text-xs">
+        <TypeIcon type={ticket.type} />
+        <span className="tabular-nums">{ticket.id}</span>
+        <PriorityIcon priority={ticket.priority} />
+        {ticket.assignee && (
+          <Assignee name={ticket.assignee} className="ml-auto" />
         )}
       </div>
-    </motion.div>
+    </motion.article>
+  );
+}
+
+/** What dragging does, for the keyboard and for touch. */
+function MoveMenu({ ticket, moves }: { ticket: Ticket; moves: CardMoves }) {
+  const moved = React.useRef(false);
+  const run = (move: () => void) => () => {
+    moved.current = true;
+    move();
+  };
+  const { onMoveUp, onMoveDown, onMoveTo } = moves;
+  return (
+    // The menu is in the card for React, so pressing it would drag the card.
+    <div className="relative z-1" onPointerDown={(e) => e.stopPropagation()}>
+      <Menu
+        onOpenChange={(open) => {
+          if (open) moved.current = false;
+        }}
+      >
+        <MenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Move ${ticket.id}`}
+              title="Move"
+              className="-mt-1 -mr-1.5 text-muted-foreground opacity-0 focus-visible:opacity-100 group-focus-within/card:opacity-100 group-hover/card:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"
+            />
+          }
+        >
+          <Ellipsis />
+        </MenuTrigger>
+        <MenuPopup
+          align="end"
+          className="min-w-44"
+          finalFocus={() => !moved.current}
+        >
+          {(onMoveUp || onMoveDown) && (
+            <>
+              <MenuItem
+                disabled={!onMoveUp}
+                onClick={onMoveUp && run(onMoveUp)}
+              >
+                <ArrowUp />
+                Move up
+              </MenuItem>
+              <MenuItem
+                disabled={!onMoveDown}
+                onClick={onMoveDown && run(onMoveDown)}
+              >
+                <ArrowDown />
+                Move down
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          )}
+          <MenuGroup>
+            <MenuGroupLabel>Move to</MenuGroupLabel>
+            {moves.columns
+              .filter((c) => c.slug !== ticket.status)
+              .map((c) => (
+                <MenuItem key={c.slug} onClick={run(() => onMoveTo(c))}>
+                  {c.name}
+                </MenuItem>
+              ))}
+          </MenuGroup>
+        </MenuPopup>
+      </Menu>
+    </div>
   );
 }

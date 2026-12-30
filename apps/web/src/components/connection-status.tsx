@@ -23,9 +23,9 @@ function Reconnecting() {
     <p
       role="status"
       title="Can't reach Ticketer. Changes made elsewhere will show once it is back."
-      className="flex items-center gap-2 px-4 py-2 text-xs text-muted"
+      className="flex items-center gap-2 px-2 py-1.5 text-xs"
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+      <span aria-hidden className="size-1.5 rounded-full bg-warning" />
       Reconnecting…
     </p>
   );

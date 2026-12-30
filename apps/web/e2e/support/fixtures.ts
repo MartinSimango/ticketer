@@ -105,14 +105,45 @@ export const column = (page: Page, name: string) =>
 
 /** The titles of the cards in a board column, in order. */
 export const cards = (page: Page, name: string) =>
-  column(page, name).getByRole("button").locator("p.text-foreground");
+  column(page, name).getByRole("article").getByRole("heading");
 
 /** A ticket's card, by its title or id. */
 export const card = (page: Page, text: string) =>
   page
     .getByRole("main")
-    .getByRole("button")
+    .getByRole("article")
     .filter({ has: page.getByText(text, { exact: true }) });
+
+/** The button that covers a card and opens its ticket. */
+export const opener = (card: Locator) =>
+  card.getByRole("heading").getByRole("button");
+
+/** Shows only the tickets with a label, or all of them. */
+export async function filterBy(page: Page, label: string) {
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: label, exact: true }).click();
+}
+
+/** Picks a value in a dialog's select. */
+export async function choose(dialog: Locator, label: string, value: string) {
+  await dialog.getByLabel(label).click();
+  await dialog
+    .page()
+    .getByRole("option", { name: value, exact: true })
+    .click();
+}
+
+/** The values that a dialog's select offers. */
+export async function expectOptions(
+  dialog: Locator,
+  label: string,
+  values: string[]
+) {
+  await dialog.getByLabel(label).click();
+  await expect(dialog.page().getByRole("option")).toHaveText(values);
+  await dialog.page().keyboard.press("Escape");
+  await expect(dialog.page().getByRole("option")).toHaveCount(0);
+}
 
 /** Drags a card and drops it near the top or bottom edge of a target. */
 export async function drag(

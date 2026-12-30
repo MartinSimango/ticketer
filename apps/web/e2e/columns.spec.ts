@@ -1,4 +1,11 @@
-import { cards, expect, failRequests, test } from "./support/fixtures";
+import {
+  cards,
+  choose,
+  expect,
+  expectOptions,
+  failRequests,
+  test,
+} from "./support/fixtures";
 
 test("adds, renames, reorders, hides and deletes columns", async ({
   page,
@@ -43,9 +50,7 @@ test("adds, renames, reorders, hides and deletes columns", async ({
   await press("Delete column");
   await board("Todo", "QA", "Done");
   await press("Delete Todo");
-  await dialog
-    .getByLabel("Delete Todo and move its 1 ticket to")
-    .selectOption("Done");
+  await choose(dialog, "Delete Todo and move its 1 ticket to", "Done");
   await press("Delete column");
   await board("QA", "Done");
 
@@ -63,12 +68,14 @@ test("adds, renames, reorders, hides and deletes columns", async ({
 
   // New tickets, the dialog and the backlog follow the project's own columns.
   await page.getByRole("button", { name: "New ticket" }).click();
-  await expect(
-    page.getByRole("dialog").getByLabel("Status").locator("option")
-  ).toHaveText(["Backlog", "Under Review", "QA", "Done"]);
-  await expect(page.getByRole("dialog").getByLabel("Status")).toHaveValue(
-    "qa_sign_off"
-  );
+  const ticket = page.getByRole("dialog");
+  await expectOptions(ticket, "Status", [
+    "Backlog",
+    "Under Review",
+    "QA",
+    "Done",
+  ]);
+  await expect(ticket.getByLabel("Status")).toHaveText("QA");
   await page.keyboard.press("Escape");
   await project.ticket({ title: "C", status: "backlog" });
   await project.ticket({ title: "D", status: "under_review" });

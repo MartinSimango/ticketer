@@ -1,5 +1,6 @@
-import { X } from "lucide-react";
+import { CircleAlert, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { IconButton } from "@/components/ui/icon-button";
 import { springSnappy } from "@/lib/motion";
 
 /** Says that something in the background failed, until dismissed. */
@@ -19,16 +20,21 @@ export function Notice({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={springSnappy}
-          className="fixed bottom-6 right-6 z-40 flex max-w-sm items-start gap-3 rounded-xl border border-red-200 bg-surface px-4 py-3 text-sm text-red-600 shadow-xl"
+          className="fixed right-4 bottom-4 left-4 z-40 flex items-start gap-3 rounded-xl border bg-popover p-3 text-popover-foreground text-sm shadow-lg/5 sm:left-auto sm:max-w-sm"
         >
-          <p className="flex-1">{message}</p>
-          <button
+          <CircleAlert
+            aria-hidden
+            className="mt-0.5 size-4 shrink-0 text-destructive-foreground"
+          />
+          <p className="wrap-anywhere min-w-0 flex-1">{message}</p>
+          <IconButton
+            label="Dismiss"
+            size="icon-xs"
+            className="-my-0.5"
             onClick={onDismiss}
-            aria-label="Dismiss"
-            className="rounded p-0.5 text-muted hover:text-foreground"
           >
-            <X size={15} />
-          </button>
+            <X />
+          </IconButton>
         </motion.div>
       )}
     </AnimatePresence>

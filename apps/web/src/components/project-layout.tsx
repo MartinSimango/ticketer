@@ -40,7 +40,7 @@ export function ProjectLayout() {
   const data = state.status === "ready" ? state.data : deleted!;
   return (
     <>
-      <div inert={deleted !== null} className="inert:opacity-50">
+      <div inert={deleted !== null} className="h-full inert:opacity-50">
         <Outlet
           key={data.project.id}
           context={
@@ -51,10 +51,10 @@ export function ProjectLayout() {
       {deleted && (
         <p
           role="status"
-          className="fixed bottom-6 right-6 z-40 max-w-sm rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground shadow-xl"
+          className="fixed right-4 bottom-4 left-4 z-40 rounded-xl border bg-popover p-3 text-popover-foreground text-sm shadow-lg/5 sm:left-auto sm:max-w-sm"
         >
           {data.project.name} was deleted.{" "}
-          <Link to="/projects" className="font-medium text-brand-700">
+          <Link to="/projects" className="font-medium text-primary-text underline underline-offset-4">
             Pick another project
           </Link>
         </p>

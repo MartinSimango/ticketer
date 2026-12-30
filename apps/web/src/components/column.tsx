@@ -1,23 +1,28 @@
-import * as React from "react";
 import { useDroppable } from "@dnd-kit/core";
+import { Plus } from "lucide-react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { CountBadge } from "@/components/ui/badge";
+import { Count } from "@/components/ticket-badges";
+import { IconButton } from "@/components/ui/icon-button";
 import type { DropData } from "@/lib/drag";
 import { springSnappy } from "@/lib/motion";
 import type { Column as ColumnType, Ticket } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { TicketCard } from "./ticket-card";
+import { TicketCard, type CardMoves } from "./ticket-card";
 
 export function Column({
   column,
   tickets,
   dropIndex,
+  movesOf,
+  onAdd,
   onOpen,
 }: {
   column: ColumnType;
   tickets: Ticket[];
   /** Where a dragged ticket would land, counted without that ticket. */
   dropIndex?: number;
+  movesOf: (t: Ticket) => CardMoves;
+  onAdd: () => void;
   onOpen: (t: Ticket) => void;
 }) {
   const reduceMotion = useReducedMotion();
@@ -33,23 +38,29 @@ export function Column({
   const last = dropIndex === others.length ? others.at(-1) : undefined;
 
   return (
-    <section aria-label={column.name} className="flex w-72 shrink-0 flex-col">
-      <div className="mb-3 flex items-center gap-2 px-1">
-        <h2 className="text-sm font-semibold text-foreground">{column.name}</h2>
-        <CountBadge count={tickets.length} />
+    <section
+      ref={setNodeRef}
+      aria-label={column.name}
+      data-column={column.slug}
+      className={cn(
+        "flex w-66 max-w-96 shrink-0 grow flex-col rounded-xl bg-column ring-1 ring-transparent transition-shadow duration-150",
+        isOver && "ring-ring/50"
+      )}
+    >
+      {/* Stays in sight above a long column. */}
+      <div className="sticky top-0 z-10 flex items-center gap-2 rounded-t-xl bg-column py-2 pr-2 pl-3">
+        <h2 className="truncate font-medium text-sm">{column.name}</h2>
+        <Count count={tickets.length} />
+        <IconButton
+          label={`Add a ticket to ${column.name}`}
+          size="icon-xs"
+          className="ml-auto text-muted-foreground"
+          onClick={onAdd}
+        >
+          <Plus />
+        </IconButton>
       </div>
-      <motion.div
-        ref={setNodeRef}
-        animate={{
-          backgroundColor: isOver
-            ? "rgba(191, 219, 254, 0.7)"
-            : "rgba(239, 246, 255, 0.6)",
-          borderColor: isOver ? "rgb(147, 197, 253)" : "rgba(0, 0, 0, 0)",
-          scale: isOver && !reduceMotion ? 1.01 : 1,
-        }}
-        transition={springSnappy}
-        className="flex min-h-24 flex-1 flex-col gap-2 rounded-2xl border border-dashed p-2"
-      >
+      <div className="flex min-h-24 flex-1 flex-col gap-2 px-2 pb-2">
         <AnimatePresence initial={false}>
           {tickets.map((t) => (
             <motion.div
@@ -64,15 +75,22 @@ export function Column({
                 ticket={t}
                 line={t === next ? "above" : t === last ? "below" : undefined}
               >
-                <TicketCard ticket={t} onOpen={onOpen} />
+                <TicketCard
+                  ticket={t}
+                  onOpen={onOpen}
+                  moves={movesOf(t)}
+                  draggable
+                />
               </DropSlot>
             </motion.div>
           ))}
         </AnimatePresence>
         {tickets.length === 0 && (
-          <p className="px-2 py-6 text-center text-xs text-muted">No tickets</p>
+          <p className="px-4 py-6 text-balance text-center text-muted-foreground text-xs">
+            No tickets here. Drop one, or add one with +.
+          </p>
         )}
-      </motion.div>
+      </div>
     </section>
   );
 }
@@ -96,7 +114,7 @@ function DropSlot({
       {line && (
         <div
           className={cn(
-            "absolute inset-x-1 h-0.5 rounded-full bg-brand-500",
+            "absolute inset-x-1 h-0.5 rounded-full bg-primary",
             line === "above" ? "-top-[5px]" : "-bottom-[5px]"
           )}
         />

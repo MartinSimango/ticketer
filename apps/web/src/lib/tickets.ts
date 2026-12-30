@@ -1,5 +1,10 @@
 import type { Ticket } from "./types";
 
+/** "1 ticket", "2 tickets". */
+export function countOf(n: number, thing: string): string {
+  return `${n} ${thing}${n === 1 ? "" : "s"}`;
+}
+
 /** A column's tickets in order. */
 export function inColumn(tickets: Ticket[], slug: string): Ticket[] {
   return tickets

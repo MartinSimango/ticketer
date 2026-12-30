@@ -3,6 +3,8 @@ import {
   cards,
   expect,
   failRequests,
+  filterBy,
+  opener,
   randomKey,
   test,
 } from "./support/fixtures";
@@ -15,19 +17,14 @@ test("filters and groups the board by label", async ({ page, project }) => {
   await page.goto(`/projects/${project.key}`);
   await expect(page.getByText("3 tickets")).toBeVisible();
 
-  await page.getByRole("button", { name: "web", exact: true }).click();
+  await filterBy(page, "web");
   await expect(cards(page, "Done")).toHaveText(["B"]);
   await expect(page.getByText("2 tickets")).toBeVisible();
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Stop filtering by web" }).click();
   await expect(cards(page, "Done")).toHaveText(["B", "C"]);
 
   await page.getByRole("button", { name: "Group by label" }).click();
-  const group = (label: string) =>
-    page
-      .locator("section")
-      .filter({ has: page.locator("div:first-child", { hasText: label }) })
-      .first();
-  await expect(group("(no label)").locator("p")).toHaveText(["C"]);
+  await expect(cards(page, "(no label)")).toHaveText(["C"]);
   await expect(card(page, "A")).toHaveCount(2);
   await card(page, "B").click();
   await expect(page.getByRole("dialog").getByLabel("Title")).toHaveValue("B");
@@ -41,17 +38,17 @@ test("shows the backlog and moves tickets to the board", async ({
   await project.ticket({ title: "Later" });
   await page.goto(`/projects/${project.key}`);
   await page.getByRole("link", { name: "Backlog" }).click();
-  await expect(page.getByText("1 tickets")).toBeVisible();
+  await expect(page.getByText("1 ticket")).toBeVisible();
 
   await page.getByRole("button", { name: "New ticket" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Status")).toHaveValue("backlog");
+  await expect(dialog.getByLabel("Status")).toHaveText("Backlog");
   await dialog.getByLabel("Title").fill("Much later");
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(page.getByText("2 tickets")).toBeVisible();
 
   await page.getByRole("button", { name: "Todo" }).first().click();
-  await expect(page.getByText("1 tickets")).toBeVisible();
+  await expect(page.getByText("1 ticket")).toBeVisible();
   await page.getByRole("link", { name: "Board" }).click();
   await expect(cards(page, "Todo")).toHaveText(["First", "Later"]);
   // The board shows a move before it is saved.
@@ -70,7 +67,7 @@ test("lists tickets by label and edits them", async ({ page, project }) => {
   await page.goto(`/projects/${project.key}/labels`);
   await expect(page.getByText("2 labels")).toBeVisible();
   await expect(card(page, "B")).toHaveCount(2);
-  await card(page, "A").press("Enter");
+  await opener(card(page, "A")).press("Enter");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Remove web" }).click();
   await dialog.getByRole("button", { name: "Save" }).click();

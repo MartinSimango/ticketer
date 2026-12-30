@@ -1,4 +1,5 @@
 import * as React from "react";
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import { createBrowserRouter, RouterProvider, useRouteError } from "react-router";
 import { AppLayout } from "@/components/app-layout";
 import { Backlog } from "@/components/backlog";
@@ -7,6 +8,7 @@ import { LabelsView } from "@/components/labels-view";
 import { ErrorMessage } from "@/components/message";
 import { NotFound } from "@/components/not-found";
 import { ProjectLayout } from "@/components/project-layout";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { HomePage } from "@/pages/home";
 import { ProjectsPage } from "@/pages/projects";
 import { SearchPage } from "@/pages/search";
@@ -47,5 +49,13 @@ const router = createBrowserRouter([
 ]);
 
 export function App() {
-  return <RouterProvider router={router} />;
+  return (
+    // The Content-Security-Policy allows no <style> elements; index.css has the
+    // one that Base UI would add.
+    <CSPProvider disableStyleElements>
+      <TooltipProvider>
+        <RouterProvider router={router} />
+      </TooltipProvider>
+    </CSPProvider>
+  );
 }

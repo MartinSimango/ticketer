@@ -1,7 +1,10 @@
 import * as React from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
+import { SearchX } from "lucide-react";
 import { errorMessage, request } from "@/api/client";
-import { PriorityBadge, TypeIcon, LabelChip } from "@/components/ui/badge";
+import { ErrorText, NothingHere } from "@/components/message";
+import { Page } from "@/components/page";
+import { ticketRow, TicketSummary } from "@/components/ticket-row";
 import type { Ticket } from "@/lib/types";
 import { projectsStore } from "@/store/projects";
 import { useStore } from "@/store/server-store";
@@ -69,69 +72,56 @@ export function SearchPage() {
     };
   }, [q, project, visit]);
 
-  return (
-    <div className="flex h-screen flex-col">
-      <header className="border-b border-border bg-surface px-6 py-4">
-        <h1 className="text-base font-semibold text-foreground">
-          Search results
-        </h1>
-        <p className="text-xs text-muted">
-          {!q ? (
-            "Enter a query in the sidebar."
-          ) : matches ? (
-            <>
-              {matches.length} match{matches.length === 1 ? "" : "es"} for “{q}”
-              {scoped ? ` in ${scoped.name}` : " across all projects"}
-            </>
-          ) : error ? (
-            "Search failed"
-          ) : (
-            "Searching…"
-          )}
-        </p>
-      </header>
+  let subtitle: string;
+  if (!q) {
+    subtitle = "Enter a query in the sidebar.";
+  } else if (matches) {
+    const where = scoped ? ` in ${scoped.name}` : " across all projects";
+    subtitle = `${matches.length} match${matches.length === 1 ? "" : "es"} for “${q}”${where}`;
+  } else {
+    subtitle = error ? "Search failed" : "Searching…";
+  }
 
-      <main className="flex-1 overflow-auto p-6">
-        <div className="mx-auto max-w-3xl space-y-2">
-          {matches?.map(({ ticket: t, onBoard }) => {
-            // The API takes an id where a key goes, for a project not listed yet.
-            const key =
-              projects.find((p) => p.id === t.project_id)?.key ?? t.project_id;
-            return (
-              <Link
-                key={t.id}
-                to={onBoard ? `/projects/${key}` : `/projects/${key}/backlog`}
-                className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-sm hover:border-brand-200 hover:shadow-md"
-              >
-                <TypeIcon type={t.type} />
-                <span className="w-20 shrink-0 text-xs font-medium text-brand-600">
-                  {t.id}
-                </span>
-                <span className="flex-1 truncate text-sm font-medium text-foreground">
-                  {t.title}
-                </span>
-                {t.labels.map((l) => (
-                  <LabelChip key={l} label={l} />
-                ))}
-                <PriorityBadge priority={t.priority} />
-              </Link>
-            );
-          })}
-          {q && matches?.length === 0 && (
-            <p className="py-16 text-center text-sm text-muted">
-              No tickets matched your search.
-            </p>
-          )}
-          {error && (
-            <p
-              role="alert"
-              className="py-16 text-center text-sm text-red-600"
-            >
-              {error}
-            </p>
-          )}
-        </div>
-      </main>
-    </div>
+  return (
+    <Page title="Search results" subtitle={subtitle}>
+      <div className="mx-auto max-w-4xl">
+        {matches && matches.length > 0 && (
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+            {matches.map(({ ticket: t, onBoard }) => {
+              // The API takes an id where a key goes, for a project not listed
+              // yet.
+              const key =
+                projects.find((p) => p.id === t.project_id)?.key ??
+                t.project_id;
+              return (
+                <li key={t.id} className={ticketRow}>
+                  <TicketSummary
+                    ticket={t}
+                    title={
+                      <Link
+                        to={
+                          onBoard
+                            ? `/projects/${key}`
+                            : `/projects/${key}/backlog`
+                        }
+                        className="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                      >
+                        {t.title}
+                      </Link>
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {error && <ErrorText>{error}</ErrorText>}
+      </div>
+      {q && matches?.length === 0 && (
+        <NothingHere icon={<SearchX />} title="No tickets matched your search.">
+          Try fewer or other words.
+        </NothingHere>
+      )}
+    </Page>
   );
 }

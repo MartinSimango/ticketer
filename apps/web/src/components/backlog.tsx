@@ -1,18 +1,18 @@
-import * as React from "react";
+import { ArrowUp, Inbox, Plus } from "lucide-react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { Plus, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PriorityBadge, TypeIcon, LabelChip } from "@/components/ui/badge";
 import { springSnappy } from "@/lib/motion";
-import { inColumn } from "@/lib/tickets";
+import { countOf, inColumn } from "@/lib/tickets";
+import { NothingHere } from "./message";
+import { Page } from "./page";
 import { useProject } from "./project-layout";
+import { ticketRow, TicketSummary } from "./ticket-row";
 import { useTicketDialog } from "./use-ticket-dialog";
 
 /** The columns that aren't on the board, usually just Backlog. */
 export function Backlog() {
   const { store, project, columns, tickets } = useProject();
   const { openNew, openEdit, dialog } = useTicketDialog();
-
   const reduceMotion = useReducedMotion();
 
   const lists = columns
@@ -22,83 +22,77 @@ export function Backlog() {
   const firstOnBoard = columns.find((c) => c.on_board);
 
   return (
-    <div className="flex h-screen flex-col">
-      <header className="material-chrome flex items-center justify-between border-b border-[var(--material-chrome-edge)] px-6 py-4">
-        <div>
-          <h1 className="text-base font-semibold text-foreground">
-            {project.name} · Backlog
-          </h1>
-          <p className="text-xs text-muted">{count} tickets</p>
-        </div>
+    <Page
+      title={`${project.name} · Backlog`}
+      subtitle={countOf(count, "ticket")}
+      actions={
         <Button
           onClick={() => openNew((lists[0]?.column ?? columns[0])?.slug ?? "")}
-          size="icon" aria-label="New ticket">
-          <Plus size={18} />
+        >
+          <Plus />
+          New ticket
         </Button>
-      </header>
-
-      <main className="flex-1 overflow-auto p-6">
-        <div className="mx-auto max-w-3xl space-y-2">
-          {count === 0 && (
-            <p className="py-16 text-center text-sm text-muted">
-              The backlog is empty.
-            </p>
-          )}
-          {lists.map(({ column, items }) => (
-            <React.Fragment key={column.slug}>
-              {lists.length > 1 && items.length > 0 && (
-                <h2 className="px-1 pt-4 text-sm font-semibold text-foreground first:pt-0">
-                  {column.name}
-                </h2>
+      }
+    >
+      {count === 0 && (
+        <NothingHere icon={<Inbox />} title="The backlog is empty">
+          Tickets that aren&apos;t on the board yet wait here.
+        </NothingHere>
+      )}
+      <div className="mx-auto max-w-4xl space-y-6">
+        {lists
+          .filter(({ items }) => items.length > 0)
+          .map(({ column, items }) => (
+            <section key={column.slug} aria-label={column.name}>
+              {lists.length > 1 && (
+                <h2 className="mb-2 px-1 font-medium text-sm">{column.name}</h2>
               )}
-              <AnimatePresence initial={false}>
-                {items.map((t) => (
-                  <motion.div
-                    key={t.id}
-                    layout={!reduceMotion}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                    transition={springSnappy}
-                    whileTap={reduceMotion ? undefined : { scale: 0.99 }}
-                    onClick={() => openEdit(t)}
-                    className="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-sm transition-colors hover:border-brand-200"
-                  >
-                    <TypeIcon type={t.type} />
-                    <span className="w-20 shrink-0 text-xs font-medium text-brand-600">
-                      {t.id}
-                    </span>
-                    {/* Opens the ticket for the keyboard; a click reaches the row. */}
-                    <button className="flex-1 truncate rounded text-left text-sm font-medium text-foreground outline-brand-500 focus-visible:outline-2">
-                      {t.title}
-                    </button>
-                    {t.labels.map((l) => (
-                      <LabelChip key={l} label={l} />
-                    ))}
-                    <PriorityBadge priority={t.priority} />
-                    {firstOnBoard && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title={`Move to ${firstOnBoard.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void store.moveTicket(t.id, firstOnBoard.slug);
-                        }}
-                      >
-                        <ArrowUp size={15} />
-                        {firstOnBoard.name}
-                      </Button>
-                    )}
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </React.Fragment>
+              <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                <AnimatePresence initial={false}>
+                  {items.map((t) => (
+                    <motion.li
+                      key={t.id}
+                      layout={reduceMotion ? false : "position"}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={springSnappy}
+                      className={ticketRow}
+                    >
+                      <TicketSummary
+                        ticket={t}
+                        title={
+                          <button
+                            type="button"
+                            onClick={() => openEdit(t)}
+                            className="max-w-full cursor-pointer truncate text-left align-bottom outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                          >
+                            {t.title}
+                          </button>
+                        }
+                      />
+                      {firstOnBoard && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          title={`Move to ${firstOnBoard.name}`}
+                          className="z-1"
+                          onClick={() =>
+                            void store.moveTicket(t.id, firstOnBoard.slug)
+                          }
+                        >
+                          <ArrowUp />
+                          {firstOnBoard.name}
+                        </Button>
+                      )}
+                    </motion.li>
+                  ))}
+                </AnimatePresence>
+              </ul>
+            </section>
           ))}
-        </div>
-      </main>
-
+      </div>
       {dialog}
-    </div>
+    </Page>
   );
 }
