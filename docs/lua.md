@@ -13,7 +13,7 @@ run an action when something happens, write a [rule](automations.md) instead.
 ## Files
 
 ```
-~/.config/ticketer/
+~/.ticketer/
   config.lua              settings for your plugins
   plugins/
     notify.lua            a plugin in one file
@@ -22,7 +22,8 @@ run an action when something happens, write a [rule](automations.md) instead.
 ```
 
 `TICKETER_CONFIG_DIR` picks another directory. All of it is optional, and
-Ticketer never writes there. Files and directories whose name starts with a dot
+Ticketer never changes these files. Your tickets are in `~/.ticketer` too; see
+[Settings and Data](settings.md). Files and directories whose name starts with a dot
 are ignored.
 
 `require` only finds modules in the plugin's own directory. A link that leads
@@ -49,7 +50,7 @@ it, the plugin has the name of its file or directory, and no permissions. Its
 values must be written out, because Ticketer reads them **without running the
 script**. Nothing in a plugin runs before you have enabled it.
 
-Put this in `~/.config/ticketer/plugins/notify.lua`, and enable it:
+Put this in `~/.ticketer/plugins/notify.lua`, and enable it:
 
 ```
 $ ticketer plugin enable notify

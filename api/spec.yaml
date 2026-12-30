@@ -1701,7 +1701,7 @@ components:
         database_path:
           type: string
           description: Absolute path of the SQLite database
-          example: /Users/ada/Library/Application Support/Ticketer/ticketer.db
+          example: /Users/ada/.ticketer/ticketer.db
         allowed_origins:
           type: array
           description: Web origins, besides the daemon's own, whose pages may use the API

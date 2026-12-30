@@ -53,12 +53,21 @@ func importFlags(args []string) []string {
 }
 
 func (a *app) importData(ctx context.Context, from string, dryRun bool) error {
+	if !dryRun {
+		if err := daemon.MoveData(); err != nil {
+			return err
+		}
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
 	if from == "" {
-		from, err = importer.DefaultSource(cfg.DataDir)
+		var dir string
+		if dir, err = config.NodeAppDir(); err != nil {
+			return err
+		}
+		from, err = importer.DefaultSource(dir)
 	} else {
 		from, err = filepath.Abs(from)
 	}

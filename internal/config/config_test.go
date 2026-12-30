@@ -49,7 +49,7 @@ func TestLoad(t *testing.T) {
 	t.Run("config directory", func(t *testing.T) {
 		isolate(t)
 		t.Setenv("HOME", "/home/me")
-		for env, want := range map[string]string{"": "/home/me/.config/ticketer", "/etc/x/../t": "/etc/t"} {
+		for env, want := range map[string]string{"": "/home/me/.ticketer", "/etc/x/../t": "/etc/t"} {
 			t.Setenv("TICKETER_CONFIG_DIR", env)
 			cfg, err := config.Load()
 			require.NoError(t, err)
@@ -59,20 +59,6 @@ func TestLoad(t *testing.T) {
 		cfg, err := config.Load()
 		require.NoError(t, err)
 		assert.True(t, filepath.IsAbs(cfg.ConfigDir))
-	})
-
-	t.Run("default data directory", func(t *testing.T) {
-		isolate(t)
-		home := t.TempDir() // never the real one: it may hold a settings file
-		t.Setenv("HOME", home)
-		t.Setenv("XDG_DATA_HOME", "")
-		t.Setenv("TICKETER_DATA_DIR", "")
-		cfg, err := config.Load()
-		require.NoError(t, err)
-		rel, err := filepath.Rel(home, cfg.DataDir)
-		require.NoError(t, err)
-		assert.True(t, filepath.IsLocal(rel), cfg.DataDir)
-		assert.Equal(t, "Ticketer", filepath.Base(cfg.DataDir))
 	})
 
 	t.Run("environment, then file, then default", func(t *testing.T) {

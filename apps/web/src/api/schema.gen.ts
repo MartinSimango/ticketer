@@ -962,7 +962,7 @@ export interface components {
             port: number;
             /**
              * @description Absolute path of the SQLite database
-             * @example /Users/ada/Library/Application Support/Ticketer/ticketer.db
+             * @example /Users/ada/.ticketer/ticketer.db
              */
             database_path: string;
             /** @description Web origins, besides the daemon's own, whose pages may use the API */

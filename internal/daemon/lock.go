@@ -17,6 +17,7 @@ import (
 const (
 	CommandServe  = "serve"
 	CommandImport = "import"
+	commandMove   = "move" // no real command, see MoveData
 )
 
 // Files in the data directory.

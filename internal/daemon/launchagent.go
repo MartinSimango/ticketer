@@ -89,10 +89,7 @@ func (a *launchAgent) read() (*job, error) {
 
 // dataDir is the data directory of the job's daemon.
 func (j *job) dataDir() (string, error) {
-	if dir := j.env["TICKETER_DATA_DIR"]; dir != "" {
-		return dir, nil
-	}
-	return config.DefaultDataDir()
+	return config.ResolveDataDir(j.env["TICKETER_DATA_DIR"])
 }
 
 func (a *launchAgent) loaded(ctx context.Context) (bool, error) {

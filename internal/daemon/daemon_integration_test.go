@@ -18,6 +18,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/MartinSimango/ticketer/internal/config"
 )
 
 const testLabel = "com.ticketer.daemon.test"
@@ -49,6 +51,7 @@ type fakeLaunchd struct {
 	mu    sync.Mutex
 	jobs  map[string]*exec.Cmd // by target; the process may be gone
 	calls []string
+	home  string // of the jobs, or "" for an empty one
 }
 
 func (f *fakeLaunchd) launchctl(_ context.Context, args ...string) error {
@@ -78,7 +81,11 @@ func (f *fakeLaunchd) launchctl(_ context.Context, args ...string) error {
 		defer stderr.Close()
 		cmd := exec.Command(j.program, "serve")
 		cmd.Stderr = stderr
-		cmd.Env = []string{"HOME=" + f.t.TempDir()}
+		home := f.home
+		if home == "" {
+			home = f.t.TempDir()
+		}
+		cmd.Env = []string{"HOME=" + home}
 		for k, v := range j.env {
 			cmd.Env = append(cmd.Env, k+"="+v)
 		}
@@ -280,4 +287,60 @@ func TestManager_LaunchAgentWithoutItsExecutable(t *testing.T) {
 	}), 0o600))
 	_, _, err := m.Start(t.Context())
 	assert.ErrorContains(t, err, `"ticketer daemon install" repairs it`)
+}
+
+// TestManager_MovesDataOfLaunchAgent restarts the daemon of a LaunchAgent that
+// Ticketer 0.1 installed, with a Manager from before the move and a new one.
+func TestManager_MovesDataOfLaunchAgent(t *testing.T) {
+	m, launchd := newManager(t)
+	launchd.home = t.TempDir()
+	t.Setenv("HOME", launchd.home)
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("TICKETER_DATA_DIR", "")
+	old, err := config.OldDataDir()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(old, 0o700))
+	m.dataDir = old
+	install := func() {
+		t.Helper()
+		require.NoError(t, os.MkdirAll(m.agent.dir, 0o755))
+		require.NoError(t, os.WriteFile(m.agent.path(), writePlist(testLabel, job{
+			program: binary, env: map[string]string{"TICKETER_PORT": os.Getenv("TICKETER_PORT")}, stderr: stderrPath(old),
+		}), 0o600))
+	}
+
+	// As 0.1 left it: a database in the old directory, and no daemon.
+	t.Setenv("TICKETER_DATA_DIR", old)
+	_, _, err = m.Start(t.Context())
+	require.NoError(t, err)
+	_, err = m.Stop(t.Context())
+	require.NoError(t, err)
+	t.Setenv("TICKETER_DATA_DIR", "")
+	require.FileExists(t, filepath.Join(old, "ticketer.db"))
+	install()
+	waiting := *m // a "ticketer mcp" that runs all the time
+
+	s, err := m.Status(t.Context())
+	require.NoError(t, err)
+	assert.True(t, s.Installed)
+	_, err = m.Restart(t.Context())
+	require.NoError(t, err)
+	dir := filepath.Join(launchd.home, ".ticketer")
+	assert.Equal(t, dir, m.dataDir)
+	assert.FileExists(t, filepath.Join(dir, "ticketer.db"))
+	assert.NoFileExists(t, filepath.Join(old, "ticketer.db"))
+	assert.Equal(t, []string{"bootstrap"}, launchd.calls, "launchd runs it")
+	j, err := m.agent.read()
+	require.NoError(t, err)
+	assert.Equal(t, stderrPath(dir), j.stderr)
+	assert.Equal(t, map[string]string{"TICKETER_PORT": os.Getenv("TICKETER_PORT")}, j.env)
+
+	d, started, err := waiting.Start(t.Context())
+	require.NoError(t, err)
+	assert.False(t, started)
+	s, err = m.Status(t.Context())
+	require.NoError(t, err)
+	assert.True(t, s.Installed)
+	assert.True(t, d.is(s.Daemon))
+	assert.NoFileExists(t, filepath.Join(old, "ticketer.db"))
 }

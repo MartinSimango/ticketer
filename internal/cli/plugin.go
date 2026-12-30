@@ -22,7 +22,7 @@ func (a *app) pluginCommand() *cobra.Command {
 		Use:   "plugin",
 		Short: "Manage Lua plugins, and what they may do",
 		Long: "Manage Lua plugins, and what they may do. They are the files in plugins/ in the\n" +
-			"config directory, ~/.config/ticketer by default. Only those you enable run.",
+			"config directory, ~/.ticketer by default. Only those you enable run.",
 	}))
 
 	enable := &cobra.Command{

@@ -151,6 +151,13 @@ func (m *Manager) start(ctx context.Context) (*Instance, bool, error) {
 			return nil, false, err
 		}
 		if d == nil {
+			moved, err := m.followData()
+			if err != nil {
+				return nil, false, err
+			}
+			if moved {
+				continue // a daemon may already run there
+			}
 			break
 		}
 		if health(wait, *d) != nil {
@@ -346,7 +353,11 @@ func environment() (map[string]string, error) {
 
 func (m *Manager) logPath() string { return config.Config{DataDir: m.dataDir}.LogPath() }
 
-func (m *Manager) stderrPath() string { return filepath.Join(filepath.Dir(m.logPath()), "stderr.log") }
+func (m *Manager) stderrPath() string { return stderrPath(m.dataDir) }
+
+func stderrPath(dataDir string) string {
+	return filepath.Join(filepath.Dir(config.Config{DataDir: dataDir}.LogPath()), "stderr.log")
+}
 
 // openStderr opens the file for the daemon's stderr, and returns its size.
 func (m *Manager) openStderr() (*os.File, int64, error) {

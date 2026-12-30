@@ -8,8 +8,8 @@ Ticketer, with its tickets, to the new one on a Mac, and says how to go back.
 What to know before you start:
 
 - **The old `tickets.db` is never written to or deleted**, by the new Ticketer or
-  by any step here. The new one copies it into its own file, `ticketer.db`, in
-  the same folder.
+  by any step here. The new one copies it into its own file,
+  `~/.ticketer/ticketer.db`.
 - The old and the new one don't share tickets. After the import, what you change
   in one doesn't show in the other. So move everything at once.
 - The new app has the old one's name and place, so it replaces it. The old one is
@@ -32,7 +32,7 @@ copy="$backup/tickets.db"
 ```
 
 If you set `TICKETER_DATA_DIR` for the old Ticketer, use that folder for `data`
-and keep the variable set. If you chose another database file in its settings, or
+and keep the variable set: `ticketer.db` is then in that folder, not in `~/.ticketer`. If you chose another database file in its settings, or
 with `TICKETER_DB`, use that file for `old`, and its name in `copy`.
 
 ## 1. Get the new one
@@ -141,7 +141,7 @@ doesn't fit, it says which and why, and the real import would write nothing.
 
 ## 5. Import
 
-*Creates `ticketer.db` in the data folder.*
+*Creates `~/.ticketer`, with `ticketer.db` in it.*
 
 The checksums show later that the old database is still the same:
 
@@ -156,7 +156,7 @@ The last command must say `OK`.
 If the import says that Ticketer is running, stop it with `"$setup" daemon stop`.
 If it says that the database already has projects, somebody has used the new
 Ticketer before. Look at what is in there first. If you don't need it, stop
-Ticketer, move the files that start with `ticketer.db` out of the data folder, and
+Ticketer, move the files that start with `ticketer.db` out of `~/.ticketer`, and
 import again.
 
 Now compare. The import has counted already, and undoes itself if a count
@@ -167,7 +167,7 @@ database. It says `all the same`, or shows the lines that differ:
 fields="quote(t.title), quote(t.description), t.type, t.priority, quote(t.assignee), t.position, t.created_at, t.updated_at"
 sqlite3 "$copy" "SELECT t.id, p.key, t.status, $fields, t.labels
   FROM tickets t JOIN projects p ON p.id = t.project_id ORDER BY t.id" > "$backup/old.txt"
-sqlite3 "$data/ticketer.db" "SELECT t.id, p.key, c.slug, $fields, coalesce((SELECT group_concat(label, ',')
+sqlite3 "$HOME/.ticketer/ticketer.db" "SELECT t.id, p.key, c.slug, $fields, coalesce((SELECT group_concat(label, ',')
   FROM (SELECT label FROM ticket_labels WHERE ticket_id = t.id ORDER BY position)), '')
   FROM tickets t JOIN projects p ON p.id = t.project_id JOIN columns c ON c.id = t.column_id ORDER BY t.id" > "$backup/new.txt"
 diff "$backup/old.txt" "$backup/new.txt" && echo "all the same"
@@ -297,7 +297,7 @@ Open a new terminal, and try `ticketer ticket list`.
   a session with the old server is open.
 
 Keep the backup folder until you are sure. Then you can delete `Ticketer.app` in
-it, and the folder `runtime` in the data folder, which only the old app used. Keep
+it, and the folder `runtime` in `$data`, which only the old app used. Keep
 `tickets.db`: it is small, and the only copy of how things were.
 
 ## Going back

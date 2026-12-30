@@ -17,7 +17,7 @@ func (a *app) automationCommand() *cobra.Command {
 		Use:   "automation",
 		Short: "Manage automation rules, and see what they did",
 		Long: "Manage automation rules, and see what they did. An automation is a file with\n" +
-			"rules, in automations/ in the config directory, ~/.config/ticketer by default.\n" +
+			"rules, in automations/ in the config directory, ~/.ticketer by default.\n" +
 			"Only those you enable run.",
 	}))
 

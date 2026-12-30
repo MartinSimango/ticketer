@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 )
@@ -50,7 +49,7 @@ func (c Config) DatabasePath() string {
 	if c.Database != "" {
 		return c.Database
 	}
-	return filepath.Join(c.DataDir, "ticketer.db")
+	return filepath.Join(c.DataDir, databaseFile)
 }
 
 // LogPath is the daemon's log file.
@@ -101,36 +100,6 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	return &cfg, nil
-}
-
-// DataDir is the data directory Load uses. It needs no valid settings.
-func DataDir() (string, error) {
-	raw := os.Getenv("TICKETER_DATA_DIR")
-	if raw == "" {
-		return DefaultDataDir()
-	}
-	dir, err := filepath.Abs(raw)
-	if err != nil {
-		return "", fmt.Errorf("resolving TICKETER_DATA_DIR: %w", err)
-	}
-	return dir, nil
-}
-
-// configDir is ~/.config/ticketer, on macOS too.
-func configDir() (string, error) {
-	dir := os.Getenv("TICKETER_CONFIG_DIR")
-	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("finding the home directory (set TICKETER_CONFIG_DIR instead): %w", err)
-		}
-		dir = filepath.Join(home, ".config", "ticketer")
-	}
-	dir, err := filepath.Abs(dir)
-	if err != nil {
-		return "", fmt.Errorf("resolving TICKETER_CONFIG_DIR: %w", err)
-	}
-	return dir, nil
 }
 
 // Reload returns the configuration as a daemon started now would have it: the
@@ -190,22 +159,4 @@ func envSettings() (Settings, error) {
 		return s, fmt.Errorf("%s: %s", EnvVar(invalid[0].Field), invalid[0].Message)
 	}
 	return s, nil
-}
-
-// DefaultDataDir is ~/Library/Application Support/Ticketer on macOS, and
-// $XDG_DATA_HOME/Ticketer or ~/.local/share/Ticketer elsewhere.
-func DefaultDataDir() (string, error) {
-	if runtime.GOOS != "darwin" {
-		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
-			return filepath.Join(xdg, "Ticketer"), nil
-		}
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("finding the home directory (set TICKETER_DATA_DIR instead): %w", err)
-	}
-	if runtime.GOOS == "darwin" {
-		return filepath.Join(home, "Library", "Application Support", "Ticketer"), nil
-	}
-	return filepath.Join(home, ".local", "share", "Ticketer"), nil
 }

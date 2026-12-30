@@ -8,7 +8,7 @@ own](#actions), and [plugins](lua-api.md#actions) can offer more.
 
 ## A rule
 
-Put this in `~/.config/ticketer/automations/triage.lua`:
+Put this in `~/.ticketer/automations/triage.lua`:
 
 ```lua
 ticketer.permissions{ "tickets:read", "tickets:write" }
