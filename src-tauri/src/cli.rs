@@ -1,6 +1,7 @@
 //! Asks the bundled `ticketer` about the daemon. It finds the daemon, starts
 //! it and explains failures, so that none of that is repeated here.
 
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -29,6 +30,7 @@ pub struct Status {
 }
 
 /// What `ticketer link --json` prints.
+#[cfg(target_os = "macos")]
 #[derive(Debug, Deserialize)]
 pub struct Link {
     pub message: String,
@@ -47,7 +49,8 @@ pub struct Cli {
 impl Cli {
     /// The `ticketer` next to this executable, where Tauri puts it.
     pub fn bundled() -> std::io::Result<Self> {
-        let program = std::env::current_exe()?.with_file_name("ticketer");
+        let name = format!("ticketer{}", std::env::consts::EXE_SUFFIX);
+        let program = std::env::current_exe()?.with_file_name(name);
         Ok(Self { program })
     }
 
@@ -56,12 +59,13 @@ impl Cli {
         self.run(&["daemon", command, "--json"])
     }
 
+    #[cfg(target_os = "macos")]
     pub fn link(&self) -> Result<Link, Failure> {
         self.run(&["link", "--json"])
     }
 
     fn run<T: DeserializeOwned>(&self, args: &[&str]) -> Result<T, Failure> {
-        let output = Command::new(&self.program)
+        let output = command(&self.program)
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -70,6 +74,20 @@ impl Cli {
             })?;
         parse(&output.stdout, &output.stderr)
     }
+}
+
+/// A command that opens no terminal window, which Windows does for a program
+/// such as `ticketer`.
+pub fn command(program: impl AsRef<OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
 }
 
 /// Reads what a command printed. The exit code adds nothing: status has one for

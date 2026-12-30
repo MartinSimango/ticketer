@@ -60,13 +60,19 @@ function downloads() {
 | File | For |
 |------|-----|
 | \`Ticketer.dmg\` | The Mac app, for Apple silicon and Intel, with the \`ticketer\` program inside |
+| \`Ticketer-setup.exe\` | The app for Windows 10 and 11, 64-bit, with the program inside |
+| \`ticketer-linux-amd64.deb\` | The app for Ubuntu 22.04, Debian 12 and later, with the program |
+| \`ticketer-linux-arm64.deb\` | The same, for 64-bit ARM |
+| \`ticketer-linux-x86_64.rpm\` | The app for Fedora and openSUSE, with the program |
+| \`ticketer-linux-aarch64.rpm\` | The same, for 64-bit ARM |
 | \`ticketer-macos-arm64.tar.gz\` | The program alone, for a Mac with Apple silicon |
 | \`ticketer-macos-amd64.tar.gz\` | The program alone, for a Mac with an Intel processor |
-| \`ticketer-linux-amd64.tar.gz\` | Linux on a 64-bit PC (\`x86_64\`) |
-| \`ticketer-linux-arm64.tar.gz\` | Linux on 64-bit ARM (\`aarch64\`) |
+| \`ticketer-linux-amd64.tar.gz\` | The program alone, for Linux on a 64-bit PC (\`x86_64\`) |
+| \`ticketer-linux-arm64.tar.gz\` | The program alone, for Linux on 64-bit ARM (\`aarch64\`) |
+| \`ticketer-windows-amd64.zip\` | The program alone, for Windows |
 | \`spec.yaml\` | The API of this version, to generate a client from |
 | \`checksums.txt\` | SHA-256 of all of these |
 
-[How to install](https://martinsimango.github.io/ticketer/installation), also about the warning macOS shows for the app.
+[How to install](https://martinsimango.github.io/ticketer/installation), also about the warnings that macOS and Windows show for the app.
 `;
 }

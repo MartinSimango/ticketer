@@ -35,19 +35,16 @@ build-go: vet
 	go build -ldflags "-X 'main.Version=$(VERSION)'" -o ticketer ./cmd/ticketer
 
 # The desktop app and its DMG, in src-tauri/target/release/bundle, with
-# ./ticketer inside. Also needs Rust. CI=true keeps Tauri from arranging the
-# DMG's window with AppleScript, which opens Finder and needs a permission.
+# ./ticketer inside. Also needs Rust. On Linux it is a .deb and a .rpm.
 # To try the app next to an installed one, build it under another name:
 #   make app TAURI_FLAGS="--config tauri.test.conf.json"
 app: build
 	mkdir -p src-tauri/binaries
 	install -m 755 ticketer $(SIDECAR)
-	$(TAURI_BUILD)
-
-TAURI_BUILD=cd src-tauri && CI=true pnpm dlx @tauri-apps/cli@2.12.3 build --config '{"version":"$(VERSION)"}' $(TAURI_FLAGS)
+	release/tauri.sh $(VERSION) $(TAURI_FLAGS)
 
 # The name Tauri looks for.
-SIDECAR=src-tauri/binaries/ticketer-$(shell rustc --print host-tuple)
+SIDECAR=src-tauri/binaries/ticketer-$(shell rustc --print host-tuple)$(if $(filter Windows_NT,$(OS)),.exe)
 
 # Checks the app's Rust code. An empty file will do for the program inside.
 check-app:
@@ -71,15 +68,14 @@ lint-spec:
 
 .PHONY: version release-plan release-dry-run release-binaries release-app release-checksums release-check
 
-# All of it, on a Mac. Needs Go, Node, pnpm and Rust with both of its targets:
-#   rustup target add aarch64-apple-darwin x86_64-apple-darwin
+# All that this computer can build; the workflow also checks it. Needs Go, Node, pnpm and Rust with all of the
+# targets in release/licenses.mjs. The app's flags come from TAURI_FLAGS.
 # To keep the DMG's app apart from an installed one, build it as "Ticketer Test":
 #   make release-dry-run TAURI_FLAGS="--config tauri.test.conf.json"
 release-dry-run:
 	$(MAKE) release-binaries
 	$(MAKE) release-app
 	$(MAKE) release-checksums
-	$(MAKE) release-check
 
 version:
 	@echo $(VERSION)
@@ -94,17 +90,16 @@ release-plan:
 release-binaries: web
 	release/binaries.sh $(VERSION)
 
-# One DMG for Apple silicon and Intel, with the programs of release-binaries, and
-# the licences in the app's Contents/Resources.
+# The app for this kind of computer, with the programs of release-binaries, and
+# the licences. On a Mac one DMG for Apple silicon and Intel.
 release-app:
-	release/sidecars.sh
-	$(TAURI_BUILD) --target universal-apple-darwin --config '{"bundle":{"resources":{"binaries/LICENSE":"LICENSE","binaries/THIRD_PARTY_LICENSES.txt":"THIRD_PARTY_LICENSES.txt"}}}'
-	cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg dist/Ticketer.dmg
+	release/app.sh $(VERSION) $(TAURI_FLAGS)
 
 release-checksums:
-	cd dist && shasum -a 256 *.tar.gz Ticketer.dmg spec.yaml > checksums.txt
+	cd dist && rm -f checksums.txt && shasum -a 256 $$(ls | grep -vx notes.md) > checksums.txt
 
-# Tries what this computer can run, without Go and Node on the PATH.
+# Needs the apps of every system in ./dist, so only the workflow can run it. Tries
+# what this computer can run, without Go and Node on the PATH.
 release-check:
 	release/check.sh $(VERSION)
 

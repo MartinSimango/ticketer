@@ -173,6 +173,7 @@ Every change writes its event in the same transaction, so there is never one wit
 ## Desktop app
 
 - The app finds, starts and explains nothing itself. It runs the `ticketer` inside it with `--json` (`daemon status`, `start`, `restart`, and `link`) and never parses text for people. `daemonJSON` in `internal/cli/daemon.go` and `Status` in `src-tauri/src/cli.rs` are the two ends: add fields, don't change them.
+- What differs per system: `tauri.windows.conf.json` and `tauri.linux.conf.json`, `src/menu.rs` (Mac only), `BROWSER` in `main.rs`, `START` in `flow.rs`, and `mac` in `start/start.js`. `windows/hooks.nsh` is what the Windows installer does: it stops the daemon, moves a `ticketer.exe` that is in use out of the way, and runs `ticketer link`. It never touches `~/.ticketer`. Linux is built on Ubuntu 22.04, so that the app runs on that and later.
 - The window shows the start screen or the daemon's own page, never both. `flow::navigation` keeps it on that one origin; other http and https links open in the browser, the rest nowhere.
 - Pages from the daemon get no Tauri commands. `capabilities/start.json` covers only the start screen: never add `remote` to it, nor a permission the start screen doesn't need. A new command also goes in `build.rs`.
 - The page reconnects by itself and keeps what the user is typing. So the app never reloads it, and leaves it only if the daemon has been gone for `flow::GRACE` or is back at another address.
@@ -205,14 +206,14 @@ make build              # build the web UI, vet, and build ./ticketer with the U
 make build-go           # the same without the web UI: quick, and needs no Node
 make web                # only apps/web/dist; then `go build -tags webui` for any GOOS and GOARCH
 make install            # make build, then install.sh puts it in ~/.ticketer/bin: the user's, so not while developing
-make app                # the macOS app and its DMG, in src-tauri/target/release/bundle; needs Rust and Node
+make app                # the desktop app for this Mac or Linux, in src-tauri/target/release/bundle; needs Rust and Node
 make check-app          # format, clippy and tests of the app's Rust code
 make generate           # regenerate code after a spec change
 make lint-spec          # spectral
 make test               # unit tests        (//go:build unit)
 make test-integration   # integration tests (//go:build integration)
 make test-install       # install.sh, with stand-ins for what it downloads
-make release-dry-run    # every file of a release, in ./dist; publishes nothing
+make release-dry-run    # the files of a release that this computer can build, in ./dist; publishes nothing
 ```
 
 In `apps/web`:
@@ -262,7 +263,7 @@ https://martinsimango.github.io/ticketer/ shows the files in `docs/`. The README
 - **The names of the files** are part of `install.sh`, README, `docs/installation.md`, `docs/migrate.md` and links to `releases/latest/download/`: don't change them. A new one also goes in `release/check.sh`, `publish.sh` and `plan.mjs`.
 - **Ticketer's licence** is MIT, in `LICENSE`. `release/check.sh` checks that every download has it.
 - **Licences of others:** `release/licenses.mjs` makes `THIRD_PARTY_LICENSES.txt`, for the archives and the app, from what is linked in. It stops a release if something has no licence file or a licence that isn't on its list. Read the licence, then add an exception with its reason, or don't use the package.
-- **Try it** with `make release-dry-run`, on a Mac; `TAURI_FLAGS` as for `make app`. On GitHub, run the workflow by hand, or push a branch `release-dry-run/<name>`. Neither publishes. `make -s release-plan` prints the next version.
+- **Try it** on GitHub: run the workflow by hand, or push a branch `release-dry-run/<name>`. Neither publishes. Each app is built on its own system (`release/app.sh`), then installed and opened there (`check.sh`, `check-linux.sh`, `check-windows.ps1`), with pictures in the artifacts `screenshots-...`. `make release-dry-run` builds what this computer can. `make -s release-plan` prints the next version.
 - **If a release fails,** there is no tag, at most a draft. Run the failed jobs again, or push the fix: the next release gets the same version and removes the draft.
 - **In the workflow:** only the job `publish` may write, and it runs nothing but `release/publish.sh`. Pin actions to a commit, and pass values to scripts as environment variables, never with `${{ }}` inside `run`. Use no caches.
 - **Signing:** the app is signed ad hoc, so macOS warns about it. To change that, with a paid Apple developer account, Tauri reads `APPLE_CERTIFICATE` (a Developer ID Application certificate, as base64 of its .p12), `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY`, and for notarisation `APPLE_ID`, `APPLE_PASSWORD` (an app-specific one) and `APPLE_TEAM_ID`. Make them secrets of the job `app` only, remove `signingIdentity` from `tauri.conf.json`, and correct what `docs/installation.md` and README say about the first start.

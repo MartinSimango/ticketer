@@ -165,6 +165,13 @@ pub fn lost(status: &Result<Status, Failure>, page: &Url, gone_for: Duration) ->
     }
 }
 
+/// The address of the start screen. Tauri has another one where the system's
+/// browser engine can't take a scheme of its own.
+#[cfg(not(windows))]
+pub const START: &str = "tauri://localhost/";
+#[cfg(windows)]
+pub const START: &str = "http://tauri.localhost/";
+
 /// What the window shows. The app sets it before it navigates.
 #[derive(Clone, Debug, PartialEq)]
 pub enum View {
@@ -183,7 +190,11 @@ pub enum Navigation {
 /// Whether the window may go to `to`.
 pub fn navigation(view: &View, to: &Url) -> Navigation {
     let allowed = match view {
-        View::Start => to.scheme() == "tauri" && to.host_str() == Some("localhost"),
+        View::Start => {
+            let start = Url::parse(START).expect("START is a URL");
+            // An origin says nothing about a scheme that isn't the web's.
+            (to.scheme(), to.host(), to.port()) == (start.scheme(), start.host(), start.port())
+        }
         View::Daemon(page) => to.origin() == page.origin(),
     };
     if allowed {
@@ -351,10 +362,15 @@ mod tests {
 
     #[test]
     fn stays_on_the_daemons_origin() {
-        let start = url("tauri://localhost/");
+        let other = if cfg!(windows) {
+            "tauri://localhost/"
+        } else {
+            "http://tauri.localhost/"
+        };
         let daemon = View::Daemon(url("http://127.0.0.1:7331/projects/WEB"));
         for (view, to, want) in [
-            (&View::Start, "tauri://localhost/", Navigation::Allow),
+            (&View::Start, START, Navigation::Allow),
+            (&View::Start, other, Navigation::Refuse),
             (&View::Start, "https://example.com", Navigation::Refuse),
             (&daemon, "http://127.0.0.1:7331/x?y#z", Navigation::Allow),
             (&daemon, "http://127.0.0.1:7332/", Navigation::Browser),
@@ -365,7 +381,7 @@ mod tests {
                 Navigation::Browser,
             ),
             (&daemon, "https://example.com/", Navigation::Browser),
-            (&daemon, start.as_str(), Navigation::Refuse),
+            (&daemon, "tauri://localhost/", Navigation::Refuse),
             (&daemon, "file:///Applications", Navigation::Refuse),
             (&daemon, "javascript:alert(1)", Navigation::Refuse),
             (&daemon, "data:text/html,hi", Navigation::Refuse),

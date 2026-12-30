@@ -5,13 +5,13 @@
 //   Go    the modules of the packages linked in, on any platform, and Go itself
 //   npm   the packages with code in the web UI's bundle, and the components of
 //         coss ui, which are copied into its source
-//   Rust  the crates linked into the app, on both kinds of Mac, and Rust's
+//   Rust  the crates linked into the app, on every kind of computer, and Rust's
 //         standard library. Not build scripts and procedural macros: they run
 //         when it is built, and aren't in it.
 //
 // It fails if one of them has no licence file and no exception below, or a
 // licence that nobody has looked at. Needs apps/web/node_modules, and Rust with
-// the targets of both Macs.
+// all of the targets below.
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -19,7 +19,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const macs = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
+const targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+];
 
 // The licences that need no more than their texts, which come with the program.
 // OFL-1.1 is for fonts: it only forbids selling them by themselves.
@@ -41,6 +47,16 @@ const exceptions = [
     applies: (p) => p.kind === "Rust" && p.name === "alloc-stdlib",
     files: () => crateFiles("alloc-no-stdlib"),
     reason: "the package has no licence file; this is from alloc-no-stdlib, of the same repository",
+  },
+  {
+    applies: (p) => p.kind === "Rust" && p.name === "dlopen2",
+    files: () => own("dlopen2-LICENSE"),
+    reason: "the package has no licence file; this is from its repository",
+  },
+  {
+    applies: (p) => p.kind === "Rust" && /^webview2-com(-sys)?$/.test(p.name),
+    files: () => own("webview2-rs-LICENSE"),
+    reason: "the package has no licence file; this is from its repository",
   },
   // Rust's list of its library's crates leaves these out.
   ...["adler2", "miniz_oxide"].map((name) => ({
@@ -118,7 +134,7 @@ const read = (files) => [...new Set(files)].map((file) => readFileSync(file, "ut
   );
 
   const modules = new Map();
-  for (const GOOS of ["darwin", "linux"]) {
+  for (const GOOS of ["darwin", "linux", "windows"]) {
     for (const GOARCH of ["arm64", "amd64"]) {
       const format = "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}\t{{$.Dir}}{{end}}{{end}}";
       const env = { ...process.env, CGO_ENABLED: "0", GOOS, GOARCH };
@@ -198,7 +214,7 @@ const read = (files) => [...new Set(files)].map((file) => readFileSync(file, "ut
 
 // Rust
 const crates = new Map();
-for (const target of macs) {
+for (const target of targets) {
   // "cargo tree" knows what is linked for this target; "cargo metadata" also has
   // what only procedural macros and other features need, but knows the folders.
   const options = { cwd: join(root, "src-tauri") };
@@ -224,7 +240,7 @@ for (const { name, version, license, license_file, repository, manifest_path } o
 }
 
 // Rust's standard library: its own notices, and those of the crates that are
-// compiled for a Mac.
+// compiled for the app.
 {
   const sysroot = run("rustc", ["--print", "sysroot"]).trim();
   const docs = join(sysroot, "share/doc/rust");
@@ -242,7 +258,7 @@ for (const { name, version, license, license_file, repository, manifest_path } o
   );
 
   const compiled = new Set();
-  for (const target of macs) {
+  for (const target of targets) {
     const names = readdirSync(join(sysroot, "lib/rustlib", target, "lib")).flatMap((file) => file.match(/^lib(.+)-[0-9a-f]+\.rlib$/)?.[1] ?? []);
     if (!names.includes("std")) throw new Error(`Rust's library for ${target} is missing: rustup target add ${target}`);
     for (const name of names) compiled.add(name);
@@ -274,8 +290,8 @@ const lines = [];
 for (const [kind, title] of [
   ["Go", "In the program ticketer"],
   ["npm", "In the web UI, which is inside the program"],
-  ["Rust", "In the Mac app"],
-  ["Rust library", "In the Mac app, from Rust itself"],
+  ["Rust", "In the desktop app"],
+  ["Rust library", "In the desktop app, from Rust itself"],
 ]) {
   const members = sorted.filter((p) => p.kind === kind);
   if (members.length === 0) throw new Error(`found nothing for: ${title}`);
@@ -294,10 +310,11 @@ const rule = "=".repeat(78);
 console.log(`Software of others in Ticketer
 ==============================
 
-Ticketer contains the software listed here, unchanged unless it says so. The numbers are those of
-the licences and notices below. The source code is at the address given with each;
-for what is under the Mozilla Public License 2.0, "MPL-2.0", you have a right to it
-under that licence. Where it says OR, the licence is the one you prefer.
+Ticketer contains the software listed here, unchanged unless it says so. Some of it
+is only in the app for one system. The numbers are those of the licences and
+notices below. The source code is at the address given with each; for what is under
+the Mozilla Public License 2.0, "MPL-2.0", you have a right to it under that
+licence. Where it says OR, the licence is the one you prefer.
 
 This file is about the software of others only, not about Ticketer's own.
 ${lines.join("\n")}

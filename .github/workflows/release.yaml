@@ -136,11 +136,11 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # Only to list the licences of what is in the app; "app" builds it.
+      # Only to list the licences of what is in the apps; the job "app" builds them.
       - name: Install Rust
         run: >-
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-          --target aarch64-apple-darwin,x86_64-apple-darwin
+          --target aarch64-apple-darwin,x86_64-apple-darwin,aarch64-unknown-linux-gnu,x86_64-unknown-linux-gnu,x86_64-pc-windows-msvc
 
       - run: make release-binaries VERSION="$VERSION"
 
@@ -152,12 +152,36 @@ jobs:
           retention-days: 7
 
   app:
-    name: Mac app
+    name: App on ${{ matrix.runner }}
     needs: [plan, binaries]
-    runs-on: macos-26
+    strategy:
+      fail-fast: false # a run shows all that is wrong
+      matrix:
+        include:
+          - runner: macos-26
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            files: dist/*.dmg
+          # The oldest that has what the app needs. It runs on newer ones too.
+          - runner: ubuntu-22.04
+            targets: x86_64-unknown-linux-gnu
+            files: |
+              dist/*.deb
+              dist/*.rpm
+          - runner: ubuntu-22.04-arm
+            targets: aarch64-unknown-linux-gnu
+            files: |
+              dist/*.deb
+              dist/*.rpm
+          - runner: windows-2025
+            targets: x86_64-pc-windows-msvc
+            files: dist/Ticketer-setup.exe
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -178,7 +202,13 @@ jobs:
       - name: Install Rust
         run: >-
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-          --component rustfmt,clippy --target aarch64-apple-darwin,x86_64-apple-darwin
+          --component rustfmt,clippy --target ${{ matrix.targets }}
+
+      - name: Install what Tauri needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev rpm
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -188,7 +218,38 @@ jobs:
       # The workflow that does this doesn't have to pass before a release.
       - run: make check-app
 
-      - run: make release-app VERSION="$VERSION"
+      - run: release/app.sh "$VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-${{ matrix.runner }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 7
+
+  files:
+    name: Files and checksums
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: dist
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: app-*
+          merge-multiple: true
+          path: dist
 
       - run: make release-checksums
 
@@ -201,13 +262,14 @@ jobs:
 
   check:
     name: Check on ${{ matrix.runner }}
-    needs: [plan, app]
+    needs: [plan, files]
     strategy:
+      fail-fast: false # a run shows all that is wrong
       matrix:
-        # Each program on its own kind of computer, and the DMG on both Macs.
-        runner: [macos-26, macos-26-intel, ubuntu-24.04, ubuntu-24.04-arm]
+        # Each program and each app on its own kind of computer.
+        runner: [macos-26, macos-26-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
@@ -223,7 +285,23 @@ jobs:
           name: release
           path: dist
 
-      - run: make release-check VERSION="$VERSION"
+      - if: runner.os != 'Windows'
+        run: make release-check VERSION="$VERSION"
+
+      - if: runner.os == 'Linux'
+        run: release/check-linux.sh "$VERSION"
+
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: release/check-windows.ps1 $env:VERSION
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && (runner.os == 'Linux' || runner.os == 'Windows')
+        with:
+          name: screenshots-${{ matrix.runner }}
+          path: screenshots/
+          if-no-files-found: warn
+          retention-days: 7
 
   publish:
     name: Publish

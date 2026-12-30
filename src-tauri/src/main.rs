@@ -1,27 +1,37 @@
 //! The Ticketer desktop app: a window for the daemon's web UI. Closing it
 //! leaves the daemon running.
 
+// Without a terminal window next to it.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod cli;
 mod flow;
+#[cfg(target_os = "macos")]
+mod menu;
 
 use std::fs;
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 use cli::Cli;
-use flow::{Lost, Navigation, Next, Screen, Versions, View};
+use flow::{Lost, Navigation, Next, Screen, Versions, View, START};
+#[cfg(target_os = "macos")]
+use menu::with_menu;
 
 const WINDOW: &str = "main";
-const START: &str = "tauri://localhost/";
-const LINK_ITEM: &str = "link";
+/// Opens an address in the user's browser.
+#[cfg(target_os = "macos")]
+const BROWSER: &[&str] = &["open"];
+#[cfg(target_os = "linux")]
+const BROWSER: &[&str] = &["xdg-open"];
+#[cfg(windows)]
+const BROWSER: &[&str] = &["rundll32.exe", "url.dll,FileProtocolHandler"];
 
 struct Shell {
     cli: Cli,
@@ -91,8 +101,13 @@ impl Shell {
 
     fn browse(&self, decision: &Navigation, to: &Url) {
         if *decision == Navigation::Browser {
-            // The decision is only for http and https, so this is no option.
-            if let Ok(mut child) = Command::new("open").arg(to.as_str()).spawn() {
+            // The decision is only for http and https, so this is no option. A
+            // Url has no spaces or quotes, so it is one argument on Windows too.
+            let opened = cli::command(BROWSER[0])
+                .args(&BROWSER[1..])
+                .arg(to.as_str())
+                .spawn();
+            if let Ok(mut child) = opened {
                 thread::spawn(move || child.wait());
             }
         }
@@ -204,56 +219,11 @@ fn accepts(url: &Url) -> bool {
         .is_some_and(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(2)).is_ok())
 }
 
-fn link_command(app: &AppHandle) {
-    let app = app.clone();
-    thread::spawn(move || {
-        let (title, text) = match app.state::<Shell>().cli.link() {
-            Ok(link) => ("The ticketer command is installed", link.message),
-            Err(failure) => ("Can't install the ticketer command", failure.message),
-        };
-        let _ = app.run_on_main_thread(move || alert(title, &text));
-    });
-}
-
-#[cfg(target_os = "macos")]
-fn alert(title: &str, text: &str) {
-    use objc2_app_kit::NSAlert;
-    use objc2_foundation::NSString;
-
-    let main = objc2::MainThreadMarker::new().expect("alerts run on the main thread");
-    let alert = NSAlert::new(main);
-    alert.setMessageText(&NSString::from_str(title));
-    alert.setInformativeText(&NSString::from_str(text));
-    alert.runModal();
-}
-
-#[cfg(not(target_os = "macos"))]
-fn alert(title: &str, text: &str) {
-    println!("{title}\n\n{text}");
-}
-
-/// Tauri's usual menu, which has copy and paste, and the app's own item.
-fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let menu = Menu::default(app)?;
-    if let Some(MenuItemKind::Submenu(first)) = menu.items()?.first() {
-        let label = "Install “ticketer” Command in PATH";
-        first.insert(
-            &MenuItem::with_id(app, LINK_ITEM, label, true, None::<&str>)?,
-            1,
-        )?;
-    }
-    Ok(menu)
-}
-
 fn main() {
-    tauri::Builder::default()
-        .menu(menu)
-        .on_menu_event(|app, event| {
-            if event.id() == LINK_ITEM {
-                link_command(app);
-            }
-        })
-        .invoke_handler(tauri::generate_handler![check, start, restart, keep])
+    let app = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let app = with_menu(app);
+    app.invoke_handler(tauri::generate_handler![check, start, restart, keep])
         .setup(|app| {
             app.manage(Shell {
                 cli: Cli::bundled()?,

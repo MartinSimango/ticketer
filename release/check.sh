@@ -2,7 +2,8 @@
 # Checks the files in dist before they are released: that all are there and
 # match their checksums, the architectures, and that every version is the one
 # given. Runs the program for this computer, and on a Mac the one in the DMG,
-# without Go, Node or the settings of this shell.
+# without Go, Node or the settings of this shell. check-linux.sh and
+# check-windows.ps1 install the apps for those.
 set -euo pipefail
 version=$1
 cd "$(dirname "$0")/../dist"
@@ -22,10 +23,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-expected="Ticketer.dmg checksums.txt spec.yaml ticketer-linux-amd64.tar.gz ticketer-linux-arm64.tar.gz ticketer-macos-amd64.tar.gz ticketer-macos-arm64.tar.gz"
+expected="Ticketer-setup.exe Ticketer.dmg checksums.txt spec.yaml \
+ticketer-linux-aarch64.rpm ticketer-linux-amd64.deb ticketer-linux-amd64.tar.gz \
+ticketer-linux-arm64.deb ticketer-linux-arm64.tar.gz ticketer-linux-x86_64.rpm \
+ticketer-macos-amd64.tar.gz ticketer-macos-arm64.tar.gz ticketer-windows-amd64.zip"
 found=$(find . -type f ! -name notes.md | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')
 [ "$found" = "$expected " ] || fail "dist has: $found"
-[ "$(wc -l < checksums.txt)" -eq 6 ] || fail "checksums.txt doesn't have 6 lines"
+[ "$(wc -l < checksums.txt)" -eq 12 ] || fail "checksums.txt doesn't have 12 lines"
 shasum -a 256 -c checksums.txt
 
 grep -qxF "  version: \"$version\"" spec.yaml || fail "spec.yaml has another version than $version"
@@ -34,28 +38,35 @@ grep -qxF "  version: \"$version\"" spec.yaml || fail "spec.yaml has another ver
 licences() {
   local part
   for part in "In the program ticketer" "modernc.org/sqlite v" "In the web UI, which is inside the program" \
-    "react-dom " "In the Mac app" "tauri " "In the Mac app, from Rust itself"; do
+    "react-dom " "In the desktop app" "tauri " "webkit2gtk " "webview2-com " "In the desktop app, from Rust itself"; do
     grep -q "^$part" "$1" || fail "$1 lacks: $part"
   done
   cmp "$1" "$tmp/macos-arm64/THIRD_PARTY_LICENSES.txt" || fail "$1 differs from the one for macos-arm64"
 }
 
-for platform in macos-arm64 macos-amd64 linux-arm64 linux-amd64; do
+for platform in macos-arm64 macos-amd64 linux-arm64 linux-amd64 windows-amd64; do
   mkdir "$tmp/$platform"
-  tar -xzf "ticketer-$platform.tar.gz" -C "$tmp/$platform"
+  if [ $platform = windows-amd64 ]; then
+    archive=ticketer-$platform.zip program=ticketer.exe
+    unzip -q "$archive" -d "$tmp/$platform"
+  else
+    archive=ticketer-$platform.tar.gz program=ticketer
+    tar -xzf "$archive" -C "$tmp/$platform"
+  fi
   held=$(ls -A "$tmp/$platform" | LC_ALL=C sort | tr '\n' ' ')
-  [ "$held" = "LICENSE THIRD_PARTY_LICENSES.txt ticketer " ] || fail "ticketer-$platform.tar.gz holds: $held"
+  [ "$held" = "LICENSE THIRD_PARTY_LICENSES.txt $program " ] || fail "$archive holds: $held"
   cmp "$tmp/$platform/LICENSE" "$licence"
   licences "$tmp/$platform/THIRD_PARTY_LICENSES.txt"
-  kind=$(file -b "$tmp/$platform/ticketer")
+  kind=$(file -b "$tmp/$platform/$program")
   case $platform:$kind in
     macos-arm64:Mach-O*arm64*) ;;
     macos-amd64:Mach-O*x86_64*) ;;
     linux-arm64:ELF*aarch64*static*) ;;
     linux-amd64:ELF*x86-64*static*) ;;
+    windows-amd64:PE32+*x86-64*) ;;
     *) fail "the program for $platform is: $kind" ;;
   esac
-  echo "ticketer-$platform.tar.gz: $kind"
+  echo "$archive: $kind"
 done
 
 # try <program>: runs it as its daemon, and asks it for its version, the spec and

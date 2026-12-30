@@ -3,6 +3,7 @@
 
 const { invoke } = window.__TAURI_INTERNALS__;
 const $ = (id) => document.getElementById(id);
+const mac = navigator.userAgent.includes("Macintosh");
 
 const starting = { title: "Starting Ticketer…", busy: true };
 
@@ -21,16 +22,26 @@ const words = {
     log: log_path,
     buttons: [["Restart Ticketer", "restart"]],
   }),
-  misplaced: () => ({
-    title: "Move Ticketer to your Applications folder",
-    text: "It can't run in the background from here. Quit it, drag it to Applications, and open it from there.",
-  }),
+  misplaced: () =>
+    mac
+      ? {
+          title: "Move Ticketer to your Applications folder",
+          text: "It can't run in the background from here. Quit it, drag it to Applications, and open it from there.",
+        }
+      : {
+          title: "Ticketer is in a temporary folder",
+          text: "It can't run in the background from here. Quit it, install it, and open the installed one.",
+        },
   outdated: ({ versions, restarted, program }) =>
     restarted
       ? {
           title: "Still another version",
-          text: `Ticketer restarted as ${versions.running}, not as this app's ${versions.bundled}, because another copy of it starts at login. To use this app's copy, run this in a terminal:`,
-          details: `"${program}" daemon install`,
+          text:
+            `Ticketer restarted as ${versions.running}, not as this app's ${versions.bundled}, because another copy of it ` +
+            (mac
+              ? "starts at login. To use this app's copy, run this in a terminal:"
+              : "started it. To use this app's copy, stop the other one, and then run this in a terminal:"),
+          details: `"${program}" daemon ${mac ? "install" : "start"}`,
           buttons: [["Continue", "keep", { versions }]],
         }
       : {
