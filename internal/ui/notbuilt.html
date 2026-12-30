@@ -7,9 +7,9 @@
   </head>
   <body>
     <h1>Ticketer is running, but without its web UI</h1>
-    <p>This <code>ticketer</code> was built from the Go code alone. For one with the web UI, <a href="https://github.com/MartinSimango/ticketer/releases/latest">download a release</a>, or run this in the repository, then start <code>./ticketer serve</code>:</p>
-    <pre>make build</pre>
-    <p>It needs Node and pnpm. To work on the web UI itself, leave this server running and use Vite's, which reloads as you edit:</p>
+    <p>This <code>ticketer</code> was built from the Go code alone. This installs one with the web UI, then run <code>ticketer daemon restart</code> in a new terminal:</p>
+    <pre>curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash</pre>
+    <p>Or build it in the repository with <code>make install</code>, which needs Node and pnpm. To work on the web UI itself, leave this server running and use Vite's, which reloads as you edit:</p>
     <pre>cd apps/web &amp;&amp; pnpm install &amp;&amp; pnpm dev</pre>
     <p>The API works as usual: see <a href="/openapi.yaml">its description</a> and <a href="/health">the server's health</a>.</p>
   </body>

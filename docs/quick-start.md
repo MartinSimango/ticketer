@@ -13,8 +13,8 @@ ticketer open
 ```
 
 The last command opens the board, http://127.0.0.1:7331, in your browser. Without
-`--status`, a new ticket goes to the project's backlog instead of the board. If you installed
-Ticketer with `go install`, which has no web UI, use `ticketer tui` instead.
+`--status`, a new ticket goes to the project's backlog instead of the board. In the
+terminal, `ticketer tui` shows the same board.
 
 ## Connect an agent
 
@@ -30,7 +30,7 @@ login bug to in progress, and fix it"*. Keep the board open, and you see the tic
 
 ## Add a rule
 
-Put this in `~/.config/ticketer/automations/triage.lua`:
+Put this in `~/.ticketer/automations/triage.lua`:
 
 ```lua
 ticketer.permissions{ "tickets:read", "tickets:write" }

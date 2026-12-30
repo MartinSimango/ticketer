@@ -145,7 +145,7 @@ func TestBuiltWithoutTheUI(t *testing.T) {
 		assert.Equal(t, "text/html; charset=utf-8", rec.Header().Get("Content-Type"))
 		assert.Equal(t, "no-cache", rec.Header().Get("Cache-Control"))
 		assert.NotEmpty(t, rec.Header().Get("Content-Security-Policy"))
-		assert.Contains(t, rec.Body.String(), "make build")
+		assert.Contains(t, rec.Body.String(), "install.sh | bash")
 	}
 	assert.Equal(t, 405, serve(nil, "POST", "/").Code)
 }

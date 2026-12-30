@@ -1,0 +1,234 @@
+#!/usr/bin/env bash
+# Tests install.sh in temporary home directories, with stand-ins for curl, uname
+# and the program. Downloads nothing.
+# shellcheck disable=SC2016 # the lines for the PATH are compared as they are
+set -euo pipefail
+script=$(cd "$(dirname "$0")/.." && pwd)/install.sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+fail() {
+  echo "FAILED: $name: $*" >&2
+  sed 's/^/  | /' "$tmp/out" >&2
+  exit 1
+}
+says() { grep -qF -- "$1" "$tmp/out" || fail "it doesn't say: $1"; }
+silent() { if grep -qF -- "$1" "$tmp/out"; then fail "it says: $1"; fi; }
+
+# The stand-ins. A release is a directory, and curl copies from it.
+mkdir "$tmp/bin" "$tmp/releases"
+cat > "$tmp/bin/uname" <<'EOF'
+#!/bin/sh
+case $1 in -s) echo "$OS" ;; -m) echo "$ARCH" ;; esac
+EOF
+cat > "$tmp/bin/sysctl" <<'EOF'
+#!/bin/sh
+echo "${ROSETTA:-0}"
+EOF
+cat > "$tmp/bin/curl" <<'EOF'
+#!/bin/sh
+while [ $# -gt 1 ]; do
+  if [ "$1" = -o ]; then out=$2; fi
+  shift
+done
+echo "$1" >> "$RELEASES/requests"
+cp "$RELEASES/${1#https://github.com/MartinSimango/ticketer/releases/}" "$out" 2>/dev/null || exit 22
+EOF
+chmod +x "$tmp/bin/"*
+
+# program <file> <version>: a ticketer that knows its version and the daemon's.
+program() {
+  cat > "$1" <<EOF
+#!/bin/sh
+case "\$*" in
+  version) echo $2 ;;
+  "daemon status --json") if [ -z "\${DAEMON:-}" ]; then exit 4; fi; echo "{\"state\":\"running\",\"version\":\"\$DAEMON\",\"cli_version\":\"$2\"}" ;;
+esac
+EOF
+  chmod +x "$1"
+}
+# release <directory> <version>
+release() {
+  local platform
+  mkdir -p "$tmp/releases/$1" "$tmp/pack"
+  program "$tmp/pack/ticketer" "$2"
+  for platform in macos-arm64 macos-amd64 linux-arm64 linux-amd64; do
+    echo "$platform" > "$tmp/pack/THIRD_PARTY_LICENSES.txt"
+    tar -czf "$tmp/releases/$1/ticketer-$platform.tar.gz" -C "$tmp/pack" ticketer THIRD_PARTY_LICENSES.txt
+  done
+  (cd "$tmp/releases/$1" && if command -v sha256sum >/dev/null; then sha256sum ./*.gz; else shasum -a 256 ./*.gz; fi |
+    sed 's|\./||' > checksums.txt)
+}
+release latest/download 0.3.0
+release download/v0.2.0 0.2.0
+
+# start <name>: a new home directory, whose name has a space.
+start() {
+  name=$1
+  home=$tmp/home/$(tr -c 'a-z0-9\n' - <<< "$1") && home="$home dir"
+  mkdir -p "$home"
+  installed=$home/.ticketer/bin/ticketer
+  rm -f "$tmp/releases/requests"
+  OS=Darwin ARCH=arm64 ROSETTA=0 LOGIN_SHELL=/bin/zsh DAEMON='' EXTRA=''
+}
+# run [options]: as with curl | bash.
+run() {
+  env -i HOME="$home" SHELL="$LOGIN_SHELL" PATH="$tmp/bin:$EXTRA/usr/bin:/bin" TMPDIR="$tmp" OS="$OS" ARCH="$ARCH" \
+    ROSETTA="$ROSETTA" RELEASES="$tmp/releases" DAEMON="$DAEMON" bash -s -- "$@" < "$script" > "$tmp/out" 2>&1
+}
+has() { [ "$("$installed" version)" = "$1" ] || fail "it installed another version than $1"; }
+nothing() { [ ! -e "$installed" ] || fail "it installed something"; }
+no_leftovers() {
+  [ "$(ls -A "$home/.ticketer/bin")" = ticketer ] || fail "left in bin: $(ls -A "$home/.ticketer/bin")"
+  ! ls -d "$tmp"/tmp.* 2>/dev/null || fail "left a temporary directory"
+}
+posix='export PATH="$HOME/.ticketer/bin:$PATH"'
+
+start "each system"
+for system in "Darwin arm64 0 macos-arm64" "Darwin x86_64 0 macos-amd64" "Darwin x86_64 1 macos-arm64" \
+  "Linux aarch64 0 linux-arm64" "Linux x86_64 0 linux-amd64"; do
+  read -r OS ARCH ROSETTA want <<< "$system"
+  rm -rf "$home/.ticketer" "$tmp/releases/requests"
+  run || fail "$system"
+  grep -qx ".*/latest/download/ticketer-$want.tar.gz" "$tmp/releases/requests" || fail "$system: it asked for $(cat "$tmp/releases/requests")"
+  has 0.3.0
+done
+
+start "another system"
+OS=FreeBSD
+if run; then fail "it worked"; fi
+says "no ticketer for FreeBSD"
+OS=Linux ARCH=riscv64
+if run; then fail "it worked"; fi
+says "no ticketer for riscv64"
+nothing
+
+start "a first time, and again"
+printf 'alias x=y' > "$home/.zshrc" # without a newline
+run || fail "exit $?"
+says "Installed Ticketer 0.3.0"
+says "Open a new terminal"
+[ "$(cat "$home/.zshrc")" = "alias x=y
+# ticketer
+$posix" ] || fail ".zshrc is: $(cat "$home/.zshrc")"
+[ -z "$(find "$home/.ticketer" -maxdepth 0 -perm +077 2>/dev/null || find "$home/.ticketer" -maxdepth 0 -perm /077)" ] || fail "others can read ~/.ticketer"
+no_leftovers
+[ "$(HOME=$home PATH=/usr/bin:/bin bash -c 'eval "$(tail -1 "$HOME/.zshrc")"; command -v ticketer')" = "$installed" ] || fail "the PATH line doesn't work"
+echo tickets > "$home/.ticketer/ticketer.db"
+run --version v0.2.0 || fail "exit $?"
+has 0.2.0
+grep -q '/download/v0.2.0/checksums.txt' "$tmp/releases/requests" || fail "it didn't ask for 0.2.0"
+[ "$(grep -cFx "$posix" "$home/.zshrc")" = 1 ] || fail "it added the line again"
+[ "$(cat "$home/.ticketer/ticketer.db")" = tickets ] || fail "it changed the database"
+no_leftovers
+
+start "a wrong checksum"
+run || fail "exit $?"
+release bad 0.4.0
+mv "$tmp/releases/latest" "$tmp/releases/good" && mkdir -p "$tmp/releases/latest"
+mv "$tmp/releases/bad" "$tmp/releases/latest/download"
+echo x >> "$tmp/releases/latest/download/ticketer-macos-arm64.tar.gz"
+if run; then fail "it worked"; fi
+says "doesn't match its checksum"
+has 0.3.0
+no_leftovers
+: > "$tmp/releases/latest/download/checksums.txt"
+if run; then fail "it worked"; fi
+says "checksums.txt doesn't have"
+has 0.3.0
+rm -rf "$tmp/releases/latest" && mv "$tmp/releases/good" "$tmp/releases/latest"
+
+start "a version that isn't there"
+if run --version 9.9.9; then fail "it worked"; fi
+says "Is 9.9.9 one of"
+if run --version ../x; then fail "it worked"; fi
+says "isn't a version"
+nothing
+
+start "half of the script"
+head -c "$(($(wc -c < "$script") - 10))" "$script" > "$tmp/half"
+HOME=$home bash "$tmp/half" > "$tmp/out" 2>&1 || true
+[ -z "$(ls -A "$home")" ] || fail "it did something"
+
+start "shells"
+for case in "/bin/bash Darwin .bash_profile" "/bin/bash Linux .bashrc" "/usr/bin/fish Linux .config/fish/config.fish"; do
+  read -r LOGIN_SHELL OS file <<< "$case"
+  run || fail "exit $?"
+  run || fail "exit $?"
+  [ "$(grep -c '.ticketer/bin' "$home/$file")" = 1 ] || fail "$file is: $(cat "$home/$file")"
+done
+grep -qFx 'fish_add_path "$HOME/.ticketer/bin"' "$home/.config/fish/config.fish" || fail "the line for fish is wrong"
+start "a Mac with only .profile"
+LOGIN_SHELL=/bin/bash
+touch "$home/.profile"
+run || fail "exit $?"
+grep -qFx "$posix" "$home/.profile" || fail "it isn't in .profile"
+[ ! -e "$home/.bash_profile" ] || fail ".bash_profile would hide .profile"
+
+start "an unknown shell"
+LOGIN_SHELL=/bin/tcsh
+run || fail "exit $?"
+says "$posix"
+[ "$(ls -A "$home")" = .ticketer ] || fail "it wrote more than .ticketer"
+
+start "no-modify-path"
+run --no-modify-path || fail "exit $?"
+says "$posix"
+[ ! -e "$home/.zshrc" ] || fail "it wrote .zshrc"
+
+start "settings that can't be written"
+touch "$home/.zshrc" && chmod 400 "$home/.zshrc"
+if [ "$(id -u)" != 0 ]; then
+  run || fail "exit $?"
+  says "$posix"
+  has 0.3.0
+fi
+
+start "on the PATH already"
+EXTRA=$home/.ticketer/bin:
+run || fail "exit $?"
+silent "PATH"
+silent "new terminal"
+
+start "a program from a file"
+program "$tmp/my ticketer" 1.2.3-dirty
+run --binary "$tmp/my ticketer" || fail "exit $?"
+has 1.2.3-dirty
+[ -e "$tmp/my ticketer" ] || fail "it moved the file"
+[ ! -e "$tmp/releases/requests" ] || fail "it downloaded something"
+echo "not a program" > "$tmp/broken"
+if run --binary "$tmp/broken"; then fail "it worked"; fi
+says "doesn't run on this computer"
+has 1.2.3-dirty
+no_leftovers
+if run --binary "$tmp/none"; then fail "it worked"; fi
+says "there is no file"
+
+start "another ticketer"
+mkdir "$home/go"
+program "$home/go/ticketer" 0.1.0
+EXTRA=$home/go:
+run || fail "exit $?"
+says "Another ticketer is on your PATH: $home/go/ticketer"
+[ -e "$home/go/ticketer" ] || fail "it deleted it"
+
+start "a daemon that runs"
+DAEMON=0.1.0
+run || fail "exit $?"
+says "Ticketer 0.1.0 is still running. To use the new one: ticketer daemon restart"
+DAEMON=0.3.0
+run || fail "exit $?"
+silent "still running"
+
+start "options"
+run --help || fail "exit $?"
+says "--no-modify-path"
+if run --nonsense; then fail "it worked"; fi
+says "unknown option --nonsense"
+if run --version; then fail "it worked"; fi
+says "needs a value"
+if run --version 0.2.0 --binary "$script"; then fail "it worked"; fi
+says "not both"
+nothing
+
+echo "install.sh: all tests passed"

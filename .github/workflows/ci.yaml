@@ -62,6 +62,36 @@ jobs:
       - name: spectral
         run: npx --yes @stoplight/spectral-cli@6.11.1 lint --fail-severity=warn api/spec.yaml
 
+  install:
+    name: Install script on ${{ matrix.runner }}
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    env:
+      TICKETER_PORT: "17331"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ShellCheck
+        if: runner.os == 'Linux'
+        run: shellcheck install.sh release/install_test.sh
+
+      - run: make test-install
+
+      # The latest release, not this commit's program.
+      - name: Install the latest release
+        run: |
+          export HOME="$RUNNER_TEMP/home"
+          mkdir "$HOME"
+          bash -s < install.sh
+          export PATH="$HOME/.ticketer/bin:$PATH"
+          ticketer version
+          ticketer daemon start
+          curl -fsS "http://127.0.0.1:$TICKETER_PORT/" | grep '<script'
+          ticketer daemon stop
+
   unit:
     name: Unit tests
     runs-on: ubuntu-latest

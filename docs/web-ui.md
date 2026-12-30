@@ -5,8 +5,7 @@ ticketer open
 ```
 
 This opens the board, http://127.0.0.1:7331, in your browser. The daemon serves it, so
-there is nothing else to start. A program from [`go install`](installation.md#with-go-install)
-has no web UI.
+there is nothing else to start.
 
 ## Pages
 

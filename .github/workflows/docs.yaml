@@ -1,13 +1,14 @@
 name: Docs
 
-# Builds the documentation site from docs/, checks its links, and publishes it on
-# GitHub Pages from main.
+# Builds the documentation site from docs/, with install.sh, checks its links, and
+# publishes it on GitHub Pages from main.
 on:
   pull_request:
     paths: &paths
       - "docs/**"
       - "apps/docs/**"
       - "apps/web/public/**"
+      - "install.sh"
       - ".github/workflows/docs.yaml"
   push:
     branches:

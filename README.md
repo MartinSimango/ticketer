@@ -12,23 +12,24 @@ do what you need.
 - An MCP server for AI agents
 - Lua plugins and automation rules, which only run after you allow them
 - An HTTP API, live events and webhooks
-- One program and one SQLite file, with no account and no cloud
+- One program, and all of its data in `~/.ticketer`, with no account and no cloud
 
 ## Install
+
+On macOS and Linux:
+
+```bash
+curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
+```
+
+Then open a new terminal. [The script](install.sh) checks the download and puts the program
+in `~/.ticketer/bin`; [Installation](https://martinsimango.github.io/ticketer/installation)
+has its options and other ways.
 
 **Mac app:** download
 [Ticketer.dmg](https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer.dmg).
 macOS blocks it the first time;
 [here is how to open it](https://martinsimango.github.io/ticketer/installation#the-mac-app).
-
-**The program alone,** for macOS and Linux: take it from the
-[latest release](https://github.com/MartinSimango/ticketer/releases/latest).
-
-**With Go 1.27,** but without the web UI:
-
-```bash
-go install github.com/MartinSimango/ticketer/cmd/ticketer@latest
-```
 
 ## Start
 
@@ -52,7 +53,8 @@ The [Quick Start](https://martinsimango.github.io/ticketer/quick-start) goes on 
 You need Go 1.27, Node 24 and pnpm:
 
 ```bash
-make build    # ./ticketer, with the web UI in it
+make install  # build it with its web UI, and install it in ~/.ticketer/bin
+make build    # only build ./ticketer
 make run      # run it on port 7331, with its data in ./.data
 make test
 ```

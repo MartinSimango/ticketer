@@ -5,7 +5,7 @@ VERSION:=$(shell git describe --tags --match 'v[0-9]*' --always --dirty | sed -E
 
 .DEFAULT_GOAL:=build
 
-.PHONY: run fmt vet web build build-go app check-app generate lint-spec
+.PHONY: run fmt vet web build build-go install app check-app generate lint-spec
 
 # Development data stays in ./.data, away from the installed app's, and so do
 # Lua plugins.
@@ -25,6 +25,10 @@ web:
 # The whole program. The webui tag embeds apps/web/dist.
 build: web vet
 	go build -tags webui -ldflags "-X 'main.Version=$(VERSION)'" -o ticketer ./cmd/ticketer
+
+# The same, installed in ~/.ticketer/bin as the released one would be.
+install: build
+	./install.sh --binary ./ticketer
 
 # Quicker, and without Node: the program without its web UI.
 build-go: vet
@@ -106,13 +110,17 @@ release-check:
 
 ### TESTING
 
-.PHONY: test test-integration
+.PHONY: test test-integration test-install
 
 test:
 	go run gotest.tools/gotestsum@v1.13.0 --format testdox -- -race -cover -tags=unit ./...
 
 test-integration:
 	go run gotest.tools/gotestsum@v1.13.0 --format testdox -- -race -cover -tags=integration ./...
+
+# install.sh, without downloading anything.
+test-install:
+	release/install_test.sh
 
 ### SWAGGER
 
