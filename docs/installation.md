@@ -1,6 +1,6 @@
 # Installation
 
-Ticketer runs on macOS and Linux. It is one program with everything in it, also the web UI.
+Ticketer runs on macOS, Windows and Linux. It is one program with everything in it, also the web UI.
 
 ## macOS
 
@@ -20,7 +20,27 @@ app. Or install only the command:
 curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
 ```
 
+## Windows
+
+<div class="app">
+  <img src="https://martinsimango.github.io/ticketer/icon-180.png" width="56" height="56" alt="">
+  <p><strong>Ticketer for Windows</strong><br>Requires 64-bit Windows 10 or 11</p>
+  <a class="download" href="https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer-setup.exe">Download</a>
+</div>
+
+Windows warns about the installer, because it isn't signed. Choose **More info → Run anyway**.
+It also installs the `ticketer` command, for new terminals.
+
 ## Linux
+
+The app, with the `ticketer` command:
+
+| | PC (x86_64) | ARM |
+| --- | --- | --- |
+| Ubuntu 22.04, Debian 12 or later | [.deb](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-amd64.deb) | [.deb](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-arm64.deb) |
+| Fedora, openSUSE | [.rpm](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-x86_64.rpm) | [.rpm](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-aarch64.rpm) |
+
+Or install only the command:
 
 ```bash
 curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
@@ -31,7 +51,7 @@ new terminal, and go on with the [Quick Start](quick-start.md).
 
 ## Upgrade
 
-Run the script again, or replace the app. Your tickets stay. Then restart Ticketer:
+Run the script again, or install the new app over the old one. Your tickets stay. Then restart Ticketer:
 
 ```bash
 ticketer daemon restart
@@ -45,5 +65,6 @@ rm -r ~/.ticketer/bin
 ```
 
 If Ticketer [starts at login](daemon.md#start-at-login), run `ticketer daemon uninstall`
-first. Move the app to the Trash if you have it. Your tickets stay in `~/.ticketer`: delete
+first. Remove the app as any other: with the Trash on a Mac, in Settings → **Apps** on
+Windows, or with your package manager on Linux. Your tickets stay in `~/.ticketer`: delete
 that folder to remove them too.

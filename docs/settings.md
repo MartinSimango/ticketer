@@ -28,7 +28,7 @@ daemon starts, it moves the database and the settings to `~/.ticketer`:
 ticketer daemon restart
 ```
 
-- Upgrade the Mac app and the program together. Version 0.1 doesn't look in `~/.ticketer`,
+- Upgrade the app and the program together. Version 0.1 doesn't look in `~/.ticketer`,
   so it would show an empty board.
 - The old logs stay behind, and you can delete them. So does `tickets.db`, which belongs
   to the app that Ticketer was before 0.1. Ticketer never changes that file.

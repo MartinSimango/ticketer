@@ -9,7 +9,7 @@ export const groups: { title?: string; pages: Page[] }[] = [
     pages: [
       { file: "what-is-ticketer", title: "What’s Ticketer", description: "An AI-extensible Kanban ticketing system that runs on your own computer." },
       { file: "why", title: "Why Ticketer", description: "A board you can program, and when it is the wrong choice." },
-      { file: "installation", title: "Installation", description: "Get Ticketer for macOS and Linux." },
+      { file: "installation", title: "Installation", description: "Get Ticketer for macOS, Windows and Linux." },
       { file: "quick-start", title: "Quick Start", description: "Make a board, connect an agent and add a rule." },
       { file: "architecture", title: "How It Works", description: "How the web UI, the apps, the terminal and your agents talk to the daemon." },
     ],

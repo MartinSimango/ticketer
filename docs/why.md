@@ -36,7 +36,7 @@ There is one private board for all your work, whichever repository it is in, and
 for what is in none. No ticket makes a commit. All of it is one program and one folder,
 `~/.ticketer`, with no account and no server to look after.
 
-You reach it from the [browser](web-ui.md), a [Mac app](installation.md#macos), the
+You reach it from the [browser](web-ui.md), a [desktop app](installation.md), the
 [command line](cli.md), the [terminal](terminal-ui.md) and any program that can use the
 [HTTP API](http-api.md).
 
@@ -50,4 +50,4 @@ Take something else if you:
 - **want plans, dependencies or acceptance criteria** as fields of their own. Here they
   are text in the description
 - **need due dates, comments or attachments**
-- **use Windows**, or want an app for your phone
+- **want an app for your phone**
