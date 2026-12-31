@@ -192,10 +192,12 @@ Stop its daemon afterwards: `ticketer daemon stop` with the same variables.
 
 ## Terminal UI
 
-- `internal/tui` is one Bubble Tea v2 model. `model.go` has the state and what changes it, `board.go`, `screens.go` and `form.go` the views with their keys, `watch.go` follows the event stream.
+- `internal/tui` is one Bubble Tea v2 model. `model.go` has the state and what changes it, `board.go`, `screens.go`, `form.go` and `search.go` the views with their keys, `modal.go` the window over the board that a ticket, the form and the search are in, `watch.go` follows the event stream.
 - API calls go through the model's queue (`reload`, `write`), which runs one at a time, in order. An event only makes it read the project again. Moves show at once (`moves`) and are undone if they fail.
 - The cursor belongs to a ticket's id, not to a place, and a form keeps what was typed whatever happens: a failed save, a deleted ticket, a stopped daemon.
-- Draw text only with `m.line`, `m.cut` or `m.wrap`. They clean it and measure it the way the terminal does; text drawn otherwise can break the layout or the terminal. Colours only repeat what shows without them, and `TestStyles` checks their contrast.
+- What is in a window gets its size from `m.room()`, not from `m.width` or `m.bodyHeight()`: in a small terminal it has the whole screen.
+- `markdown.go` draws descriptions, from the syntax tree of goldmark. What it leaves out would be lost to the reader, so anything it doesn't know shows as it was written.
+- Draw text only with `m.line`, `m.cut`, `m.wrap` or `m.wrapSpans`. They clean it and measure it the way the terminal does; text drawn otherwise can break the layout or the terminal. Colours only repeat what shows without them, and `TestStyles` checks their contrast.
 - A new key goes in `help`, in `docs/terminal-ui.md` and in the tests. The unit tests run the model against the real API without a terminal, and check the size and the characters of the screen after each step (`ui.check`). The integration tests run the binary in a pseudo-terminal, wait for text instead of sleeping, and check that the terminal is restored.
 
 ## Commands

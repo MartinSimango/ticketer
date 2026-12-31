@@ -42,6 +42,7 @@ func TestForm_Create(t *testing.T) {
 	assert.JSONEq(t, `{"project":"WEB","title":"Fix ünï 漢字 now[2J","description":"one\n\ntwo\nthree","type":"bug",
 		"status":"todo","priority":"urgent","assignee":"Ada","labels":["ui"," auth ",""," UI"]}`, u.body())
 	assert.Equal(t, []string{"ui", "auth"}, u.get("WEB-006").Labels)
+	u.closed()
 	u.sees("Web App · Board", "Created WEB-006", "Todo 4")
 	u.on("todo", "WEB-006")
 }
@@ -51,6 +52,7 @@ func TestForm_CreateInTheOtherView(t *testing.T) {
 	u.press("n")
 	u.typeText("x")
 	u.press("tab", "tab", "tab", "left", "ctrl+s")
+	u.closed()
 	u.sees("Web App · Backlog", "Created WEB-006")
 	u.on("backlog", "WEB-006")
 }
@@ -74,12 +76,13 @@ func TestForm_EditSendsOnlyChanges(t *testing.T) {
 			u := board(t)
 			_, err := u.c.UpdateTicket(t.Context(), "WEB-001", api.TicketUpdate{Assignee: &assignee, Labels: &labels, Description: &description})
 			require.NoError(t, err)
-			u.press("r", "enter")
+			u.press("r", "e")
 			u.sees("Edit WEB-001", "Todo 1", "Ada", "ui, auth", " a ", " b    c ")
 			u.press(tc.keys...)
 			u.press("ctrl+s")
 			assert.JSONEq(t, tc.want, u.body())
 			assert.Equal(t, "PATCH /tickets/WEB-001", u.writes[0][:22])
+			u.closed()
 			u.sees("Web App · Board", "Saved WEB-001")
 			u.on(u.get("WEB-001").Status, "WEB-001")
 		})
@@ -89,9 +92,9 @@ func TestForm_EditSendsOnlyChanges(t *testing.T) {
 func TestForm_NothingChanged(t *testing.T) {
 	for _, keys := range [][]string{{"ctrl+s"}, {"esc"}, {"x", "backspace", "esc"}, {"up", "enter"}, {"tab", "tab", "right", "left", "ctrl+s"}} {
 		u := board(t)
-		u.press("enter")
+		u.press("e")
 		u.press(keys...)
-		u.sees("Web App · Board")
+		u.closed()
 		assert.Empty(t, u.writes)
 	}
 }
@@ -147,7 +150,7 @@ func TestForm_EscAsksBeforeLosingText(t *testing.T) {
 	u.press("n", "!")
 	u.sees("Precious!")
 	u.press("esc", "y")
-	u.sees("Web App · Board")
+	u.closed()
 	assert.Empty(t, u.writes)
 }
 
@@ -188,7 +191,7 @@ func TestForm_WhileSaving(t *testing.T) {
 // Whatever happens in the meantime, a form stays open with its text.
 func TestForm_StaysDuringUpdates(t *testing.T) {
 	u := board(t)
-	u.press("j", "enter")
+	u.press("j", "e")
 	u.typeText(" typed")
 	u.press("tab")
 	x := *u.m.View().Cursor
@@ -206,7 +209,7 @@ func TestForm_StaysDuringUpdates(t *testing.T) {
 	assert.JSONEq(t, `{"title":"Todo 2 typed"}`, u.body())
 	assert.Equal(t, high, u.get("WEB-002").Priority)
 
-	u.press("enter", "!")
+	u.press("e", "!")
 	require.NoError(t, u.c.DeleteTicket(t.Context(), "WEB-002"))
 	u.send(changed{"WEB"})
 	u.sees("Todo 2 typed!", "WEB-002 was deleted in the meantime")
@@ -225,7 +228,7 @@ func TestForm_LongText(t *testing.T) {
 	long := strings.Repeat("line\n", 300) + "the end"
 	_, err := u.c.UpdateTicket(t.Context(), "WEB-001", api.TicketUpdate{Description: &long})
 	require.NoError(t, err)
-	u.press("r", "enter")
+	u.press("r", "e")
 	u.typeText(strings.Repeat("very ", 30) + "long")
 	u.sees("very long", "Labels")
 	u.press("tab", "pgdown", "pgdown", "!", "ctrl+s")
@@ -234,7 +237,7 @@ func TestForm_LongText(t *testing.T) {
 	assert.Equal(t, long, strings.Replace(got.Description, "!", "", 1))
 	assert.Len(t, got.Title, 6+154)
 
-	u.press("enter")
+	u.press("e")
 	u.send(tea.WindowSizeMsg{Width: 80, Height: 6})
 	u.press("up")
 	u.sees("› Labels")
@@ -245,7 +248,7 @@ func TestForm_LongText(t *testing.T) {
 	_, err = u.c.UpdateTicket(t.Context(), "WEB-002", api.TicketUpdate{Description: &long})
 	require.NoError(t, err)
 	u.send(tea.WindowSizeMsg{Width: 80, Height: 24})
-	u.press("esc", "r", "j", "enter", "!", "tab", "x")
+	u.press("esc", "r", "j", "e", "!", "tab", "x")
 	u.sees("too long to edit here")
 	u.press("ctrl+s")
 	assert.Equal(t, long, u.get("WEB-002").Description)
@@ -267,6 +270,28 @@ func TestForm_DeletedStatus(t *testing.T) {
 
 func TestForm_CursorIsWhereTheTextGoes(t *testing.T) {
 	u := board(t)
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 141, Height: 41}, {Width: 49, Height: 24}, {Width: 16, Height: 6}} {
+		u.send(size)
+		u.press("n")
+		u.typeText("漢a")
+		for _, text := range []string{"漢a", "漢b", "漢c"} { // title, description, assignee
+			c := u.m.View().Cursor
+			line := strings.Split(u.screen(), "\n")[c.Y]
+			assert.True(t, strings.HasSuffix(u.m.slice(line, 0, c.X), text), "%v: %q in %q", size, text, line)
+			switch text {
+			case "漢a":
+				u.press("tab")
+				u.typeText("漢b")
+			case "漢b":
+				u.press("tab", "tab", "tab", "tab")
+				u.typeText("漢c")
+			}
+		}
+		u.press("esc", "y")
+	}
+
+	// Where nothing is around the form, in cells.
+	u.send(tea.WindowSizeMsg{Width: 49, Height: 24})
 	u.press("n")
 	assert.Equal(t, tea.Position{X: 14, Y: 2}, u.m.View().Cursor.Position)
 	u.typeText("漢a")

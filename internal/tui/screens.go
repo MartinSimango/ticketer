@@ -31,8 +31,8 @@ func (m *model) View() tea.View {
 	var body []string
 	height := m.bodyHeight()
 	switch {
-	case m.form != nil:
-		body, v.Cursor = m.formLines(height)
+	case m.modal():
+		body, v.Cursor = m.modalLines()
 	case m.screen == boardScreen:
 		body = m.boardLines(height)
 	case m.screen == projectsScreen:
@@ -58,12 +58,9 @@ func (m *model) header() string {
 	left := span{" Ticketer", m.style.title}
 	right := span{style: m.style.muted}
 	switch {
-	case m.form != nil && m.form.base != nil:
-		left.text = " Edit " + m.form.base.Id
-	case m.form != nil:
-		left.text = " New ticket in " + m.form.project
-	case m.screen == detailsScreen:
-		left.text = " " + m.details.ticket.Id
+	case m.modal() && !m.framed():
+		title, more := m.modalTitle()
+		left.text, right.text = " "+title, more+" "
 	case m.screen == projectsScreen:
 		left.text = " Projects"
 	case m.screen == helpScreen:
@@ -146,6 +143,8 @@ func (m *model) footer() []string {
 		add(m.style.plain.Render, m.notice, most)
 	case m.screen == detailsScreen:
 		lines = append(lines, m.hints("Esc back", "↑↓ scroll", "Enter edit", "<> move", "d delete"))
+	case m.screen == searchScreen:
+		lines = append(lines, m.hints("Esc back", "Enter open", "↑↓ choose"))
 	case m.screen == projectsScreen:
 		lines = append(lines, m.hints("Esc back", "Enter select", "↑↓ choose"))
 	case m.screen == helpScreen:
@@ -155,7 +154,7 @@ func (m *model) footer() []string {
 		if m.backlog {
 			other = "b board"
 		}
-		lines = append(lines, m.hints("? help", "q quit", "<> move", "n new", "Enter edit", "v view", "d delete", other, "p projects"))
+		lines = append(lines, m.hints("? help", "q quit", "/ search", "Enter open", "n new", "<> move", other, "d delete", "e edit", "p projects"))
 	}
 	return lines
 }
@@ -178,7 +177,13 @@ func (m *model) hints(keys ...string) string {
 // details is the ticket on the details screen.
 type details struct {
 	ticket api.Ticket
-	gone   bool // it was deleted, but it stays on the screen
+	gone   bool   // it was deleted, but it stays on the screen
+	from   screen // where it was opened, which closing it goes back to
+}
+
+func (m *model) openDetails(t api.Ticket) {
+	m.details = details{ticket: t, from: m.screen}
+	m.screen, m.scroll = detailsScreen, 0
 }
 
 func (d *details) refresh(tickets []api.Ticket) {
@@ -192,10 +197,10 @@ func (d *details) refresh(tickets []api.Ticket) {
 func (m *model) detailsKey(k string) tea.Cmd {
 	switch k {
 	case "esc", "q", "v", "space":
-		m.screen = boardScreen
+		m.screen = m.details.from
 		return nil
 	case "?":
-		m.screen, m.scroll = helpScreen, 0
+		m.screen, m.scroll, m.search = helpScreen, 0, nil
 		return nil
 	}
 	if m.scrollKey(k) {
@@ -220,15 +225,16 @@ func (m *model) helpKey(k string) tea.Cmd {
 
 // scrollKey scrolls the page, and reports whether the key was for that.
 func (m *model) scrollKey(k string) bool {
+	_, height := m.room()
 	switch k {
 	case "up", "k":
 		m.scroll--
 	case "down", "j":
 		m.scroll++
 	case "pgup":
-		m.scroll -= m.bodyHeight()
+		m.scroll -= height
 	case "pgdown":
-		m.scroll += m.bodyHeight()
+		m.scroll += height
 	case "home", "g":
 		m.scroll = 0
 	case "end", "G":
@@ -244,7 +250,9 @@ func (m *model) pageLines() []string {
 	if m.screen == helpScreen {
 		return m.helpLines()
 	}
-	t, width := m.details.ticket, m.width-2
+	t := m.details.ticket
+	width, _ := m.room()
+	width -= 2
 	var lines []string
 	add := func(style func(...string) string, text string) {
 		for _, l := range m.wrap(text, width) {
@@ -274,7 +282,9 @@ func (m *model) pageLines() []string {
 	}
 	if strings.TrimSpace(t.Description) != "" {
 		lines = append(lines, "")
-		add(plain, t.Description)
+		for _, l := range m.markdownLines(t.Description, width) {
+			lines = append(lines, " "+l)
+		}
 	}
 	return lines
 }
@@ -293,8 +303,9 @@ var help = [][2]string{
 	{"PgUp PgDn", "Move by a screenful"},
 	{"g G", "First and last ticket"},
 	{"< > [ ]", "Move the ticket to the previous or next column"},
-	{"Enter", "Edit the ticket"},
-	{"v Space", "View the ticket with its whole description"},
+	{"Enter Space", "Open the ticket; Esc closes it, Enter edits it"},
+	{"e", "Edit the ticket"},
+	{"/", "Search the tickets, on the board and in the backlog"},
 	{"n", "Create a ticket in this column"},
 	{"d", "Delete the ticket; asks first"},
 	{"b", "Switch between the board and the backlog"},
@@ -302,7 +313,7 @@ var help = [][2]string{
 	{"r", "Refresh"},
 	{"q Ctrl+C", "Quit"},
 	{"", ""},
-	{"In a ticket", "Tab or ↑↓ moves between fields, ←→ changes an option"},
+	{"Editing", "Tab or ↑↓ moves between fields, ←→ changes an option"},
 	{"", "Enter goes to the next field, and saves on the last one"},
 	{"", "Ctrl+S saves, Esc cancels"},
 }

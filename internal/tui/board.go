@@ -66,9 +66,13 @@ func (m *model) settle() {
 	if m.form != nil {
 		m.layoutForm()
 	}
+	if m.search != nil {
+		m.settleSearch()
+	}
 	switch m.screen {
 	case detailsScreen, helpScreen:
-		m.scroll = max(0, min(m.scroll, len(m.pageLines())-m.bodyHeight()))
+		_, height := m.room()
+		m.scroll = max(0, min(m.scroll, len(m.pageLines())-height))
 	case projectsScreen:
 		m.picked = max(0, min(m.picked, len(m.projects)-1))
 	}
@@ -141,11 +145,12 @@ func (m *model) boardKey(k string) tea.Cmd {
 		m.goTo(c.col, len(m.cards[c.column])-1)
 	case "b":
 		m.backlog = !m.backlog && len(m.columns) > 0
-	case "v", "space":
+	case "enter", "v", "space":
 		if t, ok := m.selected(); ok {
-			m.details = details{ticket: t}
-			m.screen, m.scroll = detailsScreen, 0
+			m.openDetails(t)
 		}
+	case "/":
+		return m.openSearch()
 	case "p":
 		m.screen = projectsScreen
 		m.picked = slices.IndexFunc(m.projects, func(p api.Project) bool { return p.Key == m.project.Key })

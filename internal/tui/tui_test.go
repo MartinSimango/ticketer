@@ -204,6 +204,14 @@ func (u *ui) misses(texts ...string) {
 	}
 }
 
+// closed checks that nothing is open over the board.
+func (u *ui) closed() {
+	u.t.Helper()
+	assert.False(u.t, u.m.modal(), "%s", u.screen())
+	assert.Equal(u.t, boardScreen, u.m.screen)
+	u.misses("╭─ ")
+}
+
 // on checks which ticket is selected, and in which column.
 func (u *ui) on(column, ticket string) {
 	u.t.Helper()

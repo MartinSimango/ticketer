@@ -33,6 +33,9 @@ var (
 // maxLines is how many lines the text area can hold. It drops the rest.
 const maxLines = 10000
 
+// minDescription is how many lines it gets, if there is space.
+const minDescription = 4
+
 // newlines makes the text area take each line ending for one line, not two.
 var newlines = strings.NewReplacer("\r\n", "\n")
 
@@ -80,11 +83,7 @@ func (m *model) openForm(t api.Ticket, base *api.Ticket) tea.Cmd {
 	for name, text := range map[field]string{
 		titleField: t.Title, assigneeField: t.Assignee, labelsField: strings.Join(t.Labels, ", "),
 	} {
-		in := textinput.New()
-		in.Prompt = ""
-		in.SetStyles(textinput.Styles{Cursor: textinput.CursorStyle{Blink: true}})
-		in.SetVirtualCursor(false)
-		in.SetValue(text)
+		in := newInput(text)
 		f.inputs[name] = &in
 	}
 	d := &f.description
@@ -103,6 +102,16 @@ func (m *model) openForm(t api.Ticket, base *api.Ticket) tea.Cmd {
 	}
 	m.form = f
 	return f.focusOn(titleField)
+}
+
+// newInput is a text of one line, without colours or a prompt.
+func newInput(text string) textinput.Model {
+	in := textinput.New()
+	in.Prompt = ""
+	in.SetStyles(textinput.Styles{Cursor: textinput.CursorStyle{Blink: true}})
+	in.SetVirtualCursor(false)
+	in.SetValue(text)
+	return in
 }
 
 // value is what a field has now.
@@ -302,9 +311,9 @@ func (m *model) save() tea.Cmd {
 	})
 }
 
-// nameWidth is the space before the fields: less on a narrow terminal.
-func (m *model) nameWidth() int {
-	if m.width < 40 {
+// nameWidth is the space before the fields: less if there is little.
+func nameWidth(width int) int {
+	if width < 40 {
 		return 8
 	}
 	return 14
@@ -312,8 +321,9 @@ func (m *model) nameWidth() int {
 
 // layoutForm fits the inputs to the screen, and scrolls to the focused one.
 func (m *model) layoutForm() {
-	f, height := m.form, m.bodyHeight()
-	width := max(1, m.width-m.nameWidth()-1)
+	f := m.form
+	width, height := m.room()
+	width = max(1, width-nameWidth(width)-1)
 	for _, in := range f.inputs {
 		in.SetWidth(max(1, width-1)) // the cursor can be after the text
 		in.SetCursor(in.Position())  // scrolls the text to it
@@ -321,7 +331,7 @@ func (m *model) layoutForm() {
 	f.description.SetWidth(width)
 	_ = f.description.View() // SetHeight scrolls in the text as it was last drawn
 	lines := len(m.wrap(f.description.Value(), width)) + 1
-	f.description.SetHeight(max(1, min(max(lines, 4), height-int(fieldCount))))
+	f.description.SetHeight(max(1, min(max(lines, minDescription), height-int(fieldCount))))
 	at := 1 + int(f.focus)
 	switch {
 	case f.focus > descriptionField:
@@ -335,10 +345,10 @@ func (m *model) layoutForm() {
 }
 
 // formLines draws the form, and says where the cursor is.
-func (m *model) formLines(height int) ([]string, *tea.Cursor) {
+func (m *model) formLines(width, height int) ([]string, *tea.Cursor) {
 	f := m.form
-	names := m.nameWidth()
-	width := max(1, m.width-names-1)
+	names := nameWidth(width)
+	width = max(1, width-names-1)
 	lines := []string{""}
 	var cursor *tea.Cursor
 	for i := range fieldCount {
@@ -370,7 +380,7 @@ func (m *model) formLines(height int) ([]string, *tea.Cursor) {
 		}
 		if focused && cursor != nil {
 			cursor.X += names
-			cursor.Y += len(lines) - f.first + 1 // the header
+			cursor.Y += len(lines) - f.first
 		}
 		if i != typeField && i != statusField && i != priorityField {
 			style = m.style.plain

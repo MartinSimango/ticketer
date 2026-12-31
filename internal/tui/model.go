@@ -21,6 +21,7 @@ const (
 	detailsScreen
 	projectsScreen
 	helpScreen
+	searchScreen
 )
 
 // model is all of the UI's state. Only Bubble Tea's event loop uses it.
@@ -56,12 +57,14 @@ type model struct {
 	form    *form     // open over the screen
 	ask     *question // needs an answer first
 	details details
-	scroll  int    // of the details and the help
-	picked  int    // in the list of projects
-	notice  string // the last thing that happened, until the next key
-	failed  bool   // it went wrong
-	loading bool   // it is about loading, so the next load that works ends it
-	offline string // why changes by others don't arrive, or "" if they do
+	drawn   markdown // the description of the details
+	search  *search  // open, or behind a ticket opened from it
+	scroll  int      // of the details and the help
+	picked  int      // in the list of projects
+	notice  string   // the last thing that happened, until the next key
+	failed  bool     // it went wrong
+	loading bool     // it is about loading, so the next load that works ends it
+	offline string   // why changes by others don't arrive, or "" if they do
 }
 
 type move struct{ ticket, column string }
@@ -132,11 +135,13 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 		if msg.IsDark() {
 			m.style = newStyles(onDark)
 		}
+		m.drawn = markdown{}
 	case tea.ModeReportMsg:
 		// The renderer decides the same way.
 		if msg.Mode == ansi.ModeUnicodeCore &&
 			slices.Contains([]ansi.ModeSetting{ansi.ModeReset, ansi.ModeSet, ansi.ModePermanentlySet}, msg.Value) {
 			m.cells = ansi.GraphemeWidth
+			m.drawn = markdown{}
 		}
 	case tea.KeyPressMsg:
 		return m.key(msg)
@@ -158,8 +163,12 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 		m.offline = ""
 		return m.reload()
 	default:
-		if m.form != nil && m.ask == nil { // pasted text, for example
+		switch { // pasted text, for example
+		case m.ask != nil:
+		case m.form != nil:
 			return m.form.update(msg)
+		case m.screen == searchScreen && !m.tooSmall():
+			return m.searchText(msg)
 		}
 	}
 	return nil
@@ -258,7 +267,7 @@ func (m *model) answered(a answer) tea.Cmd {
 		}
 		m.remove(msg.id)
 		if m.screen == detailsScreen && m.details.ticket.Id == msg.id {
-			m.screen = boardScreen
+			m.screen = m.details.from
 		}
 		m.say("Deleted " + msg.id)
 	case saved:
@@ -342,7 +351,7 @@ func (m *model) remove(id string) {
 	m.arrange()
 }
 
-// arrange works out cards.
+// arrange works out cards, and what a search finds in them.
 func (m *model) arrange() {
 	m.cards = map[string][]api.Ticket{}
 	for _, t := range m.tickets {
@@ -359,6 +368,7 @@ func (m *model) arrange() {
 			m.cards[mv.column] = append(m.cards[mv.column], t)
 		}
 	}
+	m.look()
 }
 
 // find returns the column a ticket is in and its place there, or -1.
@@ -412,6 +422,8 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return m.projectsKey(k)
 	case helpScreen:
 		return m.helpKey(k)
+	case searchScreen:
+		return m.searchKey(msg)
 	}
 	return m.boardKey(k)
 }

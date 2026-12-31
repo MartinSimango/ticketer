@@ -276,13 +276,13 @@ func TestDetails(t *testing.T) {
 	u.press("r", "j")
 	u.sees("WEB-002 medium")
 
-	for _, open := range []string{"v", "space"} {
+	for _, open := range []string{"enter", "v", "space"} {
 		for _, shut := range []string{"esc", "q", "v", "space"} {
 			u.press(open)
-			u.sees("Todo 2", "Status    Todo", "Priority  medium", "Assignee  Ada", "Labels    ui, bug fix", " start\n\n     code\n")
+			u.sees("Todo 2", "Status    Todo", "Priority  medium", "Assignee  Ada", "Labels    ui, bug fix", " start ", " │ code ")
 			u.misses("the end")
 			u.press(shut)
-			u.sees("Web App · Board")
+			u.closed()
 			u.on("todo", "WEB-002")
 		}
 	}
@@ -306,9 +306,10 @@ func TestDetails(t *testing.T) {
 	u.press("esc")
 	u.sees("Status    In Progress")
 	u.press("?", "esc")
-	u.sees("Web App · Board")
+	u.closed()
 	u.on("in_progress", "WEB-002")
 	u.press("v", "d", "y")
+	u.closed()
 	u.sees("Web App · Board", "Deleted WEB-002")
 }
 
@@ -503,7 +504,8 @@ func TestAnySize(t *testing.T) {
 	u.press("r")
 	screens := map[string][]string{
 		"board": nil, "backlog": {"b"}, "details": {"v"}, "help": {"?"}, "projects": {"p"}, "question": {"d"},
-		"form": {"enter"}, "description": {"enter", "down", "down", "down"}, "labels": {"enter", "up"},
+		"form": {"e"}, "description": {"e", "down", "down", "down"}, "labels": {"e", "up"},
+		"search": {"/"}, "no results": {"/", "~"}, "details from search": {"/", "enter"},
 	}
 	for name, keys := range screens {
 		t.Run(name, func(t *testing.T) {
@@ -524,7 +526,7 @@ func TestAnySize(t *testing.T) {
 			if u.m.form != nil {
 				u.m.form = nil
 			}
-			u.m.ask, u.m.screen, u.m.backlog = nil, boardScreen, false
+			u.m.ask, u.m.screen, u.m.search, u.m.backlog = nil, boardScreen, nil, false
 		})
 	}
 }
@@ -555,7 +557,7 @@ func TestHostileText(t *testing.T) {
 	_, err = u.c.CreateTicket(t.Context(), api.TicketCreate{Project: "WEB", Title: evil, Description: &description, Assignee: &assignee, Labels: &labels})
 	require.NoError(t, err)
 	u.start(120, 30)
-	for _, keys := range [][]string{{"b"}, {"v"}, {"esc", "d"}, {"n", "p"}, {"esc", "enter"}, {"down", "down", "down", "down"}, {"up"}} {
+	for _, keys := range [][]string{{"b"}, {"v"}, {"esc", "d"}, {"n", "p"}, {"esc", "/"}, {"esc", "e"}, {"down", "down", "down", "down"}, {"up"}} {
 		u.press(keys...)
 		u.sees("evil")
 	}

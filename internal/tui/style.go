@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/MartinSimango/ticketer/internal/safetext"
 	"github.com/MartinSimango/ticketer/internal/server/api"
@@ -54,7 +55,7 @@ type span struct {
 }
 
 // line puts spans next to each other in exactly width cells. All text from
-// outside goes on the screen through line, cut or wrap, which leave out what
+// outside goes on the screen through line, cut, wrap or wrapSpans, which leave out what
 // could mislead.
 func (m *model) line(width int, spans ...span) string {
 	var b strings.Builder
@@ -83,4 +84,79 @@ func (m *model) cut(text string, width int) string {
 func (m *model) wrap(text string, width int) []string {
 	text = strings.ReplaceAll(safetext.Text(text), "\t", "    ")
 	return strings.Split(m.cells.Wrap(strings.TrimRight(text, "\n"), max(1, width), ""), "\n")
+}
+
+// wrapSpans is wrap for text in several styles. Entities in Markdown can hold
+// anything, so it cleans the text once more before it measures it.
+func (m *model) wrapSpans(spans []span, width int) (lines [][]span) {
+	width = max(1, width)
+	type piece struct{ span, from, to int } // of the text of a span
+	clean := make([]string, len(spans))
+	var line, word, space []piece
+	var lineWidth, wordWidth, spaceWidth int
+
+	push := func(to *[]piece, p piece) {
+		if n := len(*to); n > 0 && (*to)[n-1].span == p.span && (*to)[n-1].to == p.from {
+			(*to)[n-1].to = p.to
+			return
+		}
+		*to = append(*to, p)
+	}
+	end := func() {
+		out := make([]span, 0, len(line))
+		for _, p := range line {
+			out = append(out, span{clean[p.span][p.from:p.to], spans[p.span].style})
+		}
+		lines = append(lines, out)
+		line, lineWidth, space, spaceWidth = line[:0], 0, space[:0], 0
+	}
+	place := func() { // puts the word on this line or the next
+		if wordWidth == 0 {
+			return
+		}
+		if lineWidth > 0 && lineWidth+spaceWidth+wordWidth > width {
+			end()
+		}
+		if spaceWidth+wordWidth <= width {
+			for _, p := range space {
+				push(&line, p)
+			}
+			lineWidth += spaceWidth
+		}
+		for _, p := range word {
+			push(&line, p)
+		}
+		lineWidth += wordWidth
+		word, wordWidth, space, spaceWidth = word[:0], 0, space[:0], 0
+	}
+	for i, s := range spans {
+		text := strings.ReplaceAll(safetext.Text(s.text), "\t", "    ")
+		clean[i] = text
+		for at := 0; at < len(text); {
+			cluster, w := ansi.FirstGraphemeCluster(text[at:], m.cells)
+			p := piece{i, at, at + len(cluster)}
+			at = p.to
+			switch {
+			case cluster == "\n":
+				place()
+				end()
+			case cluster == " ":
+				place()
+				push(&space, p)
+				spaceWidth++
+			default:
+				if wordWidth > 0 && wordWidth+w > width {
+					place()
+					end()
+				}
+				push(&word, p)
+				wordWidth += w
+			}
+		}
+	}
+	place()
+	if len(line) > 0 || len(lines) == 0 {
+		end()
+	}
+	return lines
 }
