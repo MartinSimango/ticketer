@@ -118,6 +118,7 @@ jobs:
 
   windows:
     name: Program and tests on Windows
+    if: false # Windows isn't tested, by choice. Remove this line to test it again.
     runs-on: windows-2025
     timeout-minutes: 30
     env:

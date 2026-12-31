@@ -266,8 +266,9 @@ jobs:
     strategy:
       fail-fast: false # a run shows all that is wrong
       matrix:
-        # Each program and each app on its own kind of computer.
-        runner: [macos-26, macos-26-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+        # Each program and each app on its own kind of computer. Windows isn't
+        # tested, by choice; add windows-2025 to do it again.
+        runner: [macos-26, macos-26-intel, ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:

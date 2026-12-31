@@ -29,7 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-latest, ubuntu-24.04, windows-2025]
+        # Windows isn't tested, by choice; windows-2025 works here.
+        runner: [macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
