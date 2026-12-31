@@ -35,7 +35,13 @@ func TestLock_LeavesTheFileReadable(t *testing.T) {
 }
 
 func TestRequestStop(t *testing.T) {
-	a, b := acquire(t, config.Config{DataDir: t.TempDir()}), acquire(t, config.Config{DataDir: t.TempDir()})
+	a := acquire(t, config.Config{DataDir: t.TempDir()})
+	// The event is named after the process and its start. The clock can stand
+	// still for some milliseconds, and here both have the same process.
+	for !time.Now().After(a.Instance().StartedAt) {
+		time.Sleep(time.Millisecond)
+	}
+	b := acquire(t, config.Config{DataDir: t.TempDir()})
 	require.False(t, a.Instance().StartedAt.Equal(b.Instance().StartedAt))
 	ctxA, cancelA := a.Context(t.Context())
 	defer cancelA()
