@@ -189,6 +189,7 @@ EXTRA=$home/.ticketer/bin:
 run || fail "exit $?"
 silent "PATH"
 silent "new terminal"
+says "To start:  ticketer daemon start"
 
 start "a program from a file"
 program "$tmp/my ticketer" 1.2.3-dirty
@@ -209,8 +210,23 @@ mkdir "$home/go"
 program "$home/go/ticketer" 0.1.0
 EXTRA=$home/go:
 run || fail "exit $?"
-says "Another ticketer is on your PATH: $home/go/ticketer"
+says "another ticketer is on your PATH: $home/go/ticketer (version 0.1.0)"
+[ "$(tail -1 "$tmp/out")" = "  rm \"$home/go/ticketer\"" ] || fail "the warning isn't last"
+says '  export PATH="$HOME/.ticketer/bin:$PATH"'
 [ -e "$home/go/ticketer" ] || fail "it deleted it"
+EXTRA=$home/go:$home/go:$home/.ticketer/bin: # twice, and before the new one
+run || fail "exit $?"
+[ "$(grep -c WARNING "$tmp/out")" = 1 ] || fail "it doesn't warn once"
+says "To start it in this terminal"
+EXTRA=$home/.ticketer/bin:$home/go:
+run || fail "exit $?"
+says WARNING
+says "To start:  ticketer daemon start"
+# Any program can have this name.
+printf '#!/bin/sh\ncat\nprintf "\\033[31mhello\\n"\nexit 1\n' > "$home/go/ticketer"
+run || fail "exit $?"
+says "$home/go/ticketer (version unknown)"
+silent hello
 
 start "a daemon that runs"
 DAEMON=0.1.0

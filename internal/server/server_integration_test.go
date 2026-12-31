@@ -84,6 +84,38 @@ func TestRun_LetsRequestsInProgressFinish(t *testing.T) {
 	assert.Equal(t, "finished", <-body)
 }
 
+func TestRun_SaysWhoHasThePort(t *testing.T) {
+	answer := func(body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, body) }
+	}
+	for name, tc := range map[string]struct {
+		handler http.HandlerFunc // nil: it never answers
+		want    []string
+	}{
+		"another Ticketer": {
+			answer(`{"status":"ok","service":"ticketer","version":"0.1.1\u001b[31m","pid":42,"started_at":"2026-12-31T07:31:16Z"}`),
+			[]string{"another Ticketer is using ", "version 0.1.1", "pid 42", "which uses /my/data", "TICKETER_PORT"},
+		},
+		"another program": {answer("hello"), []string{"another program is using ", "TICKETER_PORT"}},
+		"no answer":       {nil, []string{"another program is using ", "TICKETER_PORT"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			defer l.Close()
+			if tc.handler != nil {
+				go func() { _ = http.Serve(l, tc.handler) }()
+			}
+			cfg := config.Config{Port: l.Addr().(*net.TCPAddr).Port, DataDir: "/my/data"}
+			err = server.New(http.NotFoundHandler(), cfg).Run(t.Context())
+			for _, want := range tc.want {
+				assert.ErrorContains(t, err, want)
+			}
+			assert.NotContains(t, err.Error(), "\x1b")
+		})
+	}
+}
+
 // send makes a request to the server at addr. header holds name, value pairs;
 // Host sets the request's host.
 func send(t *testing.T, method, addr, body string, header ...string) *http.Response {

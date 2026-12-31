@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/MartinSimango/ticketer/internal/config"
+	"github.com/MartinSimango/ticketer/internal/daemon"
+	"github.com/MartinSimango/ticketer/internal/safetext"
 	"github.com/MartinSimango/ticketer/internal/server/middleware"
 )
 
@@ -25,9 +27,10 @@ const maxBody = 5 << 20
 
 // Server serves the API on the loopback interface.
 type Server struct {
-	addr   string
-	http   *http.Server
-	unused unusedConns
+	addr    string
+	dataDir string
+	http    *http.Server
+	unused  unusedConns
 }
 
 // New builds a server around the route handler.
@@ -41,7 +44,8 @@ func New(routes http.Handler, cfg config.Config) *Server {
 	)
 	s := &Server{
 		// Loopback only: the API has no authentication.
-		addr: net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Port)),
+		addr:    net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Port)),
+		dataDir: cfg.DataDir,
 		http: &http.Server{
 			Handler:           stack(routes),
 			ReadHeaderTimeout: 10 * time.Second,
@@ -58,12 +62,23 @@ const (
 	wsaEACCES     = syscall.Errno(10013)
 )
 
+// taken explains err, which says that the port is in use. If a Ticketer uses it,
+// that one has another data directory, or this one wouldn't have got the lock.
+func (s *Server) taken(ctx context.Context, err error) error {
+	const instead = "Stop it, or choose another port with TICKETER_PORT or in the settings"
+	if h := daemon.HealthAt(ctx, "http://"+s.addr); h != nil {
+		return fmt.Errorf("another Ticketer is using %s: version %s, pid %d. It has other data than this one, which uses %s. "+
+			"%s. If you have two versions installed, remove the older one (%w)", s.addr, safetext.Line(h.Version), h.Pid, s.dataDir, instead, err)
+	}
+	return fmt.Errorf("another program is using %s. %s (%w)", s.addr, instead, err)
+}
+
 // Run serves until ctx is done, then lets requests in progress finish.
 func (s *Server) Run(ctx context.Context) error {
 	var lc net.ListenConfig
 	l, err := lc.Listen(ctx, "tcp", s.addr)
 	if errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, wsaEADDRINUSE) || errors.Is(err, wsaEACCES) {
-		return fmt.Errorf("another program is using %s. Stop it, or choose another port with TICKETER_PORT or in the settings (%w)", s.addr, err)
+		return s.taken(ctx, err)
 	}
 	if err != nil {
 		return err

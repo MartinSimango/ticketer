@@ -126,14 +126,44 @@ add_to_path() {
   fi
 }
 
-# others tells about other programs called ticketer on the PATH.
+# others warns about other programs called ticketer on the PATH.
 others() {
-  local dir IFS=:
+  local dir version seen=: IFS=:
   for dir in $PATH; do
+    case $seen in *":$dir:"*) continue ;; esac
+    seen=$seen$dir:
     if [ -f "$dir/ticketer" ] && [ -x "$dir/ticketer" ] && ! [ "$dir/ticketer" -ef "$1" ]; then
-      echo "Another ticketer is on your PATH: $dir/ticketer. If you don't need it, delete it, so that it can't run instead of this one."
+      # It can be any program, so show only what looks like a version.
+      version=$("$dir/ticketer" version 2>/dev/null < /dev/null) || version=
+      [[ $version =~ ^[0-9A-Za-z.+-]{1,40}$ ]] || version=unknown
+      echo
+      echo "WARNING: another ticketer is on your PATH: $dir/ticketer (version $version)"
+      echo "It can run instead of this one. An old version doesn't see the tickets of the new one,"
+      echo "and tries to start a daemon of its own. If you don't need it, remove it:"
+      echo
+      case $dir in
+        /usr/bin | /bin) echo "  with your package manager, since it belongs to a package" ;;
+        *) echo "  rm \"$dir/ticketer\"" ;;
+      esac
     fi
   done
+}
+
+# start_hint says how to start the program $1 in this terminal, where another
+# one, or none, can be the first on the PATH.
+start_hint() {
+  echo
+  if [ "$(command -v ticketer || true)" -ef "$1" ]; then
+    echo "To start:  ticketer daemon start && ticketer open"
+  else
+    echo "To start it in this terminal:"
+    echo
+    # shellcheck disable=SC2016 # the shell that reads the line expands it
+    echo '  export PATH="$HOME/.ticketer/bin:$PATH"'
+    echo "  ticketer daemon start && ticketer open"
+    echo
+  fi
+  echo "Docs:      https://martinsimango.github.io/ticketer/"
 }
 
 # running tells what to do if the daemon still runs another version.
@@ -192,11 +222,9 @@ main() {
 
   echo "Installed Ticketer $installed in ~/.ticketer/bin"
   add_to_path "$modify_path"
-  others "$dir/ticketer"
   running "$dir/ticketer" "$installed"
-  echo
-  echo "To start:  ticketer daemon start && ticketer open"
-  echo "Docs:      https://martinsimango.github.io/ticketer/"
+  start_hint "$dir/ticketer"
+  others "$dir/ticketer" # last, where it is seen
 }
 
 # On the last line, so that half a download does nothing.

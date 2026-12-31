@@ -401,7 +401,16 @@ var client = &http.Client{
 // health asks the daemon for its health. It is nil if there is no answer, or
 // if it comes from another program or another daemon.
 func health(ctx context.Context, d Instance) *api.Health {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.URL+"/health", nil)
+	if h := HealthAt(ctx, d.URL); h != nil && h.Pid == d.PID {
+		return h
+	}
+	return nil
+}
+
+// HealthAt is the health of whichever Ticketer answers at url, also one with
+// another data directory. It is nil if none does.
+func HealthAt(ctx context.Context, url string) *api.Health {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/health", nil)
 	if err != nil {
 		return nil
 	}
@@ -414,7 +423,7 @@ func health(ctx context.Context, d Instance) *api.Health {
 	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&h) != nil {
 		return nil
 	}
-	if h.Service != Service || h.Pid != d.PID {
+	if h.Service != Service {
 		return nil
 	}
 	return &h

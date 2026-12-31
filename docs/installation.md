@@ -62,6 +62,12 @@ curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
 
 The same script and the same command, for Apple silicon and Intel.
 
+## The app and the command together
+
+They share one [daemon](daemon.md) and the same tickets, in `~/.ticketer`, whichever you start first.
+If `ticketer daemon status` shows another folder or no daemon while the app is open, your terminal runs
+an older `ticketer`. `which -a ticketer` lists them all: remove the old one, and open a new terminal.
+
 ## Upgrade
 
 Run the script again, or install the new app over the old one. Your tickets stay. Then restart Ticketer:
