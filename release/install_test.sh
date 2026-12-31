@@ -36,13 +36,27 @@ cp "$RELEASES/${1#https://github.com/MartinSimango/ticketer/releases/}" "$out" 2
 EOF
 chmod +x "$tmp/bin/"*
 
-# program <file> <version>: a ticketer that knows its version and the daemon's.
+# program <file> <version>: a ticketer that knows its version and the daemon's,
+# which is in the file daemon. Before 0.7.0 there was no --version. A restart
+# starts this version, or AT_LOGIN if that is set, or fails if BROKEN is.
 program() {
   cat > "$1" <<EOF
 #!/bin/sh
-case "\$*" in
-  version) echo $2 ;;
-  "daemon status --json") if [ -z "\${DAEMON:-}" ]; then exit 4; fi; echo "{\"state\":\"running\",\"version\":\"\$DAEMON\",\"cli_version\":\"$2\"}" ;;
+daemon=\$HOME/daemon
+case "$2 \$*" in
+  0.[1-6].*" --version") echo "unknown flag: --version" >&2; exit 2 ;;
+  *" --version") echo $2 ;;
+  0.[1-6].*" version") echo $2 ;;
+  *" version") echo "Command:  $2"; echo "Daemon:   not running" ;;
+  *" daemon status --json")
+    if [ ! -e "\$daemon" ]; then exit 4; fi
+    echo "{\"state\":\"running\",\"version\":\"\$(cat "\$daemon")\",\"cli_version\":\"$2\"}" ;;
+  *" daemon restart")
+    echo restart >> "\$HOME/restarts"
+    if [ -n "\$BROKEN" ]; then rm "\$daemon"; echo "ticketer: the disk is full" >&2; exit 1; fi
+    echo "\${AT_LOGIN:-$2}" > "\$daemon"
+    echo "Ticketer is running at" ;;
+  *) exit 2 ;;
 esac
 EOF
   chmod +x "$1"
@@ -59,8 +73,9 @@ release() {
   (cd "$tmp/releases/$1" && if command -v sha256sum >/dev/null; then sha256sum ./*.gz; else shasum -a 256 ./*.gz; fi |
     sed 's|\./||' > checksums.txt)
 }
-release latest/download 0.3.0
+release latest/download 0.7.0
 release download/v0.2.0 0.2.0
+release download/v0.6.0 0.6.0
 
 # start <name>: a new home directory, whose name has a space.
 start() {
@@ -69,14 +84,14 @@ start() {
   mkdir -p "$home"
   installed=$home/.ticketer/bin/ticketer
   rm -f "$tmp/releases/requests"
-  OS=Darwin ARCH=arm64 ROSETTA=0 LOGIN_SHELL=/bin/zsh DAEMON='' EXTRA=''
+  OS=Darwin ARCH=arm64 ROSETTA=0 LOGIN_SHELL=/bin/zsh AT_LOGIN='' BROKEN='' EXTRA=''
 }
 # run [options]: as with curl | bash.
 run() {
   env -i HOME="$home" SHELL="$LOGIN_SHELL" PATH="$tmp/bin:$EXTRA/usr/bin:/bin" TMPDIR="$tmp" OS="$OS" ARCH="$ARCH" \
-    ROSETTA="$ROSETTA" RELEASES="$tmp/releases" DAEMON="$DAEMON" bash -s -- "$@" < "$script" > "$tmp/out" 2>&1
+    ROSETTA="$ROSETTA" RELEASES="$tmp/releases" AT_LOGIN="$AT_LOGIN" BROKEN="$BROKEN" bash -s -- "$@" < "$script" > "$tmp/out" 2>&1
 }
-has() { [ "$("$installed" version)" = "$1" ] || fail "it installed another version than $1"; }
+has() { [ "$("$installed" --version 2>/dev/null || "$installed" version)" = "$1" ] || fail "it installed another version than $1"; }
 nothing() { [ ! -e "$installed" ] || fail "it installed something"; }
 no_leftovers() {
   [ "$(ls -A "$home/.ticketer/bin")" = ticketer ] || fail "left in bin: $(ls -A "$home/.ticketer/bin")"
@@ -91,7 +106,7 @@ for system in "Darwin arm64 0 macos-arm64" "Darwin x86_64 0 macos-amd64" "Darwin
   rm -rf "$home/.ticketer" "$tmp/releases/requests"
   run || fail "$system"
   grep -qx ".*/latest/download/ticketer-$want.tar.gz" "$tmp/releases/requests" || fail "$system: it asked for $(cat "$tmp/releases/requests")"
-  has 0.3.0
+  has 0.7.0
 done
 
 start "another system"
@@ -106,7 +121,7 @@ nothing
 start "a first time, and again"
 printf 'alias x=y' > "$home/.zshrc" # without a newline
 run || fail "exit $?"
-says "Installed Ticketer 0.3.0"
+says "Installed Ticketer 0.7.0"
 says "Open a new terminal"
 [ "$(cat "$home/.zshrc")" = "alias x=y
 # ticketer
@@ -130,12 +145,12 @@ mv "$tmp/releases/bad" "$tmp/releases/latest/download"
 echo x >> "$tmp/releases/latest/download/ticketer-macos-arm64.tar.gz"
 if run; then fail "it worked"; fi
 says "doesn't match its checksum"
-has 0.3.0
+has 0.7.0
 no_leftovers
 : > "$tmp/releases/latest/download/checksums.txt"
 if run; then fail "it worked"; fi
 says "checksums.txt doesn't have"
-has 0.3.0
+has 0.7.0
 rm -rf "$tmp/releases/latest" && mv "$tmp/releases/good" "$tmp/releases/latest"
 
 start "a version that isn't there"
@@ -181,7 +196,7 @@ touch "$home/.zshrc" && chmod 400 "$home/.zshrc"
 if [ "$(id -u)" != 0 ]; then
   run || fail "exit $?"
   says "$posix"
-  has 0.3.0
+  has 0.7.0
 fi
 
 start "on the PATH already"
@@ -229,16 +244,59 @@ says "$home/go/ticketer (version unknown)"
 silent hello
 
 start "a daemon that runs"
-DAEMON=0.1.0
+# daemon <before> <restarts> <after> [options]: installs while a daemon runs.
+daemon() {
+  local before=$1 restarts=$2 after=$3
+  shift 3
+  : > "$home/restarts"
+  echo "$before" > "$home/daemon"
+  run "$@" || fail "exit $?"
+  [ "$(grep -c . "$home/restarts")" = "$restarts" ] || fail "it restarted $before: $(cat "$home/restarts")"
+  [ "$(cat "$home/daemon")" = "$after" ] || fail "$before became $(cat "$home/daemon"), not $after"
+}
+for before in 0.1.0 0.6.0 0.6.10 v0.5.0-test 0.7.0-3-gabcdef; do
+  daemon "$before" 1 0.7.0
+  says "since $before is still running"
+  says "Ticketer 0.7.0 is running now"
+  silent WARNING
+done
+daemon 0.7.0 0 0.7.0
+silent "running"
+daemon 0.6.0 0 0.6.0 --no-restart
+says "Ticketer 0.6.0 is still running. To use 0.7.0: ticketer daemon restart"
+for before in 0.7.1 0.10.0 1.0.0 dev; do # newer, or nobody knows
+  daemon "$before" 0 "$before"
+  says "Ticketer $before is still running. To use 0.7.0: ticketer daemon restart"
+done
+daemon 0.2.0 1 0.6.0 --version 0.6.0 # without --version
+has 0.6.0
+says "Ticketer 0.6.0 is running now"
+daemon 0.6.0 0 0.6.0 --version 0.2.0
+says "Ticketer 0.6.0 is still running"
+
+start "a daemon that another program starts at login"
+AT_LOGIN=0.5.0
+daemon 0.5.0 1 0.5.0
+says "WARNING: Ticketer 0.5.0 is running, not 0.7.0"
+says "ticketer daemon install"
+
+start "a daemon that can't be restarted"
+BROKEN=1
+echo 0.6.0 > "$home/daemon"
 run || fail "exit $?"
-says "Ticketer 0.1.0 is still running. To use the new one: ticketer daemon restart"
-DAEMON=0.3.0
+has 0.7.0
+says "ticketer: the disk is full"
+says "WARNING: Ticketer 0.7.0 is installed, but couldn't be restarted"
+
+start "no daemon"
 run || fail "exit $?"
-silent "still running"
+[ ! -e "$home/restarts" ] || fail "it started one"
+silent "running"
 
 start "options"
 run --help || fail "exit $?"
 says "--no-modify-path"
+says "--no-restart"
 if run --nonsense; then fail "it worked"; fi
 says "unknown option --nonsense"
 if run --version; then fail "it worked"; fi

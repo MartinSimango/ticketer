@@ -14,6 +14,22 @@ ticketer daemon status
 commands need it to run. Closing the app leaves it running, so your agents can go on.
 [CLI Commands](cli.md#daemon) has the rest, such as `restart` and `stop`.
 
+## Its version
+
+The `ticketer` command and the daemon are the same program, but the daemon goes on with the
+version it was started with. `ticketer version` shows both:
+
+```text
+Command:  0.7.0
+Daemon:   0.6.0, at http://127.0.0.1:7331 (pid 4242)
+
+The daemon runs another version than this command. To change that: ticketer daemon restart
+```
+
+A restart takes a moment, and the web UI, the app and your agents connect again by themselves.
+In scripts, `ticketer --version` prints only the version of the command, and
+`ticketer version --json` prints both.
+
 ## Start at login
 
 ```bash

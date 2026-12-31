@@ -62,13 +62,19 @@ type Status struct {
 	DataDir   string
 	LogPath   string
 	Installed bool // starts at login
+	// OtherProgram is whether another copy of ticketer starts at login. Then
+	// Start and Restart run that one, and Install changes it to this one.
+	OtherProgram bool
 }
 
 // Status looks at the daemon without changing anything.
 func (m *Manager) Status(ctx context.Context) (Status, error) {
 	s := Status{DataDir: m.dataDir, LogPath: m.logPath()}
 	agent, _ := m.installedAgent()
-	s.Installed = agent != nil
+	if s.Installed = agent != nil; s.Installed {
+		j, err := agent.read()
+		s.OtherProgram = err == nil && j != nil && !samePath(j.program, m.executable)
+	}
 	var err error
 	if s.Daemon, err = m.serving(); err == nil && s.Daemon != nil {
 		s.Health = health(ctx, *s.Daemon)

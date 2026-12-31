@@ -22,7 +22,7 @@ function Install {
   $p = Start-Process $setup /S -PassThru
   if (-not $p.WaitForExit(180000)) { Fail "the installer doesn't finish" }
   if ($p.ExitCode -ne 0) { Fail "the installer says $($p.ExitCode)" }
-  $is = & $exe version
+  $is = & $exe --version
   if ($is -ne $Version) { Fail "installed version $is" }
 }
 # Lines of the log can be read while the daemon writes them.

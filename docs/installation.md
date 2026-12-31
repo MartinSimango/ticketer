@@ -70,11 +70,17 @@ an older `ticketer`. `which -a ticketer` lists them all: remove the old one, and
 
 ## Upgrade
 
-Run the script again, or install the new app over the old one. Your tickets stay. Then restart Ticketer:
+Run the script again, or install the new app over the old one. Your tickets stay.
+
+The script also restarts [the daemon](daemon.md) if it runs an older version, which takes a moment. The
+app asks you first. To see both versions, or to restart it yourself:
 
 ```bash
+ticketer version
 ticketer daemon restart
 ```
+
+To have the script leave the daemon alone, add `-s -- --no-restart` after `bash`.
 
 ## Uninstall
 

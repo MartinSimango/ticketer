@@ -74,18 +74,23 @@ type daemonJSON struct {
 	Temporary bool `json:"temporary"`
 }
 
+// daemonState is the state for --json.
+func daemonState(s daemon.Status) string {
+	switch {
+	case s.Daemon == nil:
+		return "stopped"
+	case s.Health == nil:
+		return "not_answering"
+	}
+	return "running"
+}
+
 // daemonResult prints the daemon's status with --json, and else what human
 // writes.
 func (a *app) daemonResult(m *daemon.Manager, s daemon.Status, human func(w io.Writer)) error {
 	out := daemonJSON{
-		State: "running", AtLogin: s.Installed, DataDir: s.DataDir, LogPath: s.LogPath,
+		State: daemonState(s), AtLogin: s.Installed, DataDir: s.DataDir, LogPath: s.LogPath,
 		CLIVersion: a.version, Temporary: m.Temporary(),
-	}
-	switch {
-	case s.Daemon == nil:
-		out.State = "stopped"
-	case s.Health == nil:
-		out.State = "not_answering"
 	}
 	if d := s.Daemon; d != nil {
 		out.URL, out.PID, out.Version, out.StartedAt = d.URL, d.PID, d.Version, &d.StartedAt
@@ -96,7 +101,7 @@ func (a *app) daemonResult(m *daemon.Manager, s daemon.Status, human func(w io.W
 // daemonRuns prints that the daemon runs, after a start.
 func (a *app) daemonRuns(ctx context.Context, m *daemon.Manager, d *daemon.Instance, how string) error {
 	s := daemon.Status{}
-	if a.json {
+	if a.json || d.Version != a.version {
 		var err error
 		if s, err = m.Status(ctx); err != nil {
 			return err
@@ -104,6 +109,7 @@ func (a *app) daemonRuns(ctx context.Context, m *daemon.Manager, d *daemon.Insta
 	}
 	return a.daemonResult(m, s, func(w io.Writer) {
 		fmt.Fprintf(w, "Ticketer is %s at %s (pid %d)\n", how, d.URL, d.PID)
+		a.versionHint(w, s)
 	})
 }
 
@@ -167,6 +173,7 @@ func (a *app) daemonStatus(ctx context.Context, m *daemon.Manager) error {
 		}
 		fmt.Fprintf(w, "At login:\t%s\nData:\t%s\nLog:\t%s\n", login, s.DataDir, s.LogPath)
 		_ = w.Flush() // to a buffer
+		a.versionHint(out, s)
 	})
 	if err != nil {
 		return err

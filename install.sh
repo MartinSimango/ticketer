@@ -9,13 +9,15 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Installs the ticketer program in ~/.ticketer/bin, or upgrades it.
+Installs the ticketer program in ~/.ticketer/bin, or upgrades it. A daemon that
+runs an older version is restarted.
 
 Usage: install.sh [options]
 
   --version <version>  install this version, such as 0.2.0, instead of the latest
   --binary <file>      install this program instead of downloading one
   --no-modify-path     don't add ~/.ticketer/bin to the PATH in your shell's settings
+  --no-restart         don't restart the daemon if it runs an older version
   -h, --help           show this help
 
 With curl, options go after "bash -s --":
@@ -126,6 +128,14 @@ add_to_path() {
   fi
 }
 
+# version_of prints the version of the program $1. Those before 0.7.0 don't know
+# --version.
+version_of() {
+  local version
+  version=$("$1" --version 2>/dev/null < /dev/null) || version=$("$1" version 2>/dev/null < /dev/null) || return 1
+  echo "$version"
+}
+
 # others warns about other programs called ticketer on the PATH.
 others() {
   local dir version seen=: IFS=:
@@ -134,7 +144,7 @@ others() {
     seen=$seen$dir:
     if [ -f "$dir/ticketer" ] && [ -x "$dir/ticketer" ] && ! [ "$dir/ticketer" -ef "$1" ]; then
       # It can be any program, so show only what looks like a version.
-      version=$("$dir/ticketer" version 2>/dev/null < /dev/null) || version=
+      version=$(version_of "$dir/ticketer") || version=
       [[ $version =~ ^[0-9A-Za-z.+-]{1,40}$ ]] || version=unknown
       echo
       echo "WARNING: another ticketer is on your PATH: $dir/ticketer (version $version)"
@@ -166,18 +176,58 @@ start_hint() {
   echo "Docs:      https://martinsimango.github.io/ticketer/"
 }
 
-# running tells what to do if the daemon still runs another version.
+# running prints the version of the daemon that runs, or nothing.
 running() {
-  local status version
-  status=$("$1" daemon status --json 2>/dev/null) || return 0
-  version=$(sed -nE 's/.*"version": ?"([^"]*)".*/\1/p' <<< "$status" | head -1)
-  if [ -n "$version" ] && [ "$version" != "$2" ]; then
-    echo "Ticketer $version is still running. To use the new one: ticketer daemon restart"
+  local status
+  status=$("$1" daemon status --json 2>/dev/null < /dev/null) || return 0
+  sed -nE 's/.*"version": ?"([^"]*)".*/\1/p' <<< "$status" | head -1
+}
+
+# upgrades reports whether version $2 is $1 or later. It is false if that can't
+# be told.
+upgrades() {
+  local i from to numbers='^v?([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})'
+  [[ $1 =~ $numbers ]] || return 1
+  from=("${BASH_REMATCH[@]:1}")
+  [[ $2 =~ $numbers ]] || return 1
+  to=("${BASH_REMATCH[@]:1}")
+  for i in 0 1 2; do
+    if [ "${to[$i]}" -ne "${from[$i]}" ]; then
+      [ "${to[$i]}" -gt "${from[$i]}" ]
+      return
+    fi
+  done
+}
+
+# restart makes a daemon that runs another version use the program $1, which has
+# version $2. $3 is no if it shouldn't. It never starts one that is stopped.
+restart() {
+  local before now
+  before=$(running "$1")
+  if [ -z "$before" ] || [ "$before" = "$2" ]; then return; fi
+  # An older program may not know the database of a newer one.
+  if [ "$3" = no ] || ! upgrades "$before" "$2"; then
+    echo "Ticketer $before is still running. To use $2: ticketer daemon restart"
+    return
+  fi
+  echo "Restarting Ticketer, since $before is still running"
+  if ! "$1" daemon restart > /dev/null < /dev/null; then # it says why on stderr
+    echo
+    echo "WARNING: Ticketer $2 is installed, but couldn't be restarted. To try again: ticketer daemon restart"
+    return
+  fi
+  now=$(running "$1")
+  if [ "$now" = "$2" ]; then
+    echo "Ticketer $now is running now"
+  else
+    echo
+    echo "WARNING: Ticketer ${now:-of an unknown version} is running, not $2: another copy of it starts at login."
+    echo "To start this one instead: ticketer daemon install"
   fi
 }
 
 main() {
-  local version="" binary="" modify_path=yes dir installed
+  local version="" binary="" modify_path=yes restart=yes dir installed
   while [ $# -gt 0 ]; do
     case $1 in
       --version | --binary)
@@ -186,6 +236,7 @@ main() {
         shift
         ;;
       --no-modify-path) modify_path=no ;;
+      --no-restart) restart=no ;;
       -h | --help)
         usage
         exit 0
@@ -216,13 +267,13 @@ main() {
   new=$dir/.ticketer.$$
   cp "$binary" "$new"
   chmod 755 "$new"
-  installed=$("$new" version) || fail "the program doesn't run on this computer. Nothing was installed"
+  installed=$(version_of "$new") || fail "the program doesn't run on this computer. Nothing was installed"
   mv -f "$new" "$dir/ticketer"
   new=
 
   echo "Installed Ticketer $installed in ~/.ticketer/bin"
   add_to_path "$modify_path"
-  running "$dir/ticketer" "$installed"
+  restart "$dir/ticketer" "$installed" "$restart"
   start_hint "$dir/ticketer"
   others "$dir/ticketer" # last, where it is seen
 }

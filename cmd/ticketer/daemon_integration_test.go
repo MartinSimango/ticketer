@@ -102,6 +102,20 @@ func TestDaemon_StartStatusStop(t *testing.T) {
 	assert.ErrorContains(t, err, testsupport.Refused)
 }
 
+func TestVersion(t *testing.T) {
+	i := newInstance(t)
+	assert.Equal(t, "v9.9.9-test\n", i.must("--version"))
+	assert.Equal(t, "Command:  v9.9.9-test\nDaemon:   not running\n", i.must("version"))
+	assert.NoDirExists(t, i.dir, "it writes nothing")
+
+	i.must("daemon", "start")
+	at := fmt.Sprintf("Command:  v9.9.9-test\nDaemon:   v9.9.9-test, at %s (pid %d)\n", i.base(), i.pid())
+	assert.Equal(t, at, i.must("version"))
+	other := newInstance(t)
+	assert.Equal(t, at, other.must("version", "--server", i.base()))
+	assert.Equal(t, "v9.9.9-test\n", i.must("--version"))
+}
+
 func TestDaemon_ConcurrentStarts(t *testing.T) {
 	i := newInstance(t)
 	var wg sync.WaitGroup

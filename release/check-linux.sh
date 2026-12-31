@@ -17,7 +17,7 @@ fail() {
 # others: in the containers, that all it needs is there. In the background, since
 # they take a while.
 others() {
-  local try="[ \"\$(ticketer version)\" = $version ] && ldd /usr/bin/ticketer-desktop > /tmp/needs && ! grep 'not found' /tmp/needs"
+  local try="[ \"\$(ticketer --version)\" = $version ] && ldd /usr/bin/ticketer-desktop > /tmp/needs && ! grep 'not found' /tmp/needs"
   local run=(docker run --rm -v "$PWD/dist:/dist:ro")
   "${run[@]}" debian:12 sh -ec "apt-get -qq update && apt-get -qq install -y /dist/ticketer-linux-$deb.deb >/dev/null && $try"
   "${run[@]}" fedora:43 sh -ec "dnf -q -y install /dist/ticketer-linux-$arch.rpm >/dev/null && $try"
@@ -29,7 +29,7 @@ others=$!
 sudo apt-get -qq update
 sudo apt-get -qq install -y desktop-file-utils xvfb imagemagick "./dist/ticketer-linux-$deb.deb" > /dev/null
 [ "$(command -v ticketer)" = /usr/bin/ticketer ] || fail "the ticketer command is $(command -v ticketer)"
-[ "$(ticketer version)" = "$version" ] || fail "the package has version $(ticketer version)"
+[ "$(ticketer --version)" = "$version" ] || fail "the package has version $(ticketer --version)"
 desktop-file-validate /usr/share/applications/Ticketer.desktop
 
 tmp=$(mktemp -d)

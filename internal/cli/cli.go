@@ -82,7 +82,11 @@ func (a *app) root() *cobra.Command {
 		Short:         "Ticketer: a local-first, AI-extensible Kanban ticketing system.",
 		SilenceErrors: true, // report prints them
 		SilenceUsage:  true,
+		Version:       a.version,
 	}
+	// Cobra prints the version for this flag, and would also add -v.
+	root.Flags().Bool("version", false, "print only this command's version, for scripts")
+	root.SetVersionTemplate("{{.Version}}\n")
 	root.SetIn(a.in)
 	root.SetOut(a.out)
 	root.SetErr(a.errOut)
@@ -118,15 +122,7 @@ func (a *app) root() *cobra.Command {
 			},
 		},
 		a.importCommand(),
-		&cobra.Command{
-			Use:   "version",
-			Short: "Print the version",
-			Args:  arguments(),
-			RunE: func(*cobra.Command, []string) error {
-				_, err := fmt.Fprintln(a.out, a.version)
-				return err
-			},
-		},
+		a.versionCommand(),
 		help,
 	)
 	root.InitDefaultCompletionCmd()
@@ -218,10 +214,8 @@ func (a *app) printsJSON(cmd *cobra.Command) *cobra.Command {
 // client returns a client for the server to use: the one from the flag, then
 // the environment, then the running daemon. It never starts one.
 func (a *app) client(cmd *cobra.Command) (*client.Client, error) {
-	address, source := os.Getenv(serverEnv), serverEnv
-	if cmd.Flags().Changed("server") {
-		address, source = a.server, "--server"
-	} else if address == "" {
+	address, source := a.chosenServer(cmd)
+	if source == "" {
 		dir, err := config.DataDir()
 		if err != nil {
 			return nil, err
@@ -230,6 +224,22 @@ func (a *app) client(cmd *cobra.Command) (*client.Client, error) {
 			return nil, err
 		}
 	}
+	return a.clientAt(address, source)
+}
+
+// chosenServer is the address to use instead of the local daemon's, and what
+// set it. Without one, source is empty.
+func (a *app) chosenServer(cmd *cobra.Command) (address, source string) {
+	if cmd.Flags().Changed("server") {
+		return a.server, "--server"
+	}
+	if address = os.Getenv(serverEnv); address != "" {
+		return address, serverEnv
+	}
+	return "", ""
+}
+
+func (a *app) clientAt(address, source string) (*client.Client, error) {
 	c, err := client.New(address, client.WithAnswers(func(answer []byte) { a.answer = answer }))
 	if err != nil {
 		return nil, &usageError{source + ": " + err.Error()}

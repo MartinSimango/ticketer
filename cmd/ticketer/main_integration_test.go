@@ -242,7 +242,7 @@ func TestCommands(t *testing.T) {
 		code     int
 		contains string
 	}{
-		{"version", []string{"version"}, 0, "v9.9.9-test"},
+		{"version", []string{"version"}, 0, "Command:  v9.9.9-test\nDaemon:   not running\n"},
 		{"help", []string{"help"}, 0, "Usage:"},
 		{"no command", nil, 2, "Usage:"},
 		{"unknown command", []string{"nope"}, 2, `unknown command "nope"`},

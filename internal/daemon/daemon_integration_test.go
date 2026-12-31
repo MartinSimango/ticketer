@@ -220,7 +220,13 @@ func TestManager_LaunchAgent(t *testing.T) {
 	s, err := m.Status(ctx)
 	require.NoError(t, err)
 	assert.True(t, s.Installed)
+	assert.False(t, s.OtherProgram)
 	assert.NotNil(t, s.Health)
+	another := *m
+	another.executable = os.Args[0]
+	s, err = another.Status(ctx)
+	require.NoError(t, err)
+	assert.True(t, s.OtherProgram)
 
 	_, started, err := m.Start(ctx)
 	require.NoError(t, err)

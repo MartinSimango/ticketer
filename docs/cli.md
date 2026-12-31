@@ -469,7 +469,12 @@ PowerShell. `ticketer completion zsh -h` says how to load it.
 
 ### `ticketer version`
 
-Print the version.
+Show the versions of this command and of the daemon. They differ if the daemon has been running since before an upgrade. For scripts, `--version` instead of a command prints only the version of this command.
+
+| Flag | Description |
+|------|-------------|
+| `--json` | Print JSON, as the API gives it, also for errors. |
+| `--server <address>` | Use the server at this address (default: `$TICKETER_SERVER`, or the local daemon). |
 
 ## Global Options
 

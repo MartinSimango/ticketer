@@ -161,6 +161,7 @@ Every change writes its event in the same transaction, so there is never one wit
 ## CLI
 
 - Commands get their client from `app.client` and call its typed methods. A new endpoint needs a method in `internal/client/client.go`; the generated client has it after `make generate`.
+- There is no separate program for the daemon. It always runs on the user's computer, as the user, and a second program would be one more version to install and keep in step. `ticketer version` shows the version of the command and that of the running daemon; `ticketer --version` prints only the first, and scripts rely on that. `versionHint` says what to do if they differ.
 - A client command never starts the daemon and never opens the database. If there is no daemon it exits with 4 and says how to start it.
 - Print through `app.table`, `details`, `say` or `print`. A command that doesn't use the API uses `result`. They give `--json` the API's answer byte for byte, and take control characters out of everything else. Anything that isn't the result goes to stderr.
 - Return errors, don't print them: `report` prints them and picks the exit code. 1 is an error, 2 a wrong command line (`usageError`), 3 `not_found`, 4 no daemon. `webhook test` prints its result and also returns an error if the receiver failed. Scripts rely on these.
@@ -240,7 +241,7 @@ Everything of a user is in `~/.ticketer`: the data directory and the config dire
 
 - **Moving the data of 0.1:** `daemon.MoveData` does it before a daemon or an import opens the database, with the old directory's lock. It only renames, and takes the database last, so `unmoved` is true until all is done and the next start goes on after a crash. A new file that belongs to the database has to be moved before it.
 - **Until then** `config.DataDir` gives the old directory, so commands reach a daemon of 0.1 that still runs. After it, the old directory in `TICKETER_DATA_DIR` leads to the new one, because programs from before the move still pass it on.
-- **`install.sh`** puts the program in `~/.ticketer/bin`. The docs site serves the one on `main`, which installs the latest release, so it must work with releases that exist already. Keep it working with bash 3.2, and test it with `make test-install`. `go install` can't include the web UI, so the docs don't offer it.
+- **`install.sh`** puts the program in `~/.ticketer/bin`. The docs site serves the one on `main`, which installs the latest release, so it must work with releases that exist already. Those before 0.7.0 don't know `ticketer --version`, so `version_of` also tries `version`. It restarts a daemon that runs an older version, but never starts one, nor puts an older version in place of a newer. Keep it working with bash 3.2, and test it with `make test-install`. `go install` can't include the web UI, so the docs don't offer it.
 
 ## Documentation
 

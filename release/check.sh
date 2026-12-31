@@ -79,7 +79,7 @@ try() {
   rm -rf "$tmp/home" "$tmp/data" "$tmp/config"
   mkdir "$tmp/home"
 
-  [ "$("${clean[@]}" "$1" version)" = "$version" ] || fail "$1 has another version than $version"
+  [ "$("${clean[@]}" "$1" --version)" = "$version" ] || fail "$1 has another version than $version"
   "${clean[@]}" "$1" serve > "$tmp/log" 2>&1 &
   pid=$!
   curl -fs --retry 40 --retry-delay 1 --retry-connrefused -o "$tmp/health" "$base/health" ||

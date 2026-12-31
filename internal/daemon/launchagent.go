@@ -151,13 +151,14 @@ func (m *Manager) installedAgent() (*launchAgent, error) {
 		return nil, err
 	}
 	dir, err := j.dataDir()
-	if err != nil || !sameDir(dir, m.dataDir) {
+	if err != nil || !samePath(dir, m.dataDir) {
 		return nil, err
 	}
 	return m.agent, nil
 }
 
-func sameDir(a, b string) bool {
+// samePath reports whether both lead to the same file or directory.
+func samePath(a, b string) bool {
 	if filepath.Clean(a) == filepath.Clean(b) {
 		return true
 	}
@@ -177,7 +178,7 @@ func (m *Manager) checkOwner() error {
 	if err != nil {
 		return err
 	}
-	if !sameDir(dir, m.dataDir) {
+	if !samePath(dir, m.dataDir) {
 		return fmt.Errorf("the LaunchAgent %s is for the data directory %s, not %s. Set TICKETER_DATA_DIR to that one to uninstall it",
 			m.agent.path(), dir, m.dataDir)
 	}
@@ -197,7 +198,7 @@ func (m *Manager) Install(ctx context.Context) (*Instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	if dir, err := (&job{env: env}).dataDir(); err != nil || !sameDir(dir, m.dataDir) {
+	if dir, err := (&job{env: env}).dataDir(); err != nil || !samePath(dir, m.dataDir) {
 		env["TICKETER_DATA_DIR"] = m.dataDir
 	}
 	unlock, err := m.lock(ctx)
