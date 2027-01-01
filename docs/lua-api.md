@@ -68,7 +68,7 @@ end)
 | `column.created`, `column.deleted` | `column` |
 | `column.updated` | `column`, `previous` |
 | `column.reordered` | `columns` |
-| `agent.started`, `agent.failed` | `ticket` (only its id), `started_by`, `model`, `effort` |
+| `agent.started`, `agent.failed` | `ticket` (only its id), `started_by`, `purpose` (`work` or `refine`), `model`, `effort` |
 | `questions.asked`, `questions.answered`, `spec.proposed`, `spec.approved` | `ticket` (only its id), `asked_by` |
 
 Besides `data`, an event has `id`, `type`, `timestamp`, `project` (its key),
@@ -322,13 +322,16 @@ end)
 | `ticket` | The ticket's id. Required |
 | `model`, `effort`, `permission_mode` | As for the command `claude`. Without them, the user's settings apply. `bypassPermissions` can't be chosen |
 | `worktree` | `true` gives the agent a copy of the code of its own |
+| `refine` | `true` starts an agent that only [refines](refine.md) the ticket. It can read, ask and propose a spec, and change nothing. It can't have a `worktree` or a `permission_mode` |
+| `graphify` | With `refine`, lets it query the graph of [graphify](refine.md#with-graphify), if the source has one |
 
 - It is not a way to run commands: it starts only `claude`, only in a
   [source](sources.md) of the ticket's project, and you can't choose what Claude is
-  told. That is always to work on the ticket.
+  told. That is always to work on the ticket, or to refine it.
 - It returns at once, with `id` and `ticket`. Whether the start worked comes later, as
   an event `agent.started` or `agent.failed`. Why it failed is on the ticket, for the
   user.
+- An agent can't start another one, also not by running your plugin's action over MCP.
 - It is refused while an agent is at work on the ticket, or three are on others.
 - One event starts one agent for a ticket, also if it is delivered again.
 - Check `event.origin`, as above. Otherwise an agent that moves a ticket starts the
@@ -345,8 +348,8 @@ ticketer.on("questions.answered", function(event)
 end)
 ```
 
-It is for the last agent that your plugin started on the ticket, and returns what
-`start` does, or `false` if there was none. If Claude doesn't have that session any
+It is for the last agent that was started on the ticket, if your plugin did that, and returns what
+`start` does, or `false` if somebody else started it. If Claude doesn't have that session any
 more, a new agent is started in the same way.
 
 ## The language

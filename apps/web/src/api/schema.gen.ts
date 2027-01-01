@@ -1174,6 +1174,7 @@ export interface components {
              * @example plugin:start-agent
              */
             started_by: string;
+            purpose: components["schemas"]["AgentPurpose"];
             /**
              * @description Whether it could be started. What the agent does after that isn't known here
              * @enum {string}
@@ -1203,11 +1204,17 @@ export interface components {
             error: string;
             created_at: components["schemas"]["Timestamp"];
         };
+        /**
+         * @description What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
+         * @enum {string}
+         */
+        AgentPurpose: "work" | "refine";
         /** @description Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders */
         AgentEventData: {
             /** @description The ticket's id */
             ticket: string;
             started_by: string;
+            purpose: components["schemas"]["AgentPurpose"];
             model: string;
             effort: string;
         };

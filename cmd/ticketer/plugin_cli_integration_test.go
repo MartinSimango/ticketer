@@ -57,11 +57,13 @@ const titlesPlugin = `
 func TestCLI_Plugins(t *testing.T) {
 	i := running(t)
 	assert.Regexp(t, `^NAME +STATE +FILE +ASKS FOR +ERROR
+refine +disabled +built-in/refine.lua +agents:start, tickets:read *
 start-agent +disabled +built-in/start-agent.lua +agents:start, tickets:read *\n$`, i.ok("plugin", "list"))
 	i.plugin("titles", titlesPlugin)
 	i.plugin("broken", "x = = 1")
 	assert.Regexp(t, `^NAME +STATE +FILE +ASKS FOR +ERROR
 broken +failed +plugins/broken.lua +nothing +plugins/broken.lua:1: syntax error near '='
+refine +disabled +built-in/refine.lua +agents:start, tickets:read *
 start-agent +disabled +built-in/start-agent.lua +agents:start, tickets:read *
 titles +disabled +plugins/titles.lua +tickets:read, tickets:write *\n$`, i.ok("plugin", "list"))
 
@@ -190,7 +192,7 @@ func TestCLI_Run(t *testing.T) {
 	code, _, errs = i.cli("", "run", script+"x")
 	assert.Equal(t, 1, code)
 	assert.Contains(t, errs, testsupport.NoFile)
-	assert.Equal(t, 1, strings.Count(i.api("/plugins"), `"name"`), "nothing of a script stays: only the built-in plugin is there")
+	assert.Equal(t, 2, strings.Count(i.api("/plugins"), `"name"`), "nothing of a script stays: only the built-in plugins are there")
 	for _, private := range []string{"Private title", "careful", "print(", "my script"} {
 		assert.NotContains(t, i.log(), private)
 	}

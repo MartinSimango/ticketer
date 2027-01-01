@@ -116,6 +116,14 @@ ticketer ticket move WEB-001 in_progress --position 0
 
 Answer what agents asked about a ticket, one question after the other, and approve the spec that they proposed or say what is wrong with it. Each answer is saved at once, and Ctrl+D stops. This needs a terminal.
 
+### `ticketer ticket refine <ticket>`
+
+Let Claude find out what a ticket needs. It reads the code, asks you what is unclear, and proposes a spec; it changes nothing. This does what comes next: it starts Claude, or asks you what waits for your answer. It needs the plugin refine, which comes with Ticketer: "ticketer plugin enable refine".
+
+| Flag | Description |
+|------|-------------|
+| `--discuss` | Open Claude's session in this terminal, to talk about the ticket. |
+
 ### `ticketer ticket delete <ticket>`
 
 Delete a ticket.

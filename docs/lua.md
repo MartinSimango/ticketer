@@ -10,8 +10,9 @@ are in [plugins/](plugins). A script that you only need now and then doesn't hav
 be a plugin: see [Running a script once](#running-a-script-once). If all you want is to
 run an action when something happens, write a [rule](automations.md) instead.
 
-One plugin comes with Ticketer, and is off until you enable it: [start-agent](start-agent.md)
-starts Claude Code when you move a ticket to In Progress.
+Two plugins come with Ticketer, and are off until you enable them. [refine](refine.md) lets Claude
+Code find out what a rough ticket needs, and [start-agent](start-agent.md) lets it work on a ticket
+that you move to In Progress.
 
 New to this? [Your First Plugin](first-plugin.md) goes step by step.
 

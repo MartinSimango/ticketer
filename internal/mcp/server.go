@@ -13,6 +13,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/MartinSimango/ticketer/internal/agents"
 	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/server/middleware"
@@ -87,7 +88,7 @@ func (t tool) handler(svc Services) sdk.ToolHandler {
 		if err != nil {
 			return failure(err.Error()), nil
 		}
-		out, err := t.run(events.WithOrigin(ctx, events.OriginMCP, 0), svc, args)
+		out, err := t.run(agents.AskedByAgent(events.WithOrigin(ctx, events.OriginMCP, 0)), svc, args)
 		if err != nil {
 			return failure(t.message(ctx, err)), nil
 		}

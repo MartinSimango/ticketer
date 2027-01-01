@@ -18,6 +18,9 @@ type AgentRun struct {
 	CreatedAt      string
 	PermissionMode string
 	Worktree       int64
+	Purpose        string
+	Graphify       int64
+	Round          int64
 }
 
 type AutomationRun struct {

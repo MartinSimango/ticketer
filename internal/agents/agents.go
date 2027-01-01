@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -64,7 +66,29 @@ type Request struct {
 	PermissionMode string `json:"permission_mode"`
 	// Worktree gives the agent a copy of the code of its own.
 	Worktree bool `json:"worktree"`
+	// Refine is for an agent that changes nothing. It reads the code, asks the
+	// user what is unclear, and proposes a spec for the ticket.
+	Refine bool `json:"refine"`
+	// Graphify lets such an agent query the source's graph, if it has one.
+	Graphify bool `json:"graphify"`
 }
+
+func (r Request) purpose() api.AgentPurpose {
+	if r.Refine {
+		return api.AgentRefine
+	}
+	return api.AgentWork
+}
+
+// name is that of the session.
+func (r Request) name() string {
+	if r.Refine {
+		return refineName(r.Ticket)
+	}
+	return r.Ticket
+}
+
+func refineName(ticket string) string { return ticket + " refine" }
 
 // Check finds mistakes in everything but the ticket.
 func (r Request) Check() error {
@@ -79,6 +103,10 @@ func (r Request) Check() error {
 		return errors.New("can't have the permission mode bypassPermissions: nobody watches this agent")
 	case r.PermissionMode != "" && !slices.Contains(PermissionModes, r.PermissionMode):
 		return fmt.Errorf("can't have the permission mode %q, only %s", r.PermissionMode, strings.Join(PermissionModes, ", "))
+	case r.Refine && (r.PermissionMode != "" || r.Worktree):
+		return errors.New("can't have a permission_mode or a worktree with refine: such an agent can only read")
+	case r.Graphify && !r.Refine:
+		return errors.New("can have graphify only with refine. Otherwise your repository's AGENTS.md or CLAUDE.md says what agents use")
 	}
 	return nil
 }
@@ -96,6 +124,11 @@ type Options struct {
 	Tickets *service.TicketService
 	Sources *service.SourceService
 	Columns *service.ColumnService
+	// Questions says what of a ticket waits for the user.
+	Questions *service.QuestionService
+	// DataDir is the data directory, with which an agent's MCP server finds this
+	// daemon.
+	DataDir string
 	// Program is the path of claude, or empty to look for it.
 	Program string
 }
@@ -119,6 +152,21 @@ type job struct {
 	// session goes on, if it isn't empty and still exists.
 	session string
 	until   time.Time // when to stop waiting for it to finish
+}
+
+type askedKey struct{}
+
+// AskedByAgent marks what an AI agent asks for. It can't start another agent,
+// also not with an action of a plugin: that costs the user money.
+func AskedByAgent(ctx context.Context) context.Context {
+	return context.WithValue(ctx, askedKey{}, true)
+}
+
+func check(ctx context.Context) error {
+	if ctx.Value(askedKey{}) != nil {
+		return service.NewError(service.CodeConflict, "an agent can't start another one. Ask the user to do it", nil)
+	}
+	return events.CheckDepth(ctx)
 }
 
 // NewStarter builds a Starter. Nothing is started before Start.
@@ -181,7 +229,7 @@ func (s *Starter) Request(ctx context.Context, cause Cause, r Request) (*api.Age
 	if err := r.Check(); err != nil {
 		return nil, service.NewValidationError(service.FieldError{Field: "agent", Message: "an agent " + err.Error()})
 	}
-	if err := events.CheckDepth(ctx); err != nil { // or how it went couldn't be recorded
+	if err := check(ctx); err != nil { // or how it went couldn't be recorded
 		return nil, err
 	}
 	ticket, err := s.opts.Tickets.Get(ctx, r.Ticket)
@@ -189,15 +237,15 @@ func (s *Starter) Request(ctx context.Context, cause Cause, r Request) (*api.Age
 		return nil, err
 	}
 	r.Ticket = ticket.Id
-	return s.request(ctx, cause, r, "")
+	return s.request(ctx, cause, r, "", 1)
 }
 
-// Resume lets the last agent that this origin started on a ticket go on, since
-// the user answered its questions. It returns as Request does, or nil if there
-// was no such agent. A session that is gone is replaced by a new one, started in
+// Resume lets the last agent that was started on a ticket go on, since the user
+// answered its questions. It returns as Request does, or nil if this origin
+// didn't start it. A session that is gone is replaced by a new one, started in
 // the same way.
 func (s *Starter) Resume(ctx context.Context, cause Cause, ticket string) (*api.AgentRun, error) {
-	if err := events.CheckDepth(ctx); err != nil {
+	if err := check(ctx); err != nil {
 		return nil, err
 	}
 	t, err := s.opts.Tickets.Get(ctx, ticket)
@@ -206,10 +254,10 @@ func (s *Starter) Resume(ctx context.Context, cause Cause, ticket string) (*api.
 	}
 	var last db.AgentRun
 	err = s.store.ReadTx(ctx, func(q *storage.Queries) (err error) {
-		last, err = q.FindStartedAgentRun(ctx, db.FindStartedAgentRunParams{TicketID: t.Id, StartedBy: cause.Origin})
+		last, err = q.FindStartedAgentRun(ctx, t.Id)
 		return err
 	})
-	if storage.IsNotFound(err) {
+	if storage.IsNotFound(err) || err == nil && last.StartedBy != cause.Origin {
 		return nil, nil
 	}
 	if err != nil {
@@ -217,12 +265,13 @@ func (s *Starter) Resume(ctx context.Context, cause Cause, ticket string) (*api.
 	}
 	return s.request(ctx, cause, Request{
 		Ticket: t.Id, Model: last.Model, Effort: last.Effort, PermissionMode: last.PermissionMode, Worktree: last.Worktree != 0,
-	}, last.Session)
+		Refine: last.Purpose == string(api.AgentRefine), Graphify: last.Graphify != 0,
+	}, last.Session, last.Round+1)
 }
 
 // request records a start, and puts it in the queue. session is the one to go on
 // with, or empty.
-func (s *Starter) request(ctx context.Context, cause Cause, r Request, session string) (_ *api.AgentRun, err error) {
+func (s *Starter) request(ctx context.Context, cause Cause, r Request, session string, round int64) (_ *api.AgentRun, err error) {
 	var run db.AgentRun
 	known := false
 	if err := s.store.Tx(ctx, func(q *storage.Queries) error {
@@ -234,7 +283,7 @@ func (s *Starter) request(ctx context.Context, cause Cause, r Request, session s
 		}
 		run, err = q.CreateAgentRun(ctx, db.CreateAgentRunParams{
 			TicketID: r.Ticket, StartedBy: cause.Origin, EventID: cause.Event, Model: r.Model, Effort: r.Effort,
-			PermissionMode: r.PermissionMode, Worktree: toInt(r.Worktree), CreatedAt: storage.Now(),
+			PermissionMode: r.PermissionMode, Worktree: toInt(r.Worktree), Purpose: string(r.purpose()), Graphify: toInt(r.Graphify), Round: round, CreatedAt: storage.Now(),
 		})
 		return err
 	}); err != nil {
@@ -290,13 +339,36 @@ func (s *Starter) start(ctx context.Context, j job) (folder, session string, err
 	if err := s.mayStart(ctx, claude, ticket.Id, j.session); err != nil {
 		return folder, "", err
 	}
+	if j.Refine && j.session == "" {
+		if err := s.nothingWaits(ctx, ticket.Id); err != nil {
+			return folder, "", err
+		}
+	}
 	if j.session != "" {
-		switch session, err = claude.resume(ctx, j.session, resumePrompt(ticket.Id)); {
+		prompt := resumePrompt(ticket.Id)
+		if j.Refine {
+			prompt = resumeRefinePrompt(ticket.Id, j.run.Round)
+		}
+		switch session, err = claude.resume(ctx, j.session, prompt); {
 		case err == nil:
 			return folder, session, nil
 		case !errors.Is(err, errGone):
 			return folder, "", err
 		}
+	}
+	if j.Refine {
+		_, err := os.Stat(filepath.Join(folder, "graphify-out", "graph.json"))
+		graph := j.Graphify && err == nil
+		ticketer, err := os.Executable()
+		if err != nil {
+			return folder, "", err
+		}
+		dataDir, err := filepath.Abs(s.opts.DataDir)
+		if err != nil {
+			return folder, "", err
+		}
+		session, err = claude.refine(ctx, folder, ticketer, dataDir, j.Request, graph, refinePrompt(ticket.Id, graph, j.run.Round))
+		return folder, session, err
 	}
 	columns, err := s.opts.Columns.List(ctx, ticket.ProjectId)
 	if err != nil {
@@ -304,6 +376,15 @@ func (s *Starter) start(ctx context.Context, j job) (folder, session string, err
 	}
 	session, err = claude.start(ctx, folder, j.Request, prompt(ticket.Id, folder, j.Worktree, columns))
 	return folder, session, err
+}
+
+// nothingWaits keeps a second agent from asking the same again.
+func (s *Starter) nothingWaits(ctx context.Context, ticket string) error {
+	waiting, err := s.opts.Questions.List(ctx, "", ticket, false)
+	if err == nil && len(waiting.Questions)+len(waiting.Specs) > 0 {
+		err = tell("something about this ticket waits for your answer already: `ticketer ticket answer %s`", ticket)
+	}
+	return err
 }
 
 // folder is where the code is that the ticket is about.
@@ -346,9 +427,19 @@ func (s *Starter) mayStart(ctx context.Context, claude claude, ticket, resume st
 	// A start that failed or was cut off may have started one all the same.
 	isIdle := func(id string) bool { return unfinished[id].Status == "idle" && time.Since(s.began[id]) > settling }
 	for id, session := range unfinished {
-		if session.Name == ticket && (id != resume || !isIdle(id)) {
-			return stillAtWork(id)
+		switch session.Name {
+		case ticket:
+			if id == resume && isIdle(id) {
+				continue
+			}
+		case refineName(ticket):
+			if isIdle(id) { // it did what it could, and changes nothing
+				continue
+			}
+		default:
+			continue
 		}
+		return stillAtWork(id)
 	}
 	active := map[string]bool{} // by session, as one that went on has several runs
 	for _, run := range started {
@@ -356,7 +447,7 @@ func (s *Starter) mayStart(ctx context.Context, claude claude, ticket, resume st
 			continue
 		}
 		idle := isIdle(run.Session)
-		if run.TicketID == ticket && (run.Session != resume || !idle) {
+		if run.TicketID == ticket && (!idle || run.Session != resume && run.Purpose != string(api.AgentRefine)) {
 			return stillAtWork(run.Session)
 		}
 		if !idle { // it waits for the user, and does nothing until then
@@ -403,7 +494,7 @@ func (s *Starter) finish(ctx context.Context, run db.AgentRun, folder, session s
 			return err
 		}
 		return events.Record(ctx, q, typ, p.Key, run.TicketID, api.AgentEventData{
-			Ticket: run.TicketID, StartedBy: run.StartedBy, Model: run.Model, Effort: run.Effort,
+			Ticket: run.TicketID, StartedBy: run.StartedBy, Purpose: api.AgentPurpose(run.Purpose), Model: run.Model, Effort: run.Effort,
 		})
 	})
 	log := slog.With("run", run.ID, "ticket", run.TicketID, "by", run.StartedBy)

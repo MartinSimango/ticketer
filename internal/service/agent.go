@@ -46,7 +46,7 @@ func (s *AgentService) List(ctx context.Context, project, ticket string) ([]api.
 // ToAgentRun is a stored run as the API shows it.
 func ToAgentRun(r db.AgentRun) api.AgentRun {
 	return api.AgentRun{
-		Id: strconv.FormatInt(r.ID, 10), Ticket: r.TicketID, StartedBy: r.StartedBy, Status: api.AgentRunStatus(r.Status),
+		Id: strconv.FormatInt(r.ID, 10), Ticket: r.TicketID, StartedBy: r.StartedBy, Purpose: api.AgentPurpose(r.Purpose), Status: api.AgentRunStatus(r.Status),
 		Model: r.Model, Effort: r.Effort, Folder: r.Folder, Session: r.Session, Error: r.Error, CreatedAt: r.CreatedAt,
 	}
 }

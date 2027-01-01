@@ -2032,7 +2032,7 @@ components:
 
     AgentRun:
       type: object
-      required: [id, ticket, started_by, status, model, effort, folder, session, error, created_at]
+      required: [id, ticket, started_by, purpose, status, model, effort, folder, session, error, created_at]
       properties:
         id:
           type: string
@@ -2044,6 +2044,8 @@ components:
           type: string
           description: The origin of the start, as in events
           example: plugin:start-agent
+        purpose:
+          $ref: "#/components/schemas/AgentPurpose"
         status:
           type: string
           description: Whether it could be started. What the agent does after that isn't known here
@@ -2071,16 +2073,24 @@ components:
         created_at:
           $ref: "#/components/schemas/Timestamp"
 
+    AgentPurpose:
+      type: string
+      description: What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
+      enum: [work, refine]
+      x-enum-varnames: [AgentWork, AgentRefine]
+
     AgentEventData:
       type: object
       description: Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders
-      required: [ticket, started_by, model, effort]
+      required: [ticket, started_by, purpose, model, effort]
       properties:
         ticket:
           type: string
           description: The ticket's id
         started_by:
           type: string
+        purpose:
+          $ref: "#/components/schemas/AgentPurpose"
         model:
           type: string
         effort:

@@ -329,7 +329,7 @@ var tools = []tool{
 		effect: adds,
 		params: []param{
 			ticketID("The ticket it is for"),
-			{name: "text", kind: text, required: true, description: "The spec, in Markdown: what to do and where, what has to be true when it is finished, and what was decided. Without a heading for the whole"},
+			{name: "text", kind: text, required: true, description: "The spec, in Markdown: what to do and where, what has to be true when it is finished, and what was decided. It goes below the heading \"## Spec\", so its own headings start with ###"},
 		},
 	}, func(ctx context.Context, svc Services, in struct {
 		idArg

@@ -101,7 +101,7 @@ func (a *app) ticketCommand() *cobra.Command {
 			ValidArgsFunction: completeArgs(a.completeTicket),
 			RunE:              a.showTicket,
 		},
-		create, update, move, a.answerCommand(), remove,
+		create, update, move, a.answerCommand(), a.refineCommand(), remove,
 	)
 	return ticket
 }
@@ -231,7 +231,11 @@ func agentText(runs []api.AgentRun) string {
 	switch r.Status {
 	case api.AgentRunStarted:
 		how := strings.Join(slices.DeleteFunc([]string{"Claude", r.Model, r.Effort}, func(s string) bool { return s == "" }), " ")
-		return fmt.Sprintf("claude attach %s (%s, started %s)", r.Session, how, localTime(r.CreatedAt))
+		did := "started"
+		if r.Purpose == api.AgentRefine {
+			did = "started to refine it"
+		}
+		return fmt.Sprintf("claude attach %s (%s, %s %s)", r.Session, how, did, localTime(r.CreatedAt))
 	case api.AgentRunFailed:
 		return fmt.Sprintf("not started (%s): %s", localTime(r.CreatedAt), r.Error)
 	}

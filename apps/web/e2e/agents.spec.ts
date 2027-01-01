@@ -8,7 +8,7 @@ test("shows which agent was started on a ticket, or why none was", async ({ page
   const { id } = await project.ticket({ title: "A", status: "in_progress" });
   await project.ticket({ title: "B", status: "todo" });
   let run: AgentRun = {
-    id: "1", ticket: id, started_by: "plugin:start-agent", status: "starting", model: "opus", effort: "high",
+    id: "1", ticket: id, started_by: "plugin:start-agent", purpose: "work", status: "starting", model: "opus", effort: "high",
     folder: "/code", session: "", error: "", created_at: "2026-05-01T10:00:00.000Z",
   };
   await page.route(/\/api\/v1\/agent-runs/, (route) => route.fulfill({ json: [run] }));

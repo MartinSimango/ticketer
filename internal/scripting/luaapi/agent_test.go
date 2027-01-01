@@ -68,7 +68,7 @@ func TestStartAgent(t *testing.T) {
 		end)`)
 		f.add("x")
 		synctest.Wait()
-		assert.Equal(t, []string{"plugin:a event=3 {Ticket:WEB-002 Model:opus Effort:max PermissionMode:plan Worktree:true}"}, f.agents.taken())
+		assert.Equal(t, []string{"plugin:a event=3 {Ticket:WEB-002 Model:opus Effort:max PermissionMode:plan Worktree:true Refine:false Graphify:false}"}, f.agents.taken())
 		assert.Equal(t, []any{map[string]any{"id": "9", "ticket": "WEB-002"}}, f.taken(), "nothing about folders")
 
 		s := f.run("b", []string{"tickets:read", "tickets:write"}, `ticketer.agent.start{ ticket = "WEB-001" }`)
@@ -79,6 +79,8 @@ func TestStartAgent(t *testing.T) {
 			`ticketer.agent.start{ ticket = "W", command = "sh" }`:                        `can't have the field "command"`,
 			`ticketer.agent.start{ ticket = "W", model = "-x" }`:                          `can't have the model`,
 			`ticketer.agent.start{ ticket = "W", permission_mode = "bypassPermissions" }`: "nobody watches",
+			`ticketer.agent.start{ ticket = "W", refine = true, worktree = true }`:        "can only read",
+			`ticketer.agent.start{ ticket = "W", graphify = true }`:                       "only with refine",
 		} {
 			assert.Contains(t, f.run("c", start, src).Error, want, src)
 		}
@@ -134,13 +136,13 @@ func TestStartAgentPlugin(t *testing.T) {
 		assert.Empty(t, to(me, "WEB-001", "todo"))
 		got := to(me, "WEB-001", "in_progress")
 		require.Len(t, got, 1)
-		assert.Contains(t, got[0], "{Ticket:WEB-001 Model: Effort: PermissionMode: Worktree:true}", "an effort that isn't set means the user's settings")
+		assert.Contains(t, got[0], "{Ticket:WEB-001 Model: Effort: PermissionMode: Worktree:true Refine:false Graphify:false}", "an effort that isn't set means the user's settings")
 		f.add("Second")
 		_, err = f.tickets.Update(me, "WEB-002", api.TicketUpdate{Effort: new(api.EffortHigh)})
 		require.NoError(t, err)
 		got = to(me, "WEB-002", "in_progress")
 		require.Len(t, got, 1)
-		assert.Contains(t, got[0], "{Ticket:WEB-002 Model:opus Effort:high PermissionMode: Worktree:true}")
+		assert.Contains(t, got[0], "{Ticket:WEB-002 Model:opus Effort:high PermissionMode: Worktree:true Refine:false Graphify:false}")
 		_, err = f.tickets.Move(me, "WEB-002", api.TicketMove{Status: "in_progress", Position: new(0)})
 		require.NoError(t, err)
 		synctest.Wait()
@@ -158,10 +160,10 @@ func TestStartAgentPlugin(t *testing.T) {
 		require.Empty(t, s.Error)
 		got = to(me, "WEB-001", "todo")
 		require.Len(t, got, 1)
-		assert.Contains(t, got[0], "Model:haiku Effort: PermissionMode:plan Worktree:false}")
+		assert.Contains(t, got[0], "Model:haiku Effort: PermissionMode:plan Worktree:false Refine:false Graphify:false}")
 		got = to(me, "WEB-002", "todo")
 		require.Len(t, got, 1)
-		assert.Contains(t, got[0], "Model: Effort: PermissionMode:auto Worktree:false}")
+		assert.Contains(t, got[0], "Model: Effort: PermissionMode:auto Worktree:false Refine:false Graphify:false}")
 
 		// An agent that asked something goes on after the answers.
 		questions := service.NewQuestionService(f.store)
@@ -215,5 +217,49 @@ func TestBuiltInPlugin_Replaced(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(fmt.Sprint(list), "start-agent"), "the built-in one isn't there twice")
 		require.Empty(t, f.enable("start-agent").Error)
 		assert.Equal(t, []any{"mine"}, f.taken())
+	})
+}
+
+// The plugin refine, which comes with Ticketer.
+func TestRefinePlugin(t *testing.T) {
+	bubble(t, func(t *testing.T, f *fixture) {
+		assert.Equal(t, scripting.StateDisabled, f.status("refine").State, "until the user wants it")
+		assert.Contains(t, f.enable("refine").Error, "config.lua has to say for which projects")
+		_, err := f.projects.Create(t.Context(), api.ProjectCreate{Key: "OTHER", Name: "Other"})
+		require.NoError(t, err)
+		other, err := f.tickets.Create(t.Context(), api.TicketCreate{Project: "OTHER", Title: "x"})
+		require.NoError(t, err)
+		f.write("config.lua", `return { refine = { projects = { "web" }, model = "sonnet", graphify = true } }`)
+		require.NoError(t, f.manager.Reload(t.Context()))
+		synctest.Wait()
+		s := f.status("refine")
+		require.Equal(t, scripting.StateRunning, s.State, s.Error)
+
+		action, err := f.actions.Find("refine.start")
+		require.NoError(t, err)
+		ticket, err := f.tickets.Get(t.Context(), "WEB-001")
+		require.NoError(t, err)
+		_, err = action.Run(t.Context(), *ticket, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"plugin:refine event= {Ticket:WEB-001 Model:sonnet Effort: PermissionMode: Worktree:false Refine:true Graphify:true}"}, f.agents.taken())
+		_, err = action.Run(t.Context(), *other, nil)
+		assert.ErrorContains(t, err, "doesn't name OTHER")
+		f.agents.fail = service.NewError(service.CodeConflict, "no", nil)
+		_, err = action.Run(t.Context(), *ticket, nil)
+		assert.ErrorContains(t, err, "no")
+		f.agents.fail = nil
+
+		questions := service.NewQuestionService(f.store)
+		for _, id := range []string{"WEB-001", other.Id} {
+			spec, err := questions.Propose(t.Context(), id, "x")
+			require.NoError(t, err)
+			_, err = questions.Reject(t.Context(), id, api.SpecReject{Spec: spec.Id, Feedback: "no"})
+			require.NoError(t, err)
+			synctest.Wait()
+		}
+		got := f.agents.taken()
+		require.Len(t, got, 1)
+		assert.Regexp(t, "^plugin:refine event=[0-9]+ resume WEB-001$", got[0])
+		assert.Empty(t, f.status("refine").Error)
 	})
 }

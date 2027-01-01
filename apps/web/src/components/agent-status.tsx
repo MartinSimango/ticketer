@@ -36,8 +36,9 @@ export function AgentStatus({ run }: { run: AgentRun }) {
       ) : (
         <>
           <p>
-            Claude was started{how.length > 0 && ` with ${how.join(", ")}`},{" "}
-            {when}
+            Claude was started
+            {run.purpose === "refine" && " to refine this"}
+            {how.length > 0 && ` with ${how.join(", ")}`}, {when}
           </p>
           <p className="text-muted-foreground">
             To see it:{" "}

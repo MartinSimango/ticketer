@@ -7,9 +7,11 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -39,7 +41,7 @@ echo "  claude attach ab12   open in this terminal"
 `), 0o755))
 	cfg := config.Config{Port: port, EventRetentionDays: 1, DataDir: t.TempDir(), ConfigDir: t.TempDir(), Claude: claude}
 	require.NoError(t, os.WriteFile(filepath.Join(cfg.ConfigDir, "config.lua"),
-		[]byte(`return { ["start-agent"] = { projects = { "WEB" }, low = { model = "haiku" } } }`), 0o600))
+		[]byte(`return { ["start-agent"] = { projects = { "WEB" }, low = { model = "haiku" } }, refine = { projects = { "WEB" } } }`), 0o600))
 
 	app := Wire(cfg, testsupport.NewStore(t), daemon.Instance{})
 	ctx, cancel := context.WithCancel(t.Context())
@@ -95,4 +97,32 @@ echo "  claude attach ab12   open in this terminal"
 	move("todo")
 	move("in_progress")
 	assert.Contains(t, last(api.AgentRunFailed).Error, "still at work on this ticket")
+
+	// Refining costs the user money too: an agent can't start it with the plugin's
+	// action, and the user can.
+	status, err = app.Plugins.Enable(ctx, "refine", []string{"agents:start", "tickets:read"})
+	require.NoError(t, err)
+	require.Equal(t, scripting.StateRunning, status.State, status.Error)
+	_, err = c.CreateTicket(ctx, api.TicketCreate{Project: "WEB", Title: "y"})
+	require.NoError(t, err)
+	agent, err := sdk.NewClient(&sdk.Implementation{Name: "agent"}, nil).Connect(ctx, &sdk.StreamableClientTransport{Endpoint: "http://" + l.Addr().String() + "/mcp"}, nil)
+	require.NoError(t, err)
+	defer func() { _ = agent.Close() }()
+	result, err := agent.CallTool(ctx, &sdk.CallToolParams{Name: "run_action", Arguments: map[string]any{"action": "refine.start", "id": "WEB-002"}})
+	require.NoError(t, err)
+	require.True(t, result.IsError)
+	assert.Contains(t, result.Content[0].(*sdk.TextContent).Text, "an agent can't start another one")
+	runs, err := c.ListAgentRuns(ctx, api.ListAgentRunsParams{Ticket: new("WEB-002")})
+	require.NoError(t, err)
+	assert.Empty(t, runs)
+
+	_, err = c.RunAction(ctx, "refine.start", api.ActionRun{Ticket: "WEB-002"})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		b, err := os.ReadFile(called)
+		return err == nil && strings.Contains(string(b), "--name WEB-002 refine --restricted")
+	}, 20*time.Second, 5*time.Millisecond)
+	b, err = os.ReadFile(called)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"env":{"TICKETER_DATA_DIR":"`+cfg.DataDir+`"}`)
 }

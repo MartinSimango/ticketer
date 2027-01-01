@@ -1,9 +1,9 @@
 -- name: CreateAgentRun :one
-INSERT INTO agent_runs (ticket_id, started_by, event_id, status, model, effort, permission_mode, worktree, created_at)
-VALUES (?, ?, ?, 'starting', ?, ?, ?, ?, ?) RETURNING *;
+INSERT INTO agent_runs (ticket_id, started_by, event_id, status, model, effort, permission_mode, worktree, purpose, graphify, round, created_at)
+VALUES (?, ?, ?, 'starting', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
 
 -- name: FindStartedAgentRun :one
-SELECT * FROM agent_runs WHERE ticket_id = ? AND started_by = ? AND status = 'started' ORDER BY id DESC LIMIT 1;
+SELECT * FROM agent_runs WHERE ticket_id = ? AND status = 'started' ORDER BY id DESC LIMIT 1;
 
 -- name: FindAgentRun :one
 SELECT * FROM agent_runs WHERE ticket_id = ? AND started_by = ? AND event_id = ? ORDER BY id LIMIT 1;

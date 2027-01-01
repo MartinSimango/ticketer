@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/scripting"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/service"
@@ -221,6 +222,30 @@ func blocks(t *testing.T, page string) []string {
 		out = append(out, m[1])
 	}
 	return out
+}
+
+// The rules in refine.md start the plugin for the tickets that they promise.
+func TestRefineRules(t *testing.T) {
+	code := blocks(t, "refine.md")
+	require.Len(t, code, 3)
+	for i, rule := range code[1:] {
+		bubble(t, func(t *testing.T, f *fixture) {
+			f.write("config.lua", code[0])
+			require.Empty(t, f.enable("refine").Error)
+			f.write("automations/refine.lua", rule)
+			require.Nil(t, f.enableRules("refine").Error)
+			create := func(origin string, labels ...string) []string {
+				ctx := events.WithOrigin(t.Context(), origin, 0)
+				_, err := f.tickets.Create(ctx, api.TicketCreate{Project: "WEB", Title: "x", Labels: &labels})
+				require.NoError(t, err)
+				synctest.Wait()
+				return f.agents.taken()
+			}
+			assert.Len(t, create(events.OriginAPI, "Rough"), 1)
+			assert.Len(t, create(events.OriginAPI), 1-i)
+			assert.Len(t, create(events.OriginMCP), 0)
+		})
+	}
 }
 
 // Someone who follows first-automation.md gets what it promises.

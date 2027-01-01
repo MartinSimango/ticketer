@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,7 +76,7 @@ func setup(t *testing.T) *fixture {
 	f.file("claude", standIn)
 	require.NoError(t, os.Chmod(filepath.Join(f.bin, "claude"), 0o755))
 	f.file("agents.json", "[]")
-	f.opts = agents.Options{Tickets: f.tickets, Sources: f.sources, Columns: service.NewColumnService(store), Program: filepath.Join(f.bin, "claude")}
+	f.opts = agents.Options{Tickets: f.tickets, Sources: f.sources, Columns: service.NewColumnService(store), Questions: service.NewQuestionService(store), DataDir: "/data of ada", Program: filepath.Join(f.bin, "claude")}
 	f.start()
 	t.Cleanup(func() { f.starter.Stop() })
 	return f
@@ -143,7 +144,7 @@ func TestStarter(t *testing.T) {
 	assert.NotEmpty(t, run.CreatedAt)
 	run.CreatedAt = ""
 	assert.Equal(t, api.AgentRun{
-		Id: "1", Ticket: "WEB-001", StartedBy: "plugin:x", Status: api.AgentRunStarted, Model: "opus", Effort: "high", Folder: f.code, Session: "s1",
+		Id: "1", Ticket: "WEB-001", StartedBy: "plugin:x", Purpose: api.AgentWork, Status: api.AgentRunStarted, Model: "opus", Effort: "high", Folder: f.code, Session: "s1",
 	}, run)
 
 	b, err := os.ReadFile(filepath.Join(f.bin, "call1"))
@@ -171,7 +172,7 @@ func TestStarter(t *testing.T) {
 	assert.Equal(t, []any{"WEB-001", "WEB", "plugin:x", 1}, []any{e.EntityId, *e.Project, e.Origin, e.Depth})
 	data, err := e.Data.AsAgentEventData()
 	require.NoError(t, err)
-	assert.Equal(t, api.AgentEventData{Ticket: "WEB-001", StartedBy: "plugin:x", Model: "opus", Effort: "high"}, data)
+	assert.Equal(t, api.AgentEventData{Ticket: "WEB-001", StartedBy: "plugin:x", Purpose: api.AgentWork, Model: "opus", Effort: "high"}, data)
 }
 
 // Two agents on one ticket would undo each other's work.
@@ -457,4 +458,86 @@ func TestStarter_ResumeGivesUp(t *testing.T) {
 	_, err := f.starter.Resume(t.Context(), agents.Cause{Origin: "plugin:x"}, "WEB-001")
 	require.NoError(t, err)
 	assert.Contains(t, f.last("WEB-001").Error, "still at work on this ticket. To see it: `claude attach s1`")
+}
+
+// An agent that refines can only read, whatever the user's settings allow.
+func TestStarter_Refine(t *testing.T) {
+	agents.Settle(t)
+	f := setup(t)
+	call := func(n int) []string {
+		b, err := os.ReadFile(filepath.Join(f.bin, fmt.Sprintf("call%d", n)))
+		require.NoError(t, err)
+		return strings.Split(string(b), "\n")
+	}
+	self, err := os.Executable()
+	require.NoError(t, err)
+	mcp := fmt.Sprintf(`{"mcpServers":{"ticketer":{"command":%q,"args":["mcp"],"env":{"TICKETER_DATA_DIR":"/data of ada"}}}}`, self)
+	want := func(tools string, allowed ...string) []string {
+		return slices.Concat([]string{
+			f.code, "--bg", "--name", "WEB-001 refine", "--model", "haiku",
+			"--restricted", "--strict-mcp-config", "--mcp-config", mcp, "--permission-mode", "dontAsk", "--tools", tools, "--allowedTools",
+		}, allowed, []string{
+			"mcp__ticketer__get_ticket", "mcp__ticketer__search_tickets", "mcp__ticketer__list_questions", "mcp__ticketer__ask_questions", "mcp__ticketer__propose_spec", "--",
+		})
+	}
+	refine := agents.Request{Ticket: "WEB-001", Model: "haiku", Refine: true, Graphify: true}
+	assert.Equal(t, api.AgentRefine, f.try(refine).Purpose)
+	got := call(1)
+	assert.Equal(t, want("Read,Grep,Glob"), got[:len(want(""))], "the source has no graph")
+	text := strings.Join(got, "\n")
+	assert.NotContains(t, text, "graphify")
+	assert.NotContains(t, text, "Secret title")
+	assert.Contains(t, text, "ask with ask_questions")
+
+	require.NoError(t, os.Mkdir(filepath.Join(f.code, "graphify-out"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(f.code, "graphify-out", "graph.json"), []byte("{}"), 0o644))
+	f.try(refine)
+	got = call(2)
+	assert.Equal(t, want("Read,Grep,Glob,Bash", "Bash(graphify query *)"), got[:len(want("", ""))])
+	assert.Contains(t, strings.Join(got, "\n"), "graphify query")
+	refine.Graphify = false
+	f.try(refine)
+	assert.NotContains(t, strings.Join(call(3), "\n"), "graphify")
+
+	// It goes on twice, and is to come to an end the second time.
+	for _, more := range []string{"ask with ask_questions", "Don't ask anything more"} {
+		f.listed(map[string]any{"id": f.last("WEB-001").Session, "sessionId": "long", "name": "WEB-001 refine", "state": "working", "status": "idle", "cwd": f.code})
+		_, err := f.starter.Resume(t.Context(), agents.Cause{Origin: "plugin:x"}, "WEB-001")
+		require.NoError(t, err)
+		run := f.last("WEB-001")
+		require.Equal(t, api.AgentRunStarted, run.Status, run.Error)
+		assert.Equal(t, api.AgentRefine, run.Purpose)
+		got := strings.Join(call(f.calls()), "\n")
+		assert.Contains(t, got, "--resume\nlong\n--\n")
+		assert.Contains(t, got, more)
+	}
+
+	session := f.last("WEB-001").Session
+
+	// While something waits for the user, another one would only ask the same.
+	_, err = f.opts.Questions.Propose(t.Context(), "WEB-001", "Do it")
+	require.NoError(t, err)
+	assert.Contains(t, f.try(refine).Error, "`ticketer ticket answer WEB-001`")
+
+	// One that waits doesn't keep an agent from the work; one that reads does.
+	refining := map[string]any{"id": session, "name": "WEB-001 refine", "state": "working", "status": "busy"}
+	f.listed(refining)
+	assert.Contains(t, f.try(agents.Request{Ticket: "WEB-001"}).Error, "still at work")
+	refining["status"] = "idle"
+	f.listed(refining)
+	assert.Equal(t, api.AgentRunStarted, f.try(agents.Request{Ticket: "WEB-001"}).Status)
+	f.listed()
+	gone, err := f.starter.Resume(t.Context(), agents.Cause{Origin: "plugin:refine"}, "WEB-001")
+	require.NoError(t, err)
+	assert.Nil(t, gone, "the last agent isn't one of that plugin")
+}
+
+func TestStarter_NotForAgents(t *testing.T) {
+	f := setup(t)
+	ctx := agents.AskedByAgent(t.Context())
+	_, err := f.starter.Request(ctx, agents.Cause{Origin: "plugin:x"}, agents.Request{Ticket: "WEB-001", Refine: true})
+	assert.ErrorContains(t, err, "an agent can't start another one")
+	_, err = f.starter.Resume(ctx, agents.Cause{Origin: "plugin:x"}, "WEB-001")
+	assert.ErrorContains(t, err, "an agent can't start another one")
+	assert.Zero(t, f.calls())
 }

@@ -13,6 +13,12 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AgentPurpose.
+const (
+	AgentRefine AgentPurpose = "refine"
+	AgentWork   AgentPurpose = "work"
+)
+
 // Defines values for AgentRunStatus.
 const (
 	AgentRunFailed   AgentRunStatus = "failed"
@@ -141,13 +147,19 @@ type ActionRun struct {
 
 // AgentEventData Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders
 type AgentEventData struct {
-	Effort    string `json:"effort"`
-	Model     string `json:"model"`
-	StartedBy string `json:"started_by"`
+	Effort string `json:"effort"`
+	Model  string `json:"model"`
+
+	// Purpose What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
+	Purpose   AgentPurpose `json:"purpose"`
+	StartedBy string       `json:"started_by"`
 
 	// Ticket The ticket's id
 	Ticket string `json:"ticket"`
 }
+
+// AgentPurpose What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
+type AgentPurpose string
 
 // AgentRun defines model for AgentRun.
 type AgentRun struct {
@@ -166,6 +178,9 @@ type AgentRun struct {
 
 	// Model Empty for the user's own setting
 	Model string `json:"model"`
+
+	// Purpose What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
+	Purpose AgentPurpose `json:"purpose"`
 
 	// Session Claude's id of the session, for `claude attach`. Empty unless it was started
 	Session string `json:"session"`

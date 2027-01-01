@@ -75,7 +75,9 @@ func TestAgentText(t *testing.T) {
 	assert.Empty(t, agentText(nil))
 	run := api.AgentRun{Status: api.AgentRunStarted, Session: "ab12", Model: "opus", Effort: "high", CreatedAt: "2026-01-02T03:04:05.000Z"}
 	assert.Equal(t, "claude attach ab12 (Claude opus high, started "+localTime(run.CreatedAt)+")", agentText([]api.AgentRun{run}))
-	run.Model, run.Effort = "", ""
+	run.Purpose = api.AgentRefine
+	assert.Contains(t, agentText([]api.AgentRun{run}), "(Claude opus high, started to refine it ")
+	run.Model, run.Effort, run.Purpose = "", "", api.AgentWork
 	assert.Contains(t, agentText([]api.AgentRun{run}), "(Claude, started ")
 	run.Status, run.Error = api.AgentRunFailed, "claude says: no"
 	assert.Equal(t, "not started ("+localTime(run.CreatedAt)+"): claude says: no", agentText([]api.AgentRun{run}))

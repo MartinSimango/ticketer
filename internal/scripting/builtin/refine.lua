@@ -1,0 +1,47 @@
+-- Lets Claude Code refine rough tickets: it reads the code, asks you what is
+-- unclear, and proposes a spec. It changes nothing.
+--
+-- It comes with Ticketer, and does nothing until you enable it:
+--   ticketer plugin enable refine
+-- Then `ticketer ticket refine WEB-001` starts it, or a rule that runs the action
+-- refine.start. https://martinsimango.github.io/ticketer/refine/ describes both,
+-- and the settings in config.lua.
+ticketer.plugin{
+  name = "refine",
+  permissions = { "tickets:read", "agents:start" },
+}
+
+local config = ticketer.config
+
+-- The user has to name the projects, so that it never starts agents for all of them.
+assert(type(config.projects) == "table" and #config.projects > 0,
+  'config.lua has to say for which projects, as in return { refine = { projects = { "WEB" } } }')
+local projects = {}
+for _, key in ipairs(config.projects) do
+  projects[string.upper(key)] = true
+end
+
+ticketer.action.register("refine.start", function(ticket)
+  local project = string.match(ticket.id, "^(.+)%-%d+$")
+  if not projects[project] then
+    return nil, "config.lua doesn't name " .. project .. " among the projects of refine"
+  end
+  return ticketer.agent.start{
+    ticket = ticket.id,
+    refine = true,
+    graphify = config.graphify == true,
+    model = config.model,
+    effort = config.effort,
+  }
+end)
+
+-- The user answered, or said what is wrong with the spec. If the last agent on the
+-- ticket was ours, it goes on.
+ticketer.on("questions.answered", function(event)
+  if projects[event.project] then
+    local started, err = ticketer.agent.resume(event.entity_id) -- false if it wasn't
+    if started == nil then
+      error(err)
+    end
+  end
+end)
