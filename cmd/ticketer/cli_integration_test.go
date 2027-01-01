@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -130,6 +131,45 @@ WEB-002  todo    high      bug   Two
 }
 
 // With --json, every command prints what the API answers.
+func TestCLI_Sources(t *testing.T) {
+	i := running(t)
+	i.ok("project", "create", "WEB", "Web")
+	var none []object
+	assert.Equal(t, "[]\n", i.json(&none, "source", "list", "WEB"))
+	here, err := os.Getwd() // the command resolves paths, as the daemon runs in another folder
+	require.NoError(t, err)
+	name := filepath.Base(here)
+	assert.Equal(t, "Added source "+name+": "+here+"\n", i.ok("source", "add", "WEB", "."))
+	assert.Equal(t, "Added source shop: "+filepath.Dir(here)+"\n", i.ok("source", "add", "WEB", "..", "--name", "Shop", "--git", "git@x.org:a/b.git"))
+	table := i.ok("source", "list", "WEB")
+	assert.Contains(t, table, "SOURCE ")
+	assert.Regexp(t, "shop +Shop +"+regexp.QuoteMeta(filepath.Dir(here))+" +git@x.org:a/b.git\n", table)
+	assert.Equal(t, "Updated source shop: "+here+"\n", i.ok("source", "update", "WEB", "shop", "--path", ".", "--git", ""))
+
+	i.ok("ticket", "create", "WEB", "One", "--source", "shop")
+	assert.Contains(t, i.ok("ticket", "show", "WEB-001"), "Source:    shop\n")
+	_, complete, _ := i.cli("", "__complete", "ticket", "update", "WEB-001", "--source", "sh")
+	assert.Contains(t, complete, "shop\tShop\n")
+
+	var deleted object
+	i.json(&deleted, "source", "delete", "WEB", "shop", "--yes")
+	assert.Equal(t, "shop", deleted["slug"])
+	assert.NotContains(t, i.ok("ticket", "show", "WEB-001"), "Source:")
+	assert.Equal(t, "Forgot source "+name+": "+here+"\n", i.ok("source", "delete", "WEB", name, "-y"))
+
+	for want, args := range map[int][]string{
+		1: {"source", "add", "WEB", "./no/such/folder"},
+		2: {"source", "update", "WEB", "shop"},
+		3: {"source", "delete", "WEB", "shop", "--yes"},
+	} {
+		code, out, errs := i.cli("", args...)
+		assert.Equal(t, want, code, errs)
+		assert.Empty(t, out)
+		assert.NotEmpty(t, errs)
+	}
+	assert.DirExists(t, here)
+}
+
 func TestCLI_JSON(t *testing.T) {
 	i := running(t)
 	var one object

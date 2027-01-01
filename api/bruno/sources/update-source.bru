@@ -1,0 +1,17 @@
+meta {
+  name: Update Source
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/projects/DEMO/sources/shop
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "git_url": ""
+  }
+}

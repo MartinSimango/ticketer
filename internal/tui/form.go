@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -22,11 +23,12 @@ const (
 	effortField
 	assigneeField
 	labelsField
+	sourceField // only shows if there is something to choose
 	fieldCount
 )
 
 var (
-	fieldNames = [fieldCount]string{"Title", "Description", "Type", "Status", "Priority", "Effort", "Assignee", "Labels"}
+	fieldNames = [fieldCount]string{"Title", "Description", "Type", "Status", "Priority", "Effort", "Assignee", "Labels", "Source"}
 	types      = []api.TicketType{api.Story, api.Task, api.Bug, api.Epic}
 	priorities = []api.TicketPriority{api.Low, api.Medium, api.High, api.Urgent}
 	efforts    = []api.TicketEffort{api.EffortNone, api.EffortLow, api.EffortMedium, api.EffortHigh}
@@ -53,6 +55,8 @@ type form struct {
 	status      string // slug of the column
 	priority    api.TicketPriority
 	effort      api.TicketEffort
+	source      string // slug, or empty
+	count       field  // how many of the fields show
 
 	// The text and options before any typing. The inputs drop some
 	// characters, so this can differ from the ticket.
@@ -81,7 +85,10 @@ func (m *model) openForm(t api.Ticket, base *api.Ticket) tea.Cmd {
 	f := &form{
 		project: m.project.Key, base: base,
 		inputs: map[field]*textinput.Model{}, description: textarea.New(),
-		kind: t.Type, status: t.Status, priority: t.Priority, effort: t.Effort,
+		kind: t.Type, status: t.Status, priority: t.Priority, effort: t.Effort, source: t.Source, count: sourceField,
+	}
+	if len(m.sources) > 1 || t.Source != "" {
+		f.count = fieldCount
 	}
 	for name, text := range map[field]string{
 		titleField: t.Title, assigneeField: t.Assignee, labelsField: strings.Join(t.Labels, ", "),
@@ -130,6 +137,8 @@ func (f *form) value(i field) string {
 		return string(f.priority)
 	case effortField:
 		return string(f.effort)
+	case sourceField:
+		return f.source
 	}
 	return f.inputs[i].Value()
 }
@@ -160,7 +169,7 @@ func (f *form) refresh(tickets []api.Ticket) {
 }
 
 func (f *form) focusOn(i field) tea.Cmd {
-	f.focus = (i + fieldCount) % fieldCount
+	f.focus = (i + f.count) % f.count
 	f.description.Blur()
 	for _, in := range f.inputs {
 		in.Blur()
@@ -225,7 +234,7 @@ func (m *model) formKey(msg tea.KeyPressMsg) tea.Cmd {
 			return f.focusOn(f.focus + 1)
 		}
 	case "enter":
-		if f.focus == labelsField {
+		if f.focus == f.count-1 {
 			return m.save()
 		}
 		if !onDescription {
@@ -252,6 +261,13 @@ func (m *model) formKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		case effortField:
 			f.effort = cycle(efforts, f.effort, by)
+			return nil
+		case sourceField:
+			slugs := []string{""}
+			for _, s := range m.sources {
+				slugs = append(slugs, s.Slug)
+			}
+			f.source = cycle(slugs, f.source, by)
 			return nil
 		}
 	}
@@ -284,13 +300,16 @@ func (m *model) save() tea.Cmd {
 	f.saving = true
 	title, description, assignee := f.value(titleField), f.value(descriptionField), f.value(assigneeField)
 	labels := strings.Split(f.value(labelsField), ",") // the API tidies them
-	kind, status, priority, effort := f.kind, f.status, f.priority, f.effort
+	kind, status, priority, effort, source := f.kind, f.status, f.priority, f.effort, f.source
 	ctx, c := m.ctx, m.api
 
 	if f.base == nil {
 		in := api.TicketCreate{
 			Project: f.project, Title: title, Description: &description, Type: &kind, Status: &status,
 			Priority: &priority, Effort: &effort, Assignee: &assignee, Labels: &labels,
+		}
+		if f.count > sourceField {
+			in.Source = &source
 		}
 		return m.write(func() tea.Msg {
 			t, err := c.CreateTicket(ctx, in)
@@ -308,6 +327,7 @@ func (m *model) save() tea.Cmd {
 		effortField:      func() { in.Effort = &effort },
 		assigneeField:    func() { in.Assignee = &assignee },
 		labelsField:      func() { in.Labels = &labels },
+		sourceField:      func() { in.Source = &source },
 	} {
 		if f.changed(i) {
 			set()
@@ -340,7 +360,7 @@ func (m *model) layoutForm() {
 	f.description.SetWidth(width)
 	_ = f.description.View() // SetHeight scrolls in the text as it was last drawn
 	lines := len(m.wrap(f.description.Value(), width)) + 1
-	f.description.SetHeight(max(1, min(max(lines, minDescription), height-int(fieldCount))))
+	f.description.SetHeight(max(1, min(max(lines, minDescription), height-int(f.count))))
 	at := 1 + int(f.focus)
 	switch {
 	case f.focus > descriptionField:
@@ -350,7 +370,7 @@ func (m *model) layoutForm() {
 			at += c.Y
 		}
 	}
-	f.first = scrollTo(f.first, at, height, int(fieldCount)+f.description.Height())
+	f.first = scrollTo(f.first, at, height, int(f.count)+f.description.Height())
 }
 
 // formLines draws the form, and says where the cursor is.
@@ -360,7 +380,7 @@ func (m *model) formLines(width, height int) ([]string, *tea.Cursor) {
 	width = max(1, width-names-1)
 	lines := []string{""}
 	var cursor *tea.Cursor
-	for i := range fieldCount {
+	for i := range f.count {
 		name, style := span{"  " + fieldNames[i], m.style.muted}, m.style.plain
 		if i == f.focus {
 			name, style = span{"› " + fieldNames[i], m.style.accent}, m.style.bold
@@ -381,6 +401,8 @@ func (m *model) formLines(width, height int) ([]string, *tea.Cursor) {
 			values = []string{"‹ " + string(f.priority) + " ›"}
 		case effortField:
 			values = []string{"‹ " + string(f.effort) + " ›"}
+		case sourceField:
+			values = []string{"‹ " + cmp.Or(m.source(f.source), "none") + " ›"}
 		default:
 			values = []string{f.value(i)}
 			if focused {
@@ -393,7 +415,7 @@ func (m *model) formLines(width, height int) ([]string, *tea.Cursor) {
 			cursor.X += names
 			cursor.Y += len(lines) - f.first
 		}
-		if i != typeField && i != statusField && i != priorityField && i != effortField {
+		if !slices.Contains([]field{typeField, statusField, priorityField, effortField, sourceField}, i) {
 			style = m.style.plain
 		}
 		for y, value := range values {

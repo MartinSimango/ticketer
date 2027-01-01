@@ -4,6 +4,7 @@ type Schemas = components["schemas"];
 
 export type Project = Schemas["Project"];
 export type Column = Schemas["Column"];
+export type Source = Schemas["Source"];
 export type Ticket = Schemas["Ticket"];
 export type Priority = Schemas["TicketPriority"];
 export type Effort = Schemas["TicketEffort"];

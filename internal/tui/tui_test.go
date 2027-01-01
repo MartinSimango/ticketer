@@ -49,6 +49,7 @@ func newUI(t *testing.T) *ui {
 	routes := handler.NewHandler(handler.Services{
 		Projects: service.NewProjectService(s),
 		Columns:  service.NewColumnService(s),
+		Sources:  service.NewSourceService(s),
 		Tickets:  service.NewTicketService(s),
 		Events:   service.NewEventService(s),
 	}, s).Routes()

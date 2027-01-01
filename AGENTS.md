@@ -71,6 +71,7 @@ src-tauri/          the desktop app: a window for the daemon's page, with `ticke
 ## Conventions
 
 - A project is the board. Each project has its own columns, and a ticket's `status` is its column's slug.
+- **Sources** say where an agent works, so only a person changes them: `mcp.Services` has only their `List`. They are settings, so changes to them make no events, and a folder never gets into one: webhooks would send it on. A Git address with a password or token is refused, and errors don't quote it.
 - Errors are `{code, message, fields?}`. Services return `*service.Error`; handlers pass it to `h.fail`. Internal errors are logged, never shown.
 - Writes go through `store.Tx`, and several reads that must agree through `store.ReadTx`. Inside one, use only the queries it hands you.
 - Services return the generated `api` types, so HTTP, MCP and Lua share one shape. Fields missing from a PATCH are nil pointers and stay unchanged.

@@ -40,6 +40,7 @@ type ticket struct {
 	UpdatedAt   string   `json:"updated_at"`
 	// What the first server didn't have comes last, and only if it is set.
 	Effort string `json:"effort,omitempty"`
+	Source string `json:"source,omitempty"`
 }
 
 func toTicket(t api.Ticket) ticket {
@@ -50,7 +51,7 @@ func toTicket(t api.Ticket) ticket {
 	return ticket{
 		ID: t.Id, ProjectID: t.ProjectId, Title: t.Title, Description: &t.Description,
 		Type: string(t.Type), Status: t.Status, Priority: string(t.Priority), Assignee: t.Assignee,
-		Labels: t.Labels, Position: t.Position, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Effort: effort,
+		Labels: t.Labels, Position: t.Position, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Effort: effort, Source: t.Source,
 	}
 }
 

@@ -16,6 +16,7 @@ import {
   PRIORITY_LABELS,
   TYPE_LABELS,
   type Column,
+  type Source,
   type Ticket,
 } from "@/lib/types";
 
@@ -26,6 +27,7 @@ const FIELDS = [
   "status",
   "priority",
   "effort",
+  "source",
   "assignee",
   "labels",
 ] as const;
@@ -54,6 +56,7 @@ export function TicketDialog({
   initial,
   current,
   columns,
+  sources,
   onClose,
   onCreate,
   onUpdate,
@@ -65,6 +68,7 @@ export function TicketDialog({
   initial: TicketFields;
   current?: Ticket;
   columns: Column[];
+  sources: Source[];
   onClose: () => void;
   onCreate: (fields: TicketFields) => Promise<unknown>;
   onUpdate: (id: string, changes: Partial<TicketFields>) => Promise<unknown>;
@@ -86,6 +90,9 @@ export function TicketDialog({
   );
   // While busy, it may be this dialog that changes or deletes it.
   const isDeleted = id !== undefined && !current && !busy;
+
+  // With one source, every ticket is about that.
+  const hasChoice = sources.length > 1 || draft.source !== "";
 
   function edit(changes: Partial<TicketFields>) {
     const fields = Object.keys(changes) as (keyof TicketFields)[];
@@ -217,7 +224,18 @@ export function TicketDialog({
           onChange={(status) => edit({ status })}
           options={columns.map((c) => ({ value: c.slug, label: c.name }))}
         />
-        <Field className="col-span-2">
+        {hasChoice && (
+          <SelectField
+            label="Source"
+            value={draft.source}
+            onChange={(source) => edit({ source })}
+            options={[
+              { value: "", label: "Not set" },
+              ...sources.map((s) => ({ value: s.slug, label: s.name })),
+            ]}
+          />
+        )}
+        <Field className={hasChoice ? undefined : "col-span-2"}>
           <FieldLabel>Assignee</FieldLabel>
           <Input
             value={draft.assignee}

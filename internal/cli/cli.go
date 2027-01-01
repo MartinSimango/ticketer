@@ -100,7 +100,7 @@ func (a *app) root() *cobra.Command {
 	}
 	root.SetHelpCommand(help)
 	root.AddCommand(
-		a.ticketCommand(), a.projectCommand(), a.columnCommand(), a.labelCommand(), a.webhookCommand(), a.pluginCommand(), a.automationCommand(), a.runCommand(), a.tuiCommand(), a.openCommand(),
+		a.ticketCommand(), a.projectCommand(), a.columnCommand(), a.sourceCommand(), a.labelCommand(), a.webhookCommand(), a.pluginCommand(), a.automationCommand(), a.runCommand(), a.tuiCommand(), a.openCommand(),
 		a.daemonCommand(), a.linkCommand(),
 		&cobra.Command{
 			Use:   "serve",

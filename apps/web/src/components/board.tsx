@@ -7,7 +7,7 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
 } from "@dnd-kit/core";
-import { Columns3, ListFilter, Plus, Tags, X } from "lucide-react";
+import { Columns3, FolderCode, ListFilter, Plus, Tags, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -29,6 +29,7 @@ import { LabelGroups } from "./label-groups";
 import { NothingHere } from "./message";
 import { Page } from "./page";
 import { useProject } from "./project-layout";
+import { SourcesDialog } from "./sources-dialog";
 import type { CardMoves } from "./ticket-card";
 import { useTicketDialog } from "./use-ticket-dialog";
 
@@ -41,11 +42,12 @@ export function Board() {
   // A drag happens on the board as it was when it began: cards that others
   // move would make it miss.
   const [held, setHeld] = React.useState<typeof live | null>(null);
-  const { store, project, columns, tickets } = held ?? live;
+  const { store, project, columns, sources, tickets } = held ?? live;
   const { openNew, openEdit, dialog } = useTicketDialog();
   const [grouped, setGrouped] = React.useState(false);
   const [chosenLabel, setChosenLabel] = React.useState<string | null>(null);
   const [columnsOpen, setColumnsOpen] = React.useState(false);
+  const [sourcesOpen, setSourcesOpen] = React.useState(false);
   const [drop, setDrop] = React.useState<Drop | null>(null);
   const [moved, setMoved] = React.useState("");
 
@@ -194,6 +196,13 @@ export function Board() {
           >
             <Columns3 />
           </IconButton>
+          <IconButton
+            label="Manage sources"
+            variant="outline"
+            onClick={() => setSourcesOpen(true)}
+          >
+            <FolderCode />
+          </IconButton>
           <Button
             onClick={() => openNew((boardColumns[0] ?? columns[0])?.slug ?? "")}
           >
@@ -257,6 +266,12 @@ export function Board() {
         store={store}
         columns={columns}
         tickets={tickets}
+      />
+      <SourcesDialog
+        open={sourcesOpen}
+        onClose={() => setSourcesOpen(false)}
+        store={store}
+        sources={sources}
       />
     </Page>
   );

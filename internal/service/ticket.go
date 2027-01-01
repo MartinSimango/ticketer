@@ -57,7 +57,7 @@ func (s *TicketService) List(ctx context.Context, f TicketFilter) ([]api.Ticket,
 		}
 		out = make([]api.Ticket, len(rows))
 		for i, r := range rows {
-			out[i] = toTicket(r.Ticket, r.Status, labels[r.Ticket.ID])
+			out[i] = toTicket(r.Ticket, r.Status, r.Source, labels[r.Ticket.ID])
 		}
 		return nil
 	})
@@ -96,6 +96,9 @@ func (s *TicketService) Create(ctx context.Context, in api.TicketCreate) (*api.T
 		if err != nil {
 			return err
 		}
+		if t.SourceID, err = ticketSource(ctx, q, p.ID, deref(in.Source)); err != nil {
+			return err
+		}
 		if t.Number, err = q.NextTicketNumber(ctx, p.ID); err != nil {
 			return err
 		}
@@ -106,7 +109,7 @@ func (s *TicketService) Create(ctx context.Context, in api.TicketCreate) (*api.T
 		t.CreatedAt = storage.Now()
 		if err := q.CreateTicket(ctx, db.CreateTicketParams{
 			ID: t.ID, ProjectID: p.ID, Number: t.Number, ColumnID: c.ID,
-			Title: t.Title, Description: t.Description, Type: t.Type, Priority: t.Priority, Effort: t.Effort, Assignee: t.Assignee,
+			Title: t.Title, Description: t.Description, Type: t.Type, Priority: t.Priority, Effort: t.Effort, SourceID: t.SourceID, Assignee: t.Assignee,
 			Position: t.Position, CreatedAt: t.CreatedAt, UpdatedAt: t.CreatedAt,
 		}); err != nil {
 			return err
@@ -162,6 +165,13 @@ func updateFields(ctx context.Context, q *storage.Queries, project string, t db.
 		Effort:      ifChanged(before.Effort, api.TicketEffort(t.Effort)),
 		Assignee:    ifChanged(before.Assignee, t.Assignee),
 	}
+	if in.Source != nil && *in.Source != before.Source {
+		var err error
+		if t.SourceID, err = ticketSource(ctx, q, t.ProjectID, *in.Source); err != nil {
+			return nil, err
+		}
+		previous.Source = &before.Source
+	}
 	if in.Labels != nil {
 		if labels := NormalizeLabels(*in.Labels); !slices.Equal(labels, before.Labels) {
 			previous.Labels = &before.Labels
@@ -175,7 +185,7 @@ func updateFields(ctx context.Context, q *storage.Queries, project string, t db.
 	}
 	if err := q.UpdateTicket(ctx, db.UpdateTicketParams{
 		ID: t.ID, Title: t.Title, Description: t.Description, Type: t.Type,
-		Priority: t.Priority, Effort: t.Effort, Assignee: t.Assignee, UpdatedAt: storage.Now(),
+		Priority: t.Priority, Effort: t.Effort, SourceID: t.SourceID, Assignee: t.Assignee, UpdatedAt: storage.Now(),
 	}); err != nil {
 		return nil, err
 	}
@@ -378,7 +388,7 @@ func getTicket(ctx context.Context, q *storage.Queries, id string) (db.GetTicket
 	if err != nil {
 		return row, nil, err
 	}
-	t := toTicket(row.Ticket, row.Status, labels)
+	t := toTicket(row.Ticket, row.Status, row.Source, labels)
 	return row, &t, nil
 }
 
@@ -420,14 +430,14 @@ func NormalizeLabels(labels []string) []string {
 	return out
 }
 
-func toTicket(t db.Ticket, status string, labels []string) api.Ticket {
+func toTicket(t db.Ticket, status, source string, labels []string) api.Ticket {
 	if labels == nil {
 		labels = []string{} // [] in JSON, not null
 	}
 	return api.Ticket{
 		Id: t.ID, ProjectId: t.ProjectID, Title: t.Title, Description: t.Description,
 		Type: api.TicketType(t.Type), Status: status, Priority: api.TicketPriority(t.Priority), Effort: api.TicketEffort(t.Effort),
-		Assignee: t.Assignee, Labels: labels, Position: int(t.Position),
+		Source: source, Assignee: t.Assignee, Labels: labels, Position: int(t.Position),
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 }

@@ -32,6 +32,7 @@ func routes(t *testing.T, pluginTimeout time.Duration) (http.Handler, *testsuppo
 	return handler.NewHandler(handler.Services{
 		Projects:    service.NewProjectService(s),
 		Columns:     service.NewColumnService(s),
+		Sources:     service.NewSourceService(s),
 		Tickets:     service.NewTicketService(s),
 		Settings:    service.NewSettingsService(cfg),
 		Events:      service.NewEventService(s),
@@ -56,7 +57,7 @@ func TestEndpoints(t *testing.T) {
 		ticketer.automation{ name = "one", on = "ticket.created", when = { type = "bug" }, run = "ticket.update", config = { assignee = "ada" } }
 		ticketer.automation{ name = "two", on = "ticket.moved", when = { to = "done" }, run = "a.title" }`)
 	const P, C, T = "/api/v1/projects", "/api/v1/projects/WEB/columns", "/api/v1/tickets"
-	const S = "/api/v1/settings"
+	const S, O = "/api/v1/settings", "/api/v1/projects/WEB/sources"
 	const E = "/api/v1/events"
 	const W = "/api/v1/webhooks"
 	const L, A, R = "/api/v1/plugins", "/api/v1/actions", "/api/v1/scripts/run"
@@ -86,6 +87,20 @@ func TestEndpoints(t *testing.T) {
 
 		{"GET", C, "", 200, `[{"slug":"backlog","on_board":false},{"slug":"todo"},{"slug":"in_progress"},{"slug":"under_review"},{"slug":"done"}]`},
 		{"GET", P + "/NOPE/columns", "", 404, `{"code":"not_found"}`},
+
+		{"GET", O, "", 200, `[]`},
+		{"GET", P + "/NOPE/sources", "", 404, `{"code":"not_found"}`},
+		{"POST", O, `{"path":"/"}`, 400, `{"fields":[{"field":"name"}]}`},
+		{"POST", O, `{"path":"code"}`, 400, `{"code":"validation_failed","fields":[{"field":"path"}]}`},
+		{"POST", O, `{"path":"/","name":"All","git_url":"https://github.com/a/b"}`, 201, `{"slug":"all","name":"All","path":"/","git_url":"https://github.com/a/b","found":true}`},
+		{"POST", O, `{"path":"/","name":"all"}`, 409, `{"code":"conflict"}`},
+		{"PATCH", O + "/all", `{"name":"Everything","git_url":""}`, 200, `{"slug":"all","name":"Everything","git_url":""}`},
+		{"PATCH", O + "/all", `{"git_url":"https://a:b@x/y"}`, 400, `{"fields":[{"field":"git_url"}]}`},
+		{"PATCH", O + "/nope", `{}`, 404, `{"code":"not_found"}`},
+		{"GET", O, "", 200, `[{"slug":"all"}]`},
+		{"DELETE", O + "/all", "", 204, ``},
+		{"DELETE", O + "/all", "", 404, `{"code":"not_found"}`},
+
 		{"POST", C, `{"name":"Blocked"}`, 201, `{"slug":"blocked","position":5,"on_board":true}`},
 		{"POST", C, `{"name":"blocked"}`, 409, `{"code":"conflict"}`},
 		{"POST", C, `{"name":"?"}`, 400, `{"code":"validation_failed"}`},

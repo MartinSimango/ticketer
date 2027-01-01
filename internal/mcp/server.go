@@ -14,6 +14,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/MartinSimango/ticketer/internal/events"
+	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/server/middleware"
 	"github.com/MartinSimango/ticketer/internal/service"
 )
@@ -23,15 +24,20 @@ const Path = "/mcp"
 
 const instructions = `Ticketer is a local Kanban board. A project (key like WEB) has columns and tickets (ids like WEB-001). ` +
 	`A ticket's status is the slug of the column it is in; a new project has backlog, todo, in_progress, under_review and done. ` +
-	`Use summary and limit when listing the tickets of a big project, then get_ticket for the full text of one.`
+	`Use summary and limit when listing the tickets of a big project, then get_ticket for the full text of one. ` +
+	`list_sources says in which folders a project's code is.`
 
 // Services are what the tools call.
 type Services struct {
 	Projects *service.ProjectService
 	Columns  *service.ColumnService
-	Tickets  *service.TicketService
-	Events   *service.EventService
-	Actions  *service.ActionService
+	// Only the user says where code is, and so where an agent works.
+	Sources interface {
+		List(ctx context.Context, project string) ([]api.Source, error)
+	}
+	Tickets *service.TicketService
+	Events  *service.EventService
+	Actions *service.ActionService
 }
 
 // NewHandler serves the tools over MCP's Streamable HTTP transport.

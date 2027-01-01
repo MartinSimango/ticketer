@@ -68,6 +68,15 @@ type Project struct {
 	CreatedAt        string
 }
 
+type Source struct {
+	ID        int64
+	ProjectID string
+	Slug      string
+	Name      string
+	Path      string
+	GitUrl    string
+}
+
 type Ticket struct {
 	ID          string
 	ProjectID   string
@@ -82,6 +91,7 @@ type Ticket struct {
 	CreatedAt   string
 	UpdatedAt   string
 	Effort      string
+	SourceID    *int64
 }
 
 type TicketLabel struct {

@@ -15,7 +15,9 @@ command, or tell the user to connect the server:
 - A **project** has a key such as `WEB`, and its own columns.
 - A **ticket** has an id such as `WEB-001`, a title, a description, a type
   (`story`, `task`, `bug`, `epic`), a priority (`low`, `medium`, `high`,
-  `urgent`), an assignee and labels.
+  `urgent`), an effort (`none`, `low`, `medium`, `high`), an assignee and labels.
+- A project's **sources** are the folders with its code. A ticket can name one by its
+  slug; if the project has only one, that is the one.
 - A ticket's **status** is the slug of the column it is in. A new project has
   `backlog`, `todo`, `in_progress`, `under_review` and `done`, but projects can
   have others. `list_columns` shows them.
@@ -33,6 +35,7 @@ command, or tell the user to connect the server:
 | `move_ticket` | Move it to a column, and to a place in it |
 | `list_labels` | See the labels in use, with counts |
 | `list_columns`, `create_column`, `update_column` | See and change a project's columns |
+| `list_sources` | See in which folders a project's code is |
 | `list_events` | See what changed, and when |
 | `list_actions`, `run_action` | See and run what the user's plugins can do with a ticket, such as sending it to a chat. It can reach other programs, so run one only if the user wants it |
 | `create_project` | Create a project |

@@ -56,20 +56,20 @@ func (a *app) ticketCommand() *cobra.Command {
 		ValidArgsFunction: completeArgs(a.completeProject),
 		RunE:              a.createTicket,
 	}
-	addTicketFlags(create, a.completeColumn(projectArg))
+	addTicketFlags(create, a.completeColumn(projectArg), a.completeSource(projectArg))
 
 	update := &cobra.Command{
 		Use:   "update <ticket>",
 		Short: "Change the given fields of a ticket",
 		Long: "Change the given fields of a ticket. --label replaces all its labels. An empty\n" +
-			"value clears the description, the assignee or the labels.",
+			"value clears the description, the source, the assignee or the labels.",
 		Example:           `  ticketer ticket update WEB-001 --priority urgent --assignee ""`,
 		Args:              arguments("ticket"),
 		ValidArgsFunction: completeArgs(a.completeTicket),
 		RunE:              a.updateTicket,
 	}
 	update.Flags().String("title", "", "title")
-	addTicketFlags(update, a.completeColumn(projectOfTicket))
+	addTicketFlags(update, a.completeColumn(projectOfTicket), a.completeSource(projectOfTicket))
 
 	move := &cobra.Command{
 		Use:               "move <ticket> <column>",
@@ -106,7 +106,7 @@ func (a *app) ticketCommand() *cobra.Command {
 }
 
 // addTicketFlags adds the flags for a ticket's fields, except the title.
-func addTicketFlags(cmd *cobra.Command, columns completer) {
+func addTicketFlags(cmd *cobra.Command, columns, sources completer) {
 	f := cmd.Flags()
 	f.String("description", "", "description")
 	f.String("description-file", "", "read the description from this `file`, or from stdin for -")
@@ -114,6 +114,7 @@ func addTicketFlags(cmd *cobra.Command, columns completer) {
 	f.String("status", "", "the `column` to put it in")
 	f.String("priority", "", "low, medium, high or urgent")
 	f.String("effort", "", "how much work it is: none, low, medium or high")
+	f.String("source", "", "the `source` it is about, if the project has several")
 	f.String("assignee", "", "who works on it")
 	f.StringArray("label", nil, "a `label`; repeat the flag, or separate labels with commas")
 	completeFlag(cmd, "description", nil)
@@ -121,6 +122,7 @@ func addTicketFlags(cmd *cobra.Command, columns completer) {
 	completeFlag(cmd, "status", columns)
 	completeFlag(cmd, "priority", oneOf(api.Low, api.Medium, api.High, api.Urgent))
 	completeFlag(cmd, "effort", oneOf(api.EffortNone, api.EffortLow, api.EffortMedium, api.EffortHigh))
+	completeFlag(cmd, "source", sources)
 	completeFlag(cmd, "assignee", nil)
 	completeFlag(cmd, "label", nil)
 }
@@ -133,6 +135,7 @@ func (a *app) ticketFields(cmd *cobra.Command) (api.TicketUpdate, error) {
 		Status:      given(cmd, "status"),
 		Priority:    (*api.TicketPriority)(given(cmd, "priority")),
 		Effort:      (*api.TicketEffort)(given(cmd, "effort")),
+		Source:      given(cmd, "source"),
 		Assignee:    given(cmd, "assignee"),
 	}
 	if cmd.Flags().Changed("label") {
@@ -210,7 +213,7 @@ func (a *app) showTicket(cmd *cobra.Command, args []string) error {
 	return a.details(t.Description,
 		[2]string{"ID", t.Id}, [2]string{"Title", t.Title}, [2]string{"Status", t.Status},
 		[2]string{"Priority", string(t.Priority)}, [2]string{"Effort", effort}, [2]string{"Type", string(t.Type)},
-		[2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")},
+		[2]string{"Source", t.Source}, [2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")},
 		[2]string{"Created", localTime(t.CreatedAt)}, [2]string{"Updated", localTime(t.UpdatedAt)})
 }
 
@@ -225,7 +228,7 @@ func (a *app) createTicket(cmd *cobra.Command, args []string) error {
 	}
 	t, err := c.CreateTicket(cmd.Context(), api.TicketCreate{
 		Project: args[0], Title: args[1], Description: in.Description, Type: in.Type, Status: in.Status,
-		Priority: in.Priority, Effort: in.Effort, Assignee: in.Assignee, Labels: in.Labels,
+		Priority: in.Priority, Effort: in.Effort, Source: in.Source, Assignee: in.Assignee, Labels: in.Labels,
 	})
 	if err != nil {
 		return err

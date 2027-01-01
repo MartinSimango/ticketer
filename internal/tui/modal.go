@@ -39,7 +39,7 @@ func (m *model) room() (width, height int) {
 func (m *model) modalTop(height int) int {
 	middle := height
 	if m.form != nil {
-		middle = min(height, int(fieldCount)+minDescription+2)
+		middle = min(height, int(m.form.count)+minDescription+2)
 	}
 	return max(0, min((m.height-2-middle)/2, m.bodyHeight()-height))
 }

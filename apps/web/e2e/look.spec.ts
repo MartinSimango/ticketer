@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { card, expect, test, type TestProject } from "./support/fixtures";
@@ -79,6 +80,10 @@ const screens: [name: string, open: (p: Page, project: TestProject) => unknown][
       await p.getByRole("button", { name: "Manage columns" }).click();
       await p.getByRole("button", { name: "Delete Todo" }).click();
     }],
+    ["sources", async (p) => {
+      await p.getByRole("button", { name: "Manage sources" }).click();
+      await p.getByRole("button", { name: /^Edit / }).click();
+    }],
     ["a new project", (p) => p.getByRole("button", { name: "New project" }).click()],
     ["the backlog", (p) => p.getByRole("link", { name: "Backlog" }).click()],
     ["labels", (p) => p.getByRole("link", { name: "Labels" }).click()],
@@ -102,6 +107,10 @@ for (const colorScheme of ["light", "dark"] as const) {
       labels: ["web"],
     });
     await project.ticket({ title: "Urgent later", priority: "low" });
+    await project.send("post", `/projects/${project.key}/sources`, {
+      path: tmpdir(),
+      git_url: "git@github.com:ada/shop.git",
+    });
     for (const [name, open] of screens) {
       await page.goto(`/projects/${project.key}`);
       await expect(card(page, "Urgent one")).toBeVisible();

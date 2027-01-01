@@ -153,6 +153,59 @@ export interface paths {
         patch: operations["update-column"];
         trace?: never;
     };
+    "/api/v1/projects/{project}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (in any case) or id */
+                project: components["parameters"]["ProjectRef"];
+            };
+            cookie?: never;
+        };
+        /** List where a project's code is */
+        get: operations["list-sources"];
+        put?: never;
+        /**
+         * Add a folder with the project's code
+         * @description Changes to sources make no events, as those would tell webhook receivers about the folders.
+         */
+        post: operations["create-source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/sources/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (in any case) or id */
+                project: components["parameters"]["ProjectRef"];
+                /** @description Slug of the source */
+                source: components["parameters"]["SourceSlug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a source
+         * @description The folder stays as it is. Tickets that named it then name none, which gives a ticket.updated event for each.
+         */
+        delete: operations["delete-source"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the given fields of a source
+         * @description The slug stays the same.
+         */
+        patch: operations["update-source"];
+        trace?: never;
+    };
     "/api/v1/tickets": {
         parameters: {
             query?: never;
@@ -894,6 +947,41 @@ export interface components {
             /** @description Every column of the project, once each, in the new order */
             slugs: string[];
         };
+        Source: {
+            /**
+             * @description What tickets name it by. It never changes
+             * @example shop
+             */
+            slug: string;
+            /** @example Shop */
+            name: string;
+            /**
+             * @description The folder, as a full path
+             * @example /Users/ada/code/shop
+             */
+            path: string;
+            /**
+             * @description Address of its Git repository, or empty
+             * @example git@github.com:ada/shop.git
+             */
+            git_url: string;
+            /** @description Whether the folder is there at the moment */
+            found: boolean;
+        };
+        SourceCreate: {
+            /** @description A folder that exists, as a full path or one that starts with `~/` */
+            path: string;
+            /** @description The slug is made from it. Defaults to the folder's name */
+            name?: string;
+            /** @description Without a user, password or token, except for the user of SSH */
+            git_url?: string;
+        };
+        SourceUpdate: {
+            path?: string;
+            name?: string;
+            /** @description Empty for none */
+            git_url?: string;
+        };
         /** @enum {string} */
         TicketType: "story" | "task" | "bug" | "epic";
         /** @enum {string} */
@@ -921,6 +1009,8 @@ export interface components {
             status: string;
             priority: components["schemas"]["TicketPriority"];
             effort: components["schemas"]["TicketEffort"];
+            /** @description Slug of the project's source that it is about, or empty. If the project has one source, that one is meant */
+            source: string;
             assignee: string;
             labels: string[];
             /** @description Order within the column. Not always consecutive */
@@ -938,6 +1028,8 @@ export interface components {
             status?: string;
             priority?: components["schemas"]["TicketPriority"];
             effort?: components["schemas"]["TicketEffort"];
+            /** @description Slug of the project's source that it is about */
+            source?: string;
             assignee?: string;
             labels?: string[];
         };
@@ -948,6 +1040,8 @@ export interface components {
             status?: string;
             priority?: components["schemas"]["TicketPriority"];
             effort?: components["schemas"]["TicketEffort"];
+            /** @description Slug of the project's source that it is about; empty for none */
+            source?: string;
             assignee?: string;
             /** @description Replaces the ticket's labels */
             labels?: string[];
@@ -1067,6 +1161,7 @@ export interface components {
             type?: components["schemas"]["TicketType"];
             priority?: components["schemas"]["TicketPriority"];
             effort?: components["schemas"]["TicketEffort"];
+            source?: string;
             assignee?: string;
             labels?: string[];
         };
@@ -1525,6 +1620,8 @@ export interface components {
         /** @description Project key (in any case) or id */
         ProjectRef: string;
         ColumnSlug: string;
+        /** @description Slug of the source */
+        SourceSlug: string;
         /** @description Ticket id, in any case */
         TicketID: string;
         /** @description Webhook id */
@@ -1847,6 +1944,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Column"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "list-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (in any case) or id */
+                project: components["parameters"]["ProjectRef"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "create-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (in any case) or id */
+                project: components["parameters"]["ProjectRef"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceCreate"];
+            };
+        };
+        responses: {
+            /** @description The new source */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "delete-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (in any case) or id */
+                project: components["parameters"]["ProjectRef"];
+                /** @description Slug of the source */
+                source: components["parameters"]["SourceSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "update-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (in any case) or id */
+                project: components["parameters"]["ProjectRef"];
+                /** @description Slug of the source */
+                source: components["parameters"]["SourceSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
                 };
             };
             400: components["responses"]["BadRequest"];

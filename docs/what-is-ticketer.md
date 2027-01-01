@@ -44,3 +44,5 @@ Review and Done. You can add, rename, reorder, hide and delete columns.
 A **ticket** has a title, a description, a type (story, task, bug or epic), a priority, an
 effort, an assignee and labels. Its status is the column it is in. The **effort** says how much
 work it is: low, medium or high. Agents can choose a model by it.
+
+A project can also say where its code is, with [sources](sources.md).

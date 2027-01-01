@@ -17,6 +17,7 @@ import (
 
 	"github.com/MartinSimango/ticketer/internal/mcp"
 	"github.com/MartinSimango/ticketer/internal/scripting"
+	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/service"
 	"github.com/MartinSimango/ticketer/internal/testsupport"
 )
@@ -123,6 +124,26 @@ func TestEffort(t *testing.T) {
 	assert.True(t, c.call("create_ticket", args{"project": "WEB", "title": "x", "effort": "huge"}).IsError)
 }
 
+func TestSources(t *testing.T) {
+	store := testsupport.NewStore(t)
+	svc := servicesOn(store)
+	c := startBridge(t, at(newServer(t, svc).URL))
+	c.initialize()
+	c.call("create_project", args{"key": "WEB", "name": "Web"})
+	assert.Equal(t, "[]", c.call("list_sources", args{"project": "WEB"}).text(t))
+	path, git := t.TempDir(), "git@github.com:ada/shop.git"
+	_, err := service.NewSourceService(store).Create(t.Context(), "WEB", api.SourceCreate{Path: path, Name: new("Shop"), GitUrl: &git})
+	require.NoError(t, err)
+	assert.Equal(t, []map[string]any{{"slug": "shop", "name": "Shop", "path": path, "git_url": git, "found": true}},
+		parse[[]map[string]any](t, c.call("list_sources", args{"project": "web"}).text(t)))
+	assertFails(t, c.call("list_sources", args{"project": "NOPE"}), "Project not found: NOPE")
+
+	made := c.call("create_ticket", args{"project": "WEB", "title": "x", "source": "shop", "effort": "low"}).text(t)
+	assert.Regexp(t, `",\n  "effort": "low",\n  "source": "shop"\n}$`, made, "the last fields")
+	assert.NotContains(t, c.call("update_ticket", args{"id": "WEB-001", "source": ""}).text(t), "source")
+	assertFails(t, c.call("update_ticket", args{"id": "WEB-001", "source": "nope"}), `Invalid source: "nope" (use one of: shop)`)
+}
+
 func TestMoveTicket(t *testing.T) {
 	c := withTickets(t, 3)
 	moved := c.call("move_ticket", args{"id": "WEB-003", "status": "backlog", "position": 0}).text(t)
@@ -206,8 +227,8 @@ func TestTools_TellWhatTheyDo(t *testing.T) {
 			repeatable = append(repeatable, tool.Name)
 		}
 	}
-	assert.Len(t, list.Tools, 17)
-	assert.ElementsMatch(t, []string{"list_projects", "list_tickets", "get_ticket", "search_tickets", "list_labels", "list_columns", "list_events", "list_actions"}, readOnly)
+	assert.Len(t, list.Tools, 18)
+	assert.ElementsMatch(t, []string{"list_projects", "list_tickets", "get_ticket", "search_tickets", "list_labels", "list_columns", "list_sources", "list_events", "list_actions"}, readOnly)
 	changes := []string{"delete_project", "delete_ticket", "update_ticket", "move_ticket", "update_column"}
 	assert.ElementsMatch(t, append([]string{"run_action"}, changes...), destructive)
 	assert.ElementsMatch(t, append(readOnly, changes...), repeatable, "an action may do something each time")
@@ -227,7 +248,7 @@ func TestTools_CantChangeWhatPluginsMayDo(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{
 		"list_projects", "create_project", "delete_project", "list_tickets", "search_tickets", "get_ticket", "create_ticket",
-		"update_ticket", "delete_ticket", "list_labels", "move_ticket", "list_columns", "create_column", "update_column",
+		"update_ticket", "delete_ticket", "list_labels", "move_ticket", "list_columns", "list_sources", "create_column", "update_column",
 		"list_events", "list_actions", "run_action",
 	}, names)
 

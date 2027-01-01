@@ -105,7 +105,7 @@ end
 ```
 
 `ticketer.ticket.create(fields)` needs `project` and `title`, and takes
-`description`, `type`, `status`, `priority`, `effort`, `assignee` and `labels`.
+`description`, `type`, `status`, `priority`, `effort`, `source`, `assignee` and `labels`.
 
 ```lua
 ticketer.plugin{ permissions = { "projects:read", "tickets:write" } }

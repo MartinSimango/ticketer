@@ -93,6 +93,19 @@ func (a *app) completeColumn(project func(cmd *cobra.Command, args []string) str
 	}
 }
 
+// completeSource suggests the sources of that project.
+func (a *app) completeSource(project func(cmd *cobra.Command, args []string) string) completer {
+	return func(ctx context.Context, cmd *cobra.Command, args []string) []string {
+		ref := project(cmd, args)
+		c, err := a.client(cmd)
+		if err != nil || ref == "" {
+			return nil
+		}
+		sources, _ := c.ListSources(ctx, ref)
+		return suggestions(sources, func(s api.Source) (string, string) { return s.Slug, s.Name })
+	}
+}
+
 func suggestions[T any](items []T, describe func(T) (value, description string)) []string {
 	out := make([]string, len(items))
 	for i, item := range items {

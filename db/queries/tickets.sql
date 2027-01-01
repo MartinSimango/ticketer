@@ -1,7 +1,8 @@
 -- name: ListTickets :many
-SELECT sqlc.embed(t), c.slug AS status
+SELECT sqlc.embed(t), c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source
 FROM tickets t
 JOIN columns c ON c.id = t.column_id
+LEFT JOIN sources s ON s.id = t.source_id
 WHERE (sqlc.narg(project_id) IS NULL OR t.project_id = sqlc.narg(project_id))
   AND (sqlc.narg(status) IS NULL OR c.slug = sqlc.narg(status))
   AND (sqlc.narg(label) IS NULL OR EXISTS (
@@ -14,18 +15,19 @@ WHERE (sqlc.narg(project_id) IS NULL OR t.project_id = sqlc.narg(project_id))
 ORDER BY c.slug, t.position, t.created_at, t.id;
 
 -- name: GetTicket :one
-SELECT sqlc.embed(t), c.slug AS status
+SELECT sqlc.embed(t), c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source
 FROM tickets t
 JOIN columns c ON c.id = t.column_id
+LEFT JOIN sources s ON s.id = t.source_id
 WHERE t.id = ?;
 
 -- name: CreateTicket :exec
-INSERT INTO tickets (id, project_id, number, column_id, title, description, type, priority, effort, assignee, position, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO tickets (id, project_id, number, column_id, title, description, type, priority, effort, source_id, assignee, position, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateTicket :exec
 UPDATE tickets
-SET title = ?, description = ?, type = ?, priority = ?, effort = ?, assignee = ?, updated_at = ?
+SET title = ?, description = ?, type = ?, priority = ?, effort = ?, source_id = ?, assignee = ?, updated_at = ?
 WHERE id = ?;
 
 -- name: PlaceTicket :exec

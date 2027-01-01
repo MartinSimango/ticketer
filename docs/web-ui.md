@@ -11,7 +11,7 @@ there is nothing else to start.
 
 | Page                      | What it shows                                               |
 |---------------------------|-------------------------------------------------------------|
-| `/projects/WEB`           | The board. Drag tickets, group them by label, filter by label, and change the columns |
+| `/projects/WEB`           | The board. Drag tickets, group them by label, filter by label, and change the columns and [sources](sources.md) |
 | `/projects/WEB/backlog`   | The columns that are kept off the board, as a list          |
 | `/projects/WEB/labels`    | The tickets by label                                        |
 | `/search?q=login`         | Search; the box in the sidebar searches the current project |

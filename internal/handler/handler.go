@@ -22,6 +22,7 @@ import (
 type Services struct {
 	Projects    *service.ProjectService
 	Columns     *service.ColumnService
+	Sources     *service.SourceService
 	Tickets     *service.TicketService
 	Settings    *service.SettingsService
 	Events      *service.EventService

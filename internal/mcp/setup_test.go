@@ -26,6 +26,7 @@ func servicesOn(store *storage.Store) mcp.Services {
 	return mcp.Services{
 		Projects: service.NewProjectService(store),
 		Columns:  service.NewColumnService(store),
+		Sources:  service.NewSourceService(store),
 		Tickets:  service.NewTicketService(store),
 		Events:   service.NewEventService(store),
 	}

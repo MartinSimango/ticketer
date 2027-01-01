@@ -26,6 +26,7 @@ export const groups: { title?: string; pages: Page[] }[] = [
     title: "AI Agents",
     pages: [
       { file: "agents", title: "Connect an Agent", description: "Let Claude Code, opencode, Codex, Copilot and others work on your tickets." },
+      { file: "sources", title: "Sources", description: "Say where a project’s code is, so that agents know where to work." },
       { file: "mcp-tools", title: "MCP Tools", description: "The tools that agents get, with their arguments." },
     ],
   },

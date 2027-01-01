@@ -260,7 +260,7 @@ func TestContract(t *testing.T) {
 			case "list_tickets", "search_tickets":
 				assert.ElementsMatch(t, []string{"limit", "offset", "summary"}, added)
 			case "create_ticket", "update_ticket":
-				assert.Equal(t, []string{"effort"}, added)
+				assert.ElementsMatch(t, []string{"effort", "source"}, added)
 			default:
 				assert.Empty(t, added, tool.Name)
 			}

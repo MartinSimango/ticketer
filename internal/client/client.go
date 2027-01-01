@@ -187,6 +187,30 @@ func (c *Client) ListTickets(ctx context.Context, params api.ListTicketsParams) 
 	return decode[[]api.Ticket](c, res, err)
 }
 
+// ListSources returns where a project's code is.
+func (c *Client) ListSources(ctx context.Context, project string) ([]api.Source, error) {
+	res, err := c.gen.ListSources(ctx, project)
+	return decode[[]api.Source](c, res, err)
+}
+
+// CreateSource adds a folder with a project's code.
+func (c *Client) CreateSource(ctx context.Context, project string, in api.SourceCreate) (api.Source, error) {
+	res, err := c.gen.CreateSource(ctx, project, in)
+	return decode[api.Source](c, res, err)
+}
+
+// UpdateSource changes the given fields of a source.
+func (c *Client) UpdateSource(ctx context.Context, project, slug string, in api.SourceUpdate) (api.Source, error) {
+	res, err := c.gen.UpdateSource(ctx, project, slug, in)
+	return decode[api.Source](c, res, err)
+}
+
+// DeleteSource forgets a source.
+func (c *Client) DeleteSource(ctx context.Context, project, slug string) error {
+	res, err := c.gen.DeleteSource(ctx, project, slug)
+	return c.deleted(res, err)
+}
+
 // CreateTicket creates a ticket at the end of its column.
 func (c *Client) CreateTicket(ctx context.Context, in api.TicketCreate) (api.Ticket, error) {
 	res, err := c.gen.CreateTicket(ctx, in)

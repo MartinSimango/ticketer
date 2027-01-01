@@ -94,6 +94,32 @@ func TestForm_EditSendsOnlyChanges(t *testing.T) {
 	}
 }
 
+func TestForm_Source(t *testing.T) {
+	u := board(t)
+	path := t.TempDir()
+	for _, name := range []string{"Shop", "API"} {
+		u.press("r", "n")
+		u.misses("Source") // nothing to choose yet
+		u.press("esc")
+		_, err := u.c.CreateSource(t.Context(), "WEB", api.SourceCreate{Path: path, Name: &name})
+		require.NoError(t, err)
+	}
+	u.press("r", "n")
+	u.sees("Source")
+	u.typeText("x")
+	u.press("up", "right", "right")
+	u.sees("‹ Shop ›")
+	u.press("enter")
+	u.closed()
+	assert.Equal(t, "shop", u.get("WEB-006").Source)
+	u.press("enter")
+	u.sees("Source    Shop")
+	u.press("e", "shift+tab", "right")
+	u.sees("‹ none ›")
+	u.press("ctrl+s")
+	assert.Empty(t, u.get("WEB-006").Source)
+}
+
 func TestForm_NothingChanged(t *testing.T) {
 	for _, keys := range [][]string{{"ctrl+s"}, {"esc"}, {"x", "backspace", "esc"}, {"up", "enter"}, {"tab", "tab", "right", "left", "ctrl+s"}} {
 		u := board(t)
@@ -113,15 +139,15 @@ func TestForm_MovesBetweenFields(t *testing.T) {
 		u.sees("› " + fieldNames[want])
 	}
 	for _, k := range []string{"tab", "down"} {
-		for i := range fieldCount {
+		for i := range sourceField {
 			at(i)
 			u.press(k)
 		}
 	}
 	for _, k := range []string{"shift+tab", "up"} {
-		for i := range fieldCount {
+		for i := range sourceField {
 			u.press(k)
-			at(fieldCount - 1 - i)
+			at(sourceField - 1 - i)
 		}
 	}
 	u.press("enter")

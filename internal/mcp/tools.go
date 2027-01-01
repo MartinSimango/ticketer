@@ -52,6 +52,7 @@ var fieldParams = []param{
 	{name: "type", kind: text, enum: types, description: "One of " + oneOf(types)},
 	{name: "priority", kind: text, enum: priorities, description: "One of " + oneOf(priorities)},
 	{name: "effort", kind: text, enum: efforts, description: "How much work it is, which can decide the model that does it: one of " + oneOf(efforts)},
+	{name: "source", kind: text, description: "Which of the project's sources it is about, by its slug; see list_sources. Not needed if there is one"},
 	{name: "assignee", kind: text, description: "Who works on it, as free text"},
 }
 
@@ -203,6 +204,18 @@ var tools = []tool{
 	}, func(ctx context.Context, svc Services, in projectArg) (output, error) {
 		out, err := svc.Columns.List(ctx, in.Project)
 		return output{data: convert(out, toColumn)}, err
+	}),
+
+	define(tool{
+		name: "list_sources",
+		description: "List where a project's code is: its sources, each a folder on this computer and maybe the address of its Git " +
+			"repository. A ticket's source is the slug of one; if the project has only one, every ticket is about that. " +
+			"found is false if the folder isn't there now. Only the user can change them.",
+		effect: reads,
+		params: []param{projectRef(true, "The project")},
+	}, func(ctx context.Context, svc Services, in projectArg) (output, error) {
+		out, err := svc.Sources.List(ctx, in.Project)
+		return output{data: out}, err
 	}),
 
 	define(tool{

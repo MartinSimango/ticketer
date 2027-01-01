@@ -25,6 +25,8 @@ tags:
     description: Projects. Each project is one board
   - name: columns
     description: A project's columns, in board order
+  - name: sources
+    description: Where a project's code is
   - name: tickets
     description: Tickets and their labels
   - name: settings
@@ -296,6 +298,96 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/projects/{project}/sources:
+    parameters:
+      - $ref: "#/components/parameters/ProjectRef"
+    get:
+      operationId: list-sources
+      tags: [sources]
+      summary: List where a project's code is
+      responses:
+        "200":
+          description: The sources by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Source"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: create-source
+      tags: [sources]
+      summary: Add a folder with the project's code
+      description: Changes to sources make no events, as those would tell webhook receivers about the folders.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SourceCreate"
+      responses:
+        "201":
+          description: The new source
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/projects/{project}/sources/{source}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectRef"
+      - $ref: "#/components/parameters/SourceSlug"
+    patch:
+      operationId: update-source
+      tags: [sources]
+      summary: Change the given fields of a source
+      description: The slug stays the same.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SourceUpdate"
+      responses:
+        "200":
+          description: The updated source
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: delete-source
+      tags: [sources]
+      summary: Forget a source
+      description: >
+        The folder stays as it is. Tickets that named it then name none, which
+        gives a ticket.updated event for each.
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
         default:
           $ref: "#/components/responses/Error"
 
@@ -1348,6 +1440,14 @@ components:
       schema:
         type: string
         example: in_progress
+    SourceSlug:
+      name: source
+      in: path
+      required: true
+      description: Slug of the source
+      schema:
+        type: string
+        example: shop
     TicketID:
       name: id
       in: path
@@ -1578,6 +1678,54 @@ components:
           items:
             type: string
 
+    Source:
+      type: object
+      required: [slug, name, path, git_url, found]
+      properties:
+        slug:
+          type: string
+          description: What tickets name it by. It never changes
+          example: shop
+        name:
+          type: string
+          example: Shop
+        path:
+          type: string
+          description: The folder, as a full path
+          example: /Users/ada/code/shop
+        git_url:
+          type: string
+          description: Address of its Git repository, or empty
+          example: git@github.com:ada/shop.git
+        found:
+          type: boolean
+          description: Whether the folder is there at the moment
+
+    SourceCreate:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+          description: A folder that exists, as a full path or one that starts with `~/`
+        name:
+          type: string
+          description: The slug is made from it. Defaults to the folder's name
+        git_url:
+          type: string
+          description: Without a user, password or token, except for the user of SSH
+
+    SourceUpdate:
+      type: object
+      properties:
+        path:
+          type: string
+        name:
+          type: string
+        git_url:
+          type: string
+          description: Empty for none
+
     TicketType:
       type: string
       enum: [story, task, bug, epic]
@@ -1594,7 +1742,7 @@ components:
 
     Ticket:
       type: object
-      required: [id, project_id, title, description, type, status, priority, effort, assignee, labels, position, created_at, updated_at]
+      required: [id, project_id, title, description, type, status, priority, effort, source, assignee, labels, position, created_at, updated_at]
       properties:
         id:
           type: string
@@ -1617,6 +1765,9 @@ components:
           $ref: "#/components/schemas/TicketPriority"
         effort:
           $ref: "#/components/schemas/TicketEffort"
+        source:
+          type: string
+          description: Slug of the project's source that it is about, or empty. If the project has one source, that one is meant
         assignee:
           type: string
         labels:
@@ -1651,6 +1802,9 @@ components:
           $ref: "#/components/schemas/TicketPriority"
         effort:
           $ref: "#/components/schemas/TicketEffort"
+        source:
+          type: string
+          description: Slug of the project's source that it is about
         assignee:
           type: string
         labels:
@@ -1673,6 +1827,9 @@ components:
           $ref: "#/components/schemas/TicketPriority"
         effort:
           $ref: "#/components/schemas/TicketEffort"
+        source:
+          type: string
+          description: Slug of the project's source that it is about; empty for none
         assignee:
           type: string
         labels:
@@ -1883,6 +2040,8 @@ components:
           $ref: "#/components/schemas/TicketPriority"
         effort:
           $ref: "#/components/schemas/TicketEffort"
+        source:
+          type: string
         assignee:
           type: string
         labels:

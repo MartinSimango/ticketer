@@ -70,6 +70,7 @@ Create a ticket at the end of its column: the backlog, or the first column if th
 | `--effort <effort>` | How much work it is: none, `low`, `medium` or `high`. |
 | `--label <label>` | A label; repeat the flag, or separate labels with commas. |
 | `--priority <priority>` | `low`, `medium`, `high` or `urgent`. |
+| `--source <source>` | The source it is about, if the project has several. |
 | `--status <column>` | The column to put it in. |
 | `--type <type>` | `story`, `task`, `bug` or `epic`. |
 
@@ -80,7 +81,7 @@ git log -1 --format=%b | ticketer ticket create WEB "Review this" --description-
 
 ### `ticketer ticket update <ticket>`
 
-Change the given fields of a ticket. `--label` replaces all its labels. An empty value clears the description, the assignee or the labels.
+Change the given fields of a ticket. `--label` replaces all its labels. An empty value clears the description, the source, the assignee or the labels.
 
 | Flag | Description |
 |------|-------------|
@@ -90,6 +91,7 @@ Change the given fields of a ticket. `--label` replaces all its labels. An empty
 | `--effort <effort>` | How much work it is: none, `low`, `medium` or `high`. |
 | `--label <label>` | A label; repeat the flag, or separate labels with commas. |
 | `--priority <priority>` | `low`, `medium`, `high` or `urgent`. |
+| `--source <source>` | The source it is about, if the project has several. |
 | `--status <column>` | The column to put it in. |
 | `--title <title>` | Title. |
 | `--type <type>` | `story`, `task`, `bug` or `epic`. |
@@ -212,6 +214,50 @@ Delete a column.
 ```bash
 ticketer column delete WEB in_review --move-to done
 ```
+
+## Sources
+
+List and change where a project's code is. A source is a folder, and optionally the address of its Git repository. It is named by its slug, which never changes. See [Sources](sources.md).
+
+### `ticketer source list <project>`
+
+List where a project's code is.
+
+### `ticketer source add <project> <folder>`
+
+Add a folder with the project's code. Ticketer only remembers where it is, and changes nothing in it.
+
+| Flag | Description |
+|------|-------------|
+| `--git <address>` | Address of its Git repository, without a password or token. |
+| `--name <name>` | Name (default: the folder's). |
+
+```bash
+ticketer source add WEB .
+ticketer source add WEB ~/code/shop --name Shop --git git@github.com:ada/shop.git
+```
+
+### `ticketer source update <project> <source>`
+
+Change the given fields of a source. The slug stays.
+
+| Flag | Description |
+|------|-------------|
+| `--git <address>` | Address of its Git repository; empty for none. |
+| `--name <name>` | Name. |
+| `--path <folder>` | The folder. |
+
+```bash
+ticketer source update WEB shop --path ~/work/shop --git ""
+```
+
+### `ticketer source delete <project> <source>`
+
+Forget a source. The folder stays as it is, and so do the tickets, which then don't name a source any more.
+
+| Flag | Description |
+|------|-------------|
+| `-y, --yes` | Don't ask for confirmation. |
 
 ## Automations
 

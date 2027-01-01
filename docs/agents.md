@@ -146,5 +146,6 @@ Safari"*, *"What is in progress?"* or *"Move WEB-003 to under review"*.
 
 Over MCP, an agent can't enable a [plugin](lua.md) or an [automation rule](automations.md),
 grant permissions or run scripts. It can run the [actions](lua-api.md#actions) of plugins
-that you enabled. An agent that may use your terminal can run every `ticketer` command,
+that you enabled. It can read where a project's [code](sources.md) is, but not change
+that. An agent that may use your terminal can run every `ticketer` command,
 as you can.

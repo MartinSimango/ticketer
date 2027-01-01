@@ -1,7 +1,7 @@
 import { request, errorMessage } from "@/api/client";
 import type { components } from "@/api/schema.gen";
 import { inColumn, placeTicket } from "@/lib/tickets";
-import type { Column, Project, Ticket } from "@/lib/types";
+import type { Column, Project, Source, Ticket } from "@/lib/types";
 import { ServerStore } from "./server-store";
 
 type Schemas = components["schemas"];
@@ -10,10 +10,12 @@ export interface ProjectData {
   project: Project;
   /** In board order. */
   columns: Column[];
+  /** By name. */
+  sources: Source[];
   tickets: Ticket[];
 }
 
-/** A project with its columns and tickets, shared by all of its pages. */
+/** A project with its columns, sources and tickets, shared by all of its pages. */
 export class ProjectStore extends ServerStore<ProjectData> {
   private readonly ref: string;
 
@@ -30,12 +32,13 @@ export class ProjectStore extends ServerStore<ProjectData> {
 
   protected async load(): Promise<ProjectData> {
     const path = { project: this.ref };
-    const [project, columns, tickets] = await Promise.all([
+    const [project, columns, sources, tickets] = await Promise.all([
       request("get", "/api/v1/projects/{project}", { path }),
       request("get", "/api/v1/projects/{project}/columns", { path }),
+      request("get", "/api/v1/projects/{project}/sources", { path }),
       request("get", "/api/v1/tickets", { query: path }),
     ]);
-    return { project, columns, tickets };
+    return { project, columns, sources, tickets };
   }
 
   createTicket(ticket: Omit<Schemas["TicketCreate"], "project">) {
@@ -158,7 +161,57 @@ export class ProjectStore extends ServerStore<ProjectData> {
       })
     );
   }
+
+  createSource(source: Schemas["SourceCreate"]) {
+    return this.write(
+      () =>
+        request("post", "/api/v1/projects/{project}/sources", {
+          path: { project: this.ref },
+          body: source,
+        }),
+      (data, created) => ({
+        ...data,
+        sources: byName([...data.sources, created]),
+      })
+    );
+  }
+
+  updateSource(slug: string, changes: Schemas["SourceUpdate"]) {
+    return this.write(
+      () =>
+        request("patch", "/api/v1/projects/{project}/sources/{source}", {
+          path: { project: this.ref, source: slug },
+          body: changes,
+        }),
+      (data, updated) => ({
+        ...data,
+        sources: byName(
+          data.sources.map((s) => (s.slug === slug ? updated : s))
+        ),
+      })
+    );
+  }
+
+  /** Forgets a source. The tickets that named it then name none. */
+  deleteSource(slug: string) {
+    return this.write(
+      () =>
+        request("delete", "/api/v1/projects/{project}/sources/{source}", {
+          path: { project: this.ref, source: slug },
+        }),
+      (data) => ({
+        ...data,
+        sources: data.sources.filter((s) => s.slug !== slug),
+        tickets: data.tickets.map((t) =>
+          t.source === slug ? { ...t, source: "" } : t
+        ),
+      })
+    );
+  }
 }
+
+const byName = (sources: Source[]) =>
+  sources.toSorted((a, b) => a.name.localeCompare(b.name));
 
 function withTicket(data: ProjectData, ticket: Ticket): ProjectData {
   return {

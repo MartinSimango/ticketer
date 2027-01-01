@@ -570,6 +570,42 @@ type SettingsUpdate struct {
 	Port *int `json:"port,omitempty"`
 }
 
+// Source defines model for Source.
+type Source struct {
+	// Found Whether the folder is there at the moment
+	Found bool `json:"found"`
+
+	// GitUrl Address of its Git repository, or empty
+	GitUrl string `json:"git_url"`
+	Name   string `json:"name"`
+
+	// Path The folder, as a full path
+	Path string `json:"path"`
+
+	// Slug What tickets name it by. It never changes
+	Slug string `json:"slug"`
+}
+
+// SourceCreate defines model for SourceCreate.
+type SourceCreate struct {
+	// GitUrl Without a user, password or token, except for the user of SSH
+	GitUrl *string `json:"git_url,omitempty"`
+
+	// Name The slug is made from it. Defaults to the folder's name
+	Name *string `json:"name,omitempty"`
+
+	// Path A folder that exists, as a full path or one that starts with `~/`
+	Path string `json:"path"`
+}
+
+// SourceUpdate defines model for SourceUpdate.
+type SourceUpdate struct {
+	// GitUrl Empty for none
+	GitUrl *string `json:"git_url,omitempty"`
+	Name   *string `json:"name,omitempty"`
+	Path   *string `json:"path,omitempty"`
+}
+
 // Ticket defines model for Ticket.
 type Ticket struct {
 	Assignee string `json:"assignee"`
@@ -589,6 +625,9 @@ type Ticket struct {
 	Position  int            `json:"position"`
 	Priority  TicketPriority `json:"priority"`
 	ProjectId string         `json:"project_id"`
+
+	// Source Slug of the project's source that it is about, or empty. If the project has one source, that one is meant
+	Source string `json:"source"`
 
 	// Status Slug of the ticket's column
 	Status string     `json:"status"`
@@ -611,6 +650,9 @@ type TicketCreate struct {
 
 	// Project Project key or id
 	Project string `json:"project"`
+
+	// Source Slug of the project's source that it is about
+	Source *string `json:"source,omitempty"`
 
 	// Status Column slug. Defaults to backlog, or the first column if there is no backlog
 	Status *string     `json:"status,omitempty"`
@@ -660,6 +702,7 @@ type TicketPrevious struct {
 	Effort   *TicketEffort   `json:"effort,omitempty"`
 	Labels   *[]string       `json:"labels,omitempty"`
 	Priority *TicketPriority `json:"priority,omitempty"`
+	Source   *string         `json:"source,omitempty"`
 	Title    *string         `json:"title,omitempty"`
 	Type     *TicketType     `json:"type,omitempty"`
 }
@@ -681,9 +724,12 @@ type TicketUpdate struct {
 	// Labels Replaces the ticket's labels
 	Labels   *[]string       `json:"labels,omitempty"`
 	Priority *TicketPriority `json:"priority,omitempty"`
-	Status   *string         `json:"status,omitempty"`
-	Title    *string         `json:"title,omitempty"`
-	Type     *TicketType     `json:"type,omitempty"`
+
+	// Source Slug of the project's source that it is about; empty for none
+	Source *string     `json:"source,omitempty"`
+	Status *string     `json:"status,omitempty"`
+	Title  *string     `json:"title,omitempty"`
+	Type   *TicketType `json:"type,omitempty"`
 }
 
 // TicketUpdatedData Data of ticket.updated
@@ -831,6 +877,9 @@ type PluginName = string
 // ProjectRef defines model for ProjectRef.
 type ProjectRef = string
 
+// SourceSlug defines model for SourceSlug.
+type SourceSlug = string
+
 // TicketID defines model for TicketID.
 type TicketID = string
 
@@ -954,6 +1003,12 @@ type ReorderColumnsJSONRequestBody = ColumnOrder
 
 // UpdateColumnJSONRequestBody defines body for UpdateColumn for application/json ContentType.
 type UpdateColumnJSONRequestBody = ColumnUpdate
+
+// CreateSourceJSONRequestBody defines body for CreateSource for application/json ContentType.
+type CreateSourceJSONRequestBody = SourceCreate
+
+// UpdateSourceJSONRequestBody defines body for UpdateSource for application/json ContentType.
+type UpdateSourceJSONRequestBody = SourceUpdate
 
 // RunScriptJSONRequestBody defines body for RunScript for application/json ContentType.
 type RunScriptJSONRequestBody = ScriptRun
@@ -1306,6 +1361,18 @@ type ServerInterface interface {
 	// Rename a column, or show or hide it on the board
 	// (PATCH /api/v1/projects/{project}/columns/{slug})
 	UpdateColumn(w http.ResponseWriter, r *http.Request, project ProjectRef, slug ColumnSlug)
+	// List where a project's code is
+	// (GET /api/v1/projects/{project}/sources)
+	ListSources(w http.ResponseWriter, r *http.Request, project ProjectRef)
+	// Add a folder with the project's code
+	// (POST /api/v1/projects/{project}/sources)
+	CreateSource(w http.ResponseWriter, r *http.Request, project ProjectRef)
+	// Forget a source
+	// (DELETE /api/v1/projects/{project}/sources/{source})
+	DeleteSource(w http.ResponseWriter, r *http.Request, project ProjectRef, source SourceSlug)
+	// Change the given fields of a source
+	// (PATCH /api/v1/projects/{project}/sources/{source})
+	UpdateSource(w http.ResponseWriter, r *http.Request, project ProjectRef, source SourceSlug)
 	// Run a Lua script once
 	// (POST /api/v1/scripts/run)
 	RunScript(w http.ResponseWriter, r *http.Request)
@@ -2119,6 +2186,124 @@ func (siw *ServerInterfaceWrapper) UpdateColumn(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListSources operation middleware
+func (siw *ServerInterfaceWrapper) ListSources(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSources(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSource operation middleware
+func (siw *ServerInterfaceWrapper) CreateSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSource(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSource operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "source" -------------
+	var source SourceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSource(w, r, project, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSource operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "source" -------------
+	var source SourceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSource(w, r, project, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RunScript operation middleware
 func (siw *ServerInterfaceWrapper) RunScript(w http.ResponseWriter, r *http.Request) {
 
@@ -2716,6 +2901,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/projects/{project}/columns/order", wrapper.ReorderColumns)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/projects/{project}/columns/{slug}", wrapper.DeleteColumn)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/projects/{project}/columns/{slug}", wrapper.UpdateColumn)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/projects/{project}/sources", wrapper.ListSources)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/projects/{project}/sources", wrapper.CreateSource)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/projects/{project}/sources/{source}", wrapper.DeleteSource)
+	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/projects/{project}/sources/{source}", wrapper.UpdateSource)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/scripts/run", wrapper.RunScript)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/settings", wrapper.GetSettings)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/settings", wrapper.UpdateSettings)

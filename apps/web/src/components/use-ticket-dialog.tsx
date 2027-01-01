@@ -5,7 +5,7 @@ import { useProject } from "./project-layout";
 
 /** The dialog that creates, edits and deletes the project's tickets. */
 export function useTicketDialog() {
-  const { store, columns, tickets, deleted } = useProject();
+  const { store, columns, sources, tickets, deleted } = useProject();
   const [open, setOpen] = React.useState(false);
   const [opened, setOpened] = React.useState(0);
   const [initial, setInitial] = React.useState<TicketFields | Ticket>(() =>
@@ -27,6 +27,7 @@ export function useTicketDialog() {
       initial={initial}
       current={deleted ? undefined : tickets.find((t) => t.id === id)}
       columns={columns}
+      sources={sources}
       onClose={() => setOpen(false)}
       onCreate={(fields) => store.createTicket(fields)}
       onUpdate={(id, changes) => store.updateTicket(id, changes)}
@@ -48,6 +49,7 @@ function emptyTicket(status: string): TicketFields {
     status,
     priority: "medium",
     effort: "none",
+    source: "",
     assignee: "",
     labels: [],
   };

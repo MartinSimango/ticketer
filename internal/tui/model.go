@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -38,6 +39,7 @@ type model struct {
 	projects []api.Project
 	project  api.Project // the one shown
 	columns  []api.Column
+	sources  []api.Source
 	tickets  []api.Ticket
 	loaded   bool
 	// Moves without an answer yet. They show already.
@@ -90,6 +92,7 @@ type (
 		projects []api.Project
 		project  api.Project
 		columns  []api.Column
+		sources  []api.Source
 		tickets  []api.Ticket
 		err      error
 	}
@@ -237,6 +240,14 @@ func load(ctx context.Context, c *client.Client, wanted string) loaded {
 	if out.columns, out.err = c.ListColumns(ctx, out.project.Key); out.err != nil {
 		return out
 	}
+	// A daemon from before 0.9.0, which is still running, knows no sources.
+	var failed *client.Error
+	if out.sources, out.err = c.ListSources(ctx, out.project.Key); errors.As(out.err, &failed) && failed.Status == http.StatusNotFound {
+		out.err = nil
+	}
+	if out.err != nil {
+		return out
+	}
 	out.tickets, out.err = c.ListTickets(ctx, api.ListTicketsParams{Project: &out.project.Key})
 	return out
 }
@@ -317,7 +328,7 @@ func (m *model) show(l loaded) {
 		m.notice = ""
 	}
 	selected := m.cursor().ticket
-	m.projects, m.project, m.columns, m.tickets = l.projects, l.project, l.columns, l.tickets
+	m.projects, m.project, m.columns, m.sources, m.tickets = l.projects, l.project, l.columns, l.sources, l.tickets
 	m.wanted, m.loaded = l.project.Key, true
 	m.arrange()
 	m.details.refresh(m.tickets)
@@ -387,6 +398,15 @@ func (m *model) column(slug string) api.Column {
 		return m.columns[i]
 	}
 	return api.Column{Slug: slug, Name: slug}
+}
+
+// source is the name of the source with this slug, or nothing for none.
+func (m *model) source(slug string) string {
+	i := slices.IndexFunc(m.sources, func(s api.Source) bool { return s.Slug == slug })
+	if i < 0 {
+		return slug
+	}
+	return m.sources[i].Name
 }
 
 func columnIndex(columns []api.Column, slug string) int {

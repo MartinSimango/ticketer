@@ -45,6 +45,7 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 	svc := handler.Services{
 		Projects: service.NewProjectService(store),
 		Columns:  service.NewColumnService(store),
+		Sources:  service.NewSourceService(store),
 		Tickets:  service.NewTicketService(store),
 		Settings: service.NewSettingsService(cfg),
 		Events:   service.NewEventService(store),
@@ -71,8 +72,9 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 	svc.Automations = service.NewAutomationService(store, automations, runner, actions, plugins)
 	routes := handler.NewHandler(svc, store).Routes()
 	// Not svc.Plugins or svc.Automations: agents must not be able to give themselves permissions.
+	// Of svc.Sources, they only get List.
 	agents := mcp.NewHandler(mcp.Services{
-		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: svc.Events, Actions: svc.Actions,
+		Projects: svc.Projects, Columns: svc.Columns, Sources: svc.Sources, Tickets: svc.Tickets, Events: svc.Events, Actions: svc.Actions,
 	}, instance.Version)
 	return &App{
 		Server:      server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
