@@ -1,6 +1,7 @@
 import {
   Assignee,
   LabelBadge,
+  EffortBadge,
   PriorityIcon,
   TypeIcon,
 } from "@/components/ticket-badges";
@@ -34,6 +35,7 @@ export function TicketSummary({
           ))}
         </span>
         <PriorityIcon priority={t.priority} />
+        <EffortBadge effort={t.effort} />
         {t.assignee && <Assignee name={t.assignee} />}
       </span>
     </>

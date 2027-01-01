@@ -224,7 +224,7 @@ func (s *source) write(ctx context.Context, q *storage.Queries) error {
 	for _, t := range s.tickets {
 		if err := q.CreateTicket(ctx, db.CreateTicketParams{
 			ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, ColumnID: columns[column{t.ProjectID, t.status}],
-			Title: t.Title, Description: t.Description, Type: t.Type, Priority: t.Priority, Assignee: t.Assignee,
+			Title: t.Title, Description: t.Description, Type: t.Type, Priority: t.Priority, Effort: string(api.EffortNone), Assignee: t.Assignee,
 			Position: t.Position, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 		}); err != nil {
 			return fmt.Errorf("ticket %s: %w", t.ID, err)

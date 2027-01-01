@@ -10,6 +10,7 @@
 package automation
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -51,8 +52,8 @@ type Match struct {
 	// inside a column don't match.
 	From, To []string
 	// These are about the ticket of a ticket.* event, as it was after the change.
-	Type, Priority []string
-	Label          []string // in any case
+	Type, Priority, Effort []string
+	Label                  []string // in any case
 }
 
 func (m Match) matches(e api.Event) (bool, error) {
@@ -65,11 +66,12 @@ func (m Match) matches(e api.Event) (bool, error) {
 			return false, err
 		}
 	}
-	if len(m.Type)+len(m.Priority)+len(m.Label) == 0 {
+	if len(m.Type)+len(m.Priority)+len(m.Effort)+len(m.Label) == 0 {
 		return true, nil
 	}
 	ticket, err := Ticket(e)
-	return err == nil && fits(m.Type, string(ticket.Type)) && fits(m.Priority, string(ticket.Priority)) &&
+	effort := cmp.Or(ticket.Effort, api.EffortNone) // events from before 0.8.0 have none
+	return err == nil && fits(m.Type, string(ticket.Type)) && fits(m.Priority, string(ticket.Priority)) && fits(m.Effort, string(effort)) &&
 		(len(m.Label) == 0 || slices.ContainsFunc(ticket.Labels, func(l string) bool { return containsFold(m.Label, l) })), err
 }
 

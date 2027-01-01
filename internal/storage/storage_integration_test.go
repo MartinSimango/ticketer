@@ -93,6 +93,31 @@ func TestOpen_RefusesOtherFiles(t *testing.T) {
 	}
 }
 
+func TestMigrations_KeepTickets(t *testing.T) {
+	conn, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "m.db"))
+	require.NoError(t, err)
+	defer conn.Close()
+	m, err := storage.NewMigrator(conn)
+	require.NoError(t, err)
+	_, err = m.UpTo(t.Context(), 4) // 0.7.0
+	require.NoError(t, err)
+	_, err = conn.Exec(`INSERT INTO projects (id, key, name, created_at) VALUES ('PROJ-1', 'WEB', 'Web', 'now');
+		INSERT INTO columns (project_id, slug, name, position) VALUES ('PROJ-1', 'todo', 'Todo', 0);
+		INSERT INTO tickets (id, project_id, number, column_id, title, type, priority, position, created_at, updated_at)
+			SELECT 'WEB-001', 'PROJ-1', 1, id, 'Old', 'bug', 'high', 0, 'now', 'now' FROM columns`)
+	require.NoError(t, err)
+
+	_, err = m.Up(t.Context())
+	require.NoError(t, err)
+	var title, effort string
+	require.NoError(t, conn.QueryRow("SELECT title, effort FROM tickets").Scan(&title, &effort))
+	assert.Equal(t, []string{"Old", "none"}, []string{title, effort})
+	_, err = m.DownTo(t.Context(), 4)
+	require.NoError(t, err)
+	require.NoError(t, conn.QueryRow("SELECT title FROM tickets").Scan(&title))
+	assert.Equal(t, "Old", title)
+}
+
 func TestForeignKeysAreEnforced(t *testing.T) {
 	s := testsupport.NewStore(t)
 	for i, key := range []string{"AAA", "BBB"} {
@@ -102,7 +127,7 @@ func TestForeignKeysAreEnforced(t *testing.T) {
 	col, err := s.CreateColumn(t.Context(), db.CreateColumnParams{ProjectID: "PROJ-1", Slug: "todo", Name: "Todo"})
 	require.NoError(t, err)
 
-	ticket := db.CreateTicketParams{ID: "BBB-001", ProjectID: "PROJ-2", Number: 1, ColumnID: col.ID, Title: "x", Type: "task", Priority: "low"}
+	ticket := db.CreateTicketParams{ID: "BBB-001", ProjectID: "PROJ-2", Number: 1, ColumnID: col.ID, Title: "x", Type: "task", Priority: "low", Effort: "none"}
 	assert.ErrorContains(t, s.CreateTicket(t.Context(), ticket), "FOREIGN KEY", "a column of another project")
 	ticket.ID, ticket.ProjectID = "AAA-001", "PROJ-1"
 	require.NoError(t, s.CreateTicket(t.Context(), ticket))

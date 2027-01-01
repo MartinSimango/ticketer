@@ -10,8 +10,8 @@ What an [agent](agents.md) can do. A `?` marks an argument that can be left out.
 | `list_tickets`   | List tickets                                    | `project?`, `status?`, `label?`, `limit?`, `offset?`, `summary?` |
 | `search_tickets` | Search ids, titles, descriptions and labels     | `q`, and those of `list_tickets` |
 | `get_ticket`     | Get one ticket                                  | `id` |
-| `create_ticket`  | Create a ticket                                 | `project`, `title`, `description?`, `type?`, `status?`, `priority?`, `assignee?`, `labels?` |
-| `update_ticket`  | Change fields; `labels` replaces all of them    | `id`, `title?`, `description?`, `type?`, `status?`, `priority?`, `assignee?`, `labels?` |
+| `create_ticket`  | Create a ticket                                 | `project`, `title`, `description?`, `type?`, `status?`, `priority?`, `effort?`, `assignee?`, `labels?` |
+| `update_ticket`  | Change fields; `labels` replaces all of them    | `id`, `title?`, `description?`, `type?`, `status?`, `priority?`, `effort?`, `assignee?`, `labels?` |
 | `move_ticket`    | Move to a column, and to a place in it          | `id`, `status`, `position?` |
 | `delete_ticket`  | Delete a ticket                                 | `id` |
 | `list_labels`    | List labels with counts                         | `project?` |
@@ -25,6 +25,7 @@ What an [agent](agents.md) can do. A `?` marks an argument that can be left out.
 ## Values
 
 A project is given by its key (`WEB`) or id (`PROJ-1`). Types are `story`, `task`,
-`bug` and `epic`; priorities are `low`, `medium`, `high` and `urgent`; a status is
-the slug of one of the project's columns. `summary` leaves the descriptions out,
+`bug` and `epic`; priorities are `low`, `medium`, `high` and `urgent`; efforts are
+`none`, `low`, `medium` and `high`; a status is the slug of one of the project's
+columns. A ticket says its effort only if it has one. `summary` leaves the descriptions out,
 for big projects.

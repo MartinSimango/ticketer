@@ -28,6 +28,8 @@ test("creates, edits and deletes a ticket", async ({ page, project }) => {
   await dialog.getByLabel("Description").fill("All of them");
   await choose(dialog, "Type", "Story");
   await choose(dialog, "Priority", "High");
+  await expect(dialog.getByLabel("Effort")).toHaveText("Not set");
+  await choose(dialog, "Effort", "Medium");
   await dialog.getByLabel("Assignee").fill("Ada");
   await dialog.getByLabel("Labels").fill("docs");
   await dialog.getByLabel("Labels").press("Enter");
@@ -37,6 +39,9 @@ test("creates, edits and deletes a ticket", async ({ page, project }) => {
   const id = `${project.key}-001`;
   await expect(cards(page, "Todo")).toHaveText(["Write the docs"]);
   await expect(card(page, id)).toContainText("All of them");
+  await expect(
+    card(page, id).getByRole("img", { name: "Medium effort" })
+  ).toBeVisible();
 
   await card(page, id).click();
   const edit = page.getByRole("dialog", { name: `Edit ${id}` });
@@ -54,6 +59,7 @@ test("creates, edits and deletes a ticket", async ({ page, project }) => {
     type: "story",
     status: "done",
     priority: "high",
+    effort: "medium",
     assignee: "Ada",
     labels: [],
   });

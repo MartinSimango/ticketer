@@ -67,6 +67,7 @@ Create a ticket at the end of its column: the backlog, or the first column if th
 | `--assignee <assignee>` | Who works on it. |
 | `--description <description>` | Description. |
 | `--description-file <file>` | Read the description from this file, or from stdin for `-`. |
+| `--effort <effort>` | How much work it is: none, `low`, `medium` or `high`. |
 | `--label <label>` | A label; repeat the flag, or separate labels with commas. |
 | `--priority <priority>` | `low`, `medium`, `high` or `urgent`. |
 | `--status <column>` | The column to put it in. |
@@ -86,6 +87,7 @@ Change the given fields of a ticket. `--label` replaces all its labels. An empty
 | `--assignee <assignee>` | Who works on it. |
 | `--description <description>` | Description. |
 | `--description-file <file>` | Read the description from this file, or from stdin for `-`. |
+| `--effort <effort>` | How much work it is: none, `low`, `medium` or `high`. |
 | `--label <label>` | A label; repeat the flag, or separate labels with commas. |
 | `--priority <priority>` | `low`, `medium`, `high` or `urgent`. |
 | `--status <column>` | The column to put it in. |

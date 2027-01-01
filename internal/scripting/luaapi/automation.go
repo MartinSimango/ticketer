@@ -162,6 +162,7 @@ func match(on api.EventType, when map[string]any) (m automation.Match, err error
 		"to":       {&m.To, []api.EventType{api.TicketMoved}, nil},
 		"type":     {&m.Type, ticketEvents, service.ValidType},
 		"priority": {&m.Priority, ticketEvents, service.ValidPriority},
+		"effort":   {&m.Effort, ticketEvents, service.ValidEffort},
 		"label": {&m.Label, ticketEvents, func(s string) bool {
 			return slices.Equal(service.NormalizeLabels([]string{s}), []string{s})
 		}},
@@ -246,6 +247,8 @@ func (a *pluginAPI) ruleUpdates(r *automation.Rule, config map[string]any) error
 		return fmt.Errorf("there is no type %q", *fields.Type)
 	case fields.Priority != nil && !service.ValidPriority(string(*fields.Priority)):
 		return fmt.Errorf("there is no priority %q", *fields.Priority)
+	case fields.Effort != nil && !service.ValidEffort(string(*fields.Effort)):
+		return fmt.Errorf("there is no effort %q", *fields.Effort)
 	}
 	r.Status = deref(fields.Status)
 	r.Run = func(ctx context.Context, e api.Event, _ bool) (any, error) {

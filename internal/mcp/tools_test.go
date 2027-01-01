@@ -109,6 +109,20 @@ func TestListTickets_Summary(t *testing.T) {
 	assert.Equal(t, full, parse[[]map[string]any](t, c.call("list_tickets", args{"summary": true}).text(t))[0])
 }
 
+// Other repositories parse these answers, so a ticket without an effort looks
+// as it did before there was one.
+func TestEffort(t *testing.T) {
+	c := withTickets(t, 1)
+	assert.NotContains(t, c.call("get_ticket", args{"id": "WEB-001"}).text(t), "effort")
+	set := c.call("update_ticket", args{"id": "WEB-001", "effort": "high"}).text(t)
+	assert.Regexp(t, `"updated_at": "[^"]+",\n  "effort": "high"\n}$`, set, "the last field")
+	assert.Equal(t, set, c.call("get_ticket", args{"id": "WEB-001"}).text(t))
+	assert.NotContains(t, c.call("update_ticket", args{"id": "WEB-001", "effort": "none"}).text(t), "effort")
+
+	assert.Contains(t, c.call("create_ticket", args{"project": "WEB", "title": "x", "effort": "low"}).text(t), `"effort": "low"`)
+	assert.True(t, c.call("create_ticket", args{"project": "WEB", "title": "x", "effort": "huge"}).IsError)
+}
+
 func TestMoveTicket(t *testing.T) {
 	c := withTickets(t, 3)
 	moved := c.call("move_ticket", args{"id": "WEB-003", "status": "backlog", "position": 0}).text(t)

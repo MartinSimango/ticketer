@@ -327,8 +327,11 @@ func (m *model) card(t api.Ticket, selected bool, width int) []string {
 	if selected {
 		title, id, mark = m.style.selected, m.style.accent, "›"
 	}
-	rest := ""
-	for _, text := range append([]string{t.Assignee}, t.Labels...) {
+	rest, effort := "", ""
+	if t.Effort != "" && t.Effort != api.EffortNone {
+		effort = "effort " + string(t.Effort)
+	}
+	for _, text := range append([]string{t.Assignee, effort}, t.Labels...) {
 		if text != "" {
 			rest += " · " + text
 		}

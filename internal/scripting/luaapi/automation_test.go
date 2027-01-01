@@ -125,6 +125,8 @@ func TestAutomation_Matches(t *testing.T) {
 			note("project", "ticket.created", `{ project = "app" }`),
 			note("bug", "ticket.created", `{ type = "bug", project = { "WEB", "NEW" } }`),
 			note("urgent", "ticket.created", `{ priority = { "high", "urgent" } }`),
+			note("effort", "ticket.created", `{ effort = { "low", "high" } }`),
+			note("no-effort", "ticket.created", `{ effort = "none", label = "x" }`),
 			note("label", "ticket.created", `{ label = "UI" }`),
 			note("moved", "ticket.moved", "nil"),
 			note("from", "ticket.moved", `{ from = "backlog" }`),
@@ -164,8 +166,8 @@ func TestAutomation_Matches(t *testing.T) {
 			}
 		}
 		assert.Equal(t, []string{"all", "empty"}, matched(create(api.TicketCreate{Project: "WEB"})))
-		assert.Equal(t, []string{"all", "empty", "project"}, matched(create(api.TicketCreate{Project: "APP", Type: new(api.Bug)})))
-		assert.Equal(t, []string{"all", "empty", "bug", "urgent", "label"},
+		assert.Equal(t, []string{"all", "empty", "project", "effort"}, matched(create(api.TicketCreate{Project: "APP", Type: new(api.Bug), Effort: new(api.EffortHigh)})))
+		assert.Equal(t, []string{"all", "empty", "bug", "urgent", "no-effort", "label"},
 			matched(create(api.TicketCreate{Project: "WEB", Type: new(api.Bug), Priority: new(api.High), Labels: &[]string{"x", "ui"}})))
 		assert.Equal(t, []string{"moved"}, matched(move("WEB-001", "backlog", 1)), "inside a column")
 		assert.Equal(t, []string{"moved", "from", "to"}, matched(move("WEB-001", "todo", 0)))
@@ -569,11 +571,12 @@ func TestAutomation_Mistakes(t *testing.T) {
 			{`ticketer.automation{ name = "r", run = "test.note" }`, `on is "", and there is no such event`},
 			{created(`"x"`), "when must be a table with names, or a function"},
 			{created(`{ "x" }`), "when must be a table with names, or a function"},
-			{created(`{ status = "todo" }`), `when: there is no field "status", only from, label, priority, project, to, type`},
+			{created(`{ status = "todo" }`), `when: there is no field "status", only effort, from, label, priority, project, to, type`},
 			{created(`{ to = "done" }`), "to only works with [ticket.moved], and never with ticket.created"},
 			{created(`{ from = "done" }`), "from only works with [ticket.moved]"},
 			{created(`{ type = "feature" }`), `type can never be "feature"`},
 			{created(`{ priority = { "high", "huge" } }`), `priority can never be "huge"`},
+			{created(`{ effort = "urgent" }`), `effort can never be "urgent"`},
 			{created(`{ label = "a, b" }`), `label can never be "a, b"`},
 			{created(`{ project = "" }`), `project can never be ""`},
 			{created(`{ project = {} }`), "project must be a text, or a list of texts"},
@@ -594,6 +597,7 @@ func TestAutomation_Mistakes(t *testing.T) {
 			{update(`{ assignee = 1 }`), `config has the wrong type of value in the field "assignee"`},
 			{update(`{ type = "feature" }`), `there is no type "feature"`},
 			{update(`{ priority = "huge" }`), `there is no priority "huge"`},
+			{update(`{ effort = "huge" }`), `there is no effort "huge"`},
 			{rule("r", "ticket.created", "nil", "ticket.move", "nil"), "config needs the column to move to"},
 			{rule("r", "ticket.created", "nil", "ticket.move", `{ status = "done", position = -1 }`), "position can't be negative"},
 			{rule("r", "ticket.created", "nil", "webhook.post", "nil"), "config needs the address"},

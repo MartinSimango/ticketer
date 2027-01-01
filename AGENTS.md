@@ -113,6 +113,7 @@ Every change writes its event in the same transaction, so there is never one wit
 `internal/mcp` serves the tools at `/mcp` with the official Go SDK, behind the same middleware as the API. `ticketer mcp` is for clients that start a command: it passes each line on to the daemon, starting it if needed, and never opens the database.
 
 - **Compatibility:** hooks and commands in other repositories parse the first ten tools' output. Their names, parameters, field order and `JSON.stringify(data, null, 2)` text must not change. `TestContract` compares them with recorded answers of the first server, which was written in TypeScript, and lists every intended difference with its reason. That server is gone, so the recording and the test's calls stay as they are; test anything new in `tools_test.go`.
+- **A new field of a ticket** comes last in the first ten tools' answers, and only if it is set (`toTicket` in `output.go`), as `effort` does.
 - **Results:** the first text is always the JSON, alone. Anything else an agent should know, such as "there are more", goes in a second one. Failures are `{"error": "..."}` with `isError`.
 - **A new tool** goes in `tools` in `tools.go`. Its description should say when to use it. Its `effect` sets the annotations, and also tells the bridge whether it may repeat a call: only tools that change nothing are `reads`.
 - **No sessions:** each request stands alone and the server never sends anything by itself, so a daemon restart goes unnoticed and no open stream delays the shutdown.

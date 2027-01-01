@@ -898,6 +898,11 @@ export interface components {
         TicketType: "story" | "task" | "bug" | "epic";
         /** @enum {string} */
         TicketPriority: "low" | "medium" | "high" | "urgent";
+        /**
+         * @description How much work it is. Agents can choose a model by it. none means that nobody said
+         * @enum {string}
+         */
+        TicketEffort: "none" | "low" | "medium" | "high";
         Ticket: {
             /**
              * @description Never reused, even after the ticket is deleted
@@ -915,6 +920,7 @@ export interface components {
              */
             status: string;
             priority: components["schemas"]["TicketPriority"];
+            effort: components["schemas"]["TicketEffort"];
             assignee: string;
             labels: string[];
             /** @description Order within the column. Not always consecutive */
@@ -931,6 +937,7 @@ export interface components {
             /** @description Column slug. Defaults to backlog, or the first column if there is no backlog */
             status?: string;
             priority?: components["schemas"]["TicketPriority"];
+            effort?: components["schemas"]["TicketEffort"];
             assignee?: string;
             labels?: string[];
         };
@@ -940,6 +947,7 @@ export interface components {
             type?: components["schemas"]["TicketType"];
             status?: string;
             priority?: components["schemas"]["TicketPriority"];
+            effort?: components["schemas"]["TicketEffort"];
             assignee?: string;
             /** @description Replaces the ticket's labels */
             labels?: string[];
@@ -1058,6 +1066,7 @@ export interface components {
             description?: string;
             type?: components["schemas"]["TicketType"];
             priority?: components["schemas"]["TicketPriority"];
+            effort?: components["schemas"]["TicketEffort"];
             assignee?: string;
             labels?: string[];
         };

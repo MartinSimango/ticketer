@@ -247,7 +247,7 @@ func TestTicketService_Create(t *testing.T) {
 		tk.CreatedAt, tk.UpdatedAt = "", ""
 		assert.Equal(t, api.Ticket{
 			Id: "WEB-001", ProjectId: "PROJ-1", Title: "Hello", Type: api.Task, Status: "backlog",
-			Priority: api.Medium, Labels: []string{}, Position: 0,
+			Priority: api.Medium, Effort: api.EffortNone, Labels: []string{}, Position: 0,
 		}, *tk)
 	})
 
@@ -266,8 +266,8 @@ func TestTicketService_Create(t *testing.T) {
 
 	t.Run("validation", func(t *testing.T) {
 		f := setup(t)
-		_, err := f.tickets.Create(ctx, api.TicketCreate{Title: " ", Type: p(api.TicketType("x")), Priority: p(api.TicketPriority("x"))})
-		assertCode(t, err, service.CodeValidationFailed, "project", "title", "type", "priority")
+		_, err := f.tickets.Create(ctx, api.TicketCreate{Title: " ", Type: p(api.TicketType("x")), Priority: p(api.TicketPriority("x")), Effort: p(api.TicketEffort(""))})
+		assertCode(t, err, service.CodeValidationFailed, "project", "title", "type", "priority", "effort")
 		_, err = f.tickets.Create(ctx, api.TicketCreate{Project: "NOPE", Title: "x"})
 		assertCode(t, err, service.CodeNotFound)
 		_, err = f.tickets.Create(ctx, api.TicketCreate{Project: "WEB", Title: "x", Status: p("doing")})
@@ -309,12 +309,15 @@ func TestTicketService_Update(t *testing.T) {
 	t.Run("changes only what is given", func(t *testing.T) {
 		f := setup(t)
 		before := f.ticket("a", "todo", "x", "y")
-		after, err := f.tickets.Update(ctx, "web-001", api.TicketUpdate{Description: p("d"), Priority: p(api.Urgent)})
+		after, err := f.tickets.Update(ctx, "web-001", api.TicketUpdate{Description: p("d"), Priority: p(api.Urgent), Effort: p(api.EffortHigh)})
 		require.NoError(t, err)
 		assert.GreaterOrEqual(t, after.UpdatedAt, before.UpdatedAt)
 		want := *before
-		want.Description, want.Priority, want.UpdatedAt = "d", api.Urgent, after.UpdatedAt
+		want.Description, want.Priority, want.Effort, want.UpdatedAt = "d", api.Urgent, api.EffortHigh, after.UpdatedAt
 		assert.Equal(t, want, *after)
+		after, err = f.tickets.Update(ctx, "WEB-001", api.TicketUpdate{Effort: p(api.EffortNone)})
+		require.NoError(t, err)
+		assert.Equal(t, api.EffortNone, after.Effort, "it can be taken off")
 	})
 
 	t.Run("labels are replaced, and can be cleared", func(t *testing.T) {

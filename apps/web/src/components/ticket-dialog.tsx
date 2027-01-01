@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/api/client";
 import {
+  EFFORTS,
+  EFFORT_LABELS,
   PRIORITIES,
   TYPES,
   PRIORITY_LABELS,
@@ -23,6 +25,7 @@ const FIELDS = [
   "type",
   "status",
   "priority",
+  "effort",
   "assignee",
   "labels",
 ] as const;
@@ -203,12 +206,18 @@ export function TicketDialog({
           }))}
         />
         <SelectField
+          label="Effort"
+          value={draft.effort}
+          onChange={(effort) => edit({ effort })}
+          options={EFFORTS.map((e) => ({ value: e, label: EFFORT_LABELS[e] }))}
+        />
+        <SelectField
           label="Status"
           value={draft.status}
           onChange={(status) => edit({ status })}
           options={columns.map((c) => ({ value: c.slug, label: c.name }))}
         />
-        <Field>
+        <Field className="col-span-2">
           <FieldLabel>Assignee</FieldLabel>
           <Input
             value={draft.assignee}

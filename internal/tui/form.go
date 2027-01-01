@@ -19,15 +19,17 @@ const (
 	typeField
 	statusField
 	priorityField
+	effortField
 	assigneeField
 	labelsField
 	fieldCount
 )
 
 var (
-	fieldNames = [fieldCount]string{"Title", "Description", "Type", "Status", "Priority", "Assignee", "Labels"}
+	fieldNames = [fieldCount]string{"Title", "Description", "Type", "Status", "Priority", "Effort", "Assignee", "Labels"}
 	types      = []api.TicketType{api.Story, api.Task, api.Bug, api.Epic}
 	priorities = []api.TicketPriority{api.Low, api.Medium, api.High, api.Urgent}
+	efforts    = []api.TicketEffort{api.EffortNone, api.EffortLow, api.EffortMedium, api.EffortHigh}
 )
 
 // maxLines is how many lines the text area can hold. It drops the rest.
@@ -50,6 +52,7 @@ type form struct {
 	kind        api.TicketType
 	status      string // slug of the column
 	priority    api.TicketPriority
+	effort      api.TicketEffort
 
 	// The text and options before any typing. The inputs drop some
 	// characters, so this can differ from the ticket.
@@ -62,7 +65,7 @@ type form struct {
 }
 
 func (m *model) newTicket() tea.Cmd {
-	t := api.Ticket{Type: api.Task, Priority: api.Medium, Status: m.cursor().column}
+	t := api.Ticket{Type: api.Task, Priority: api.Medium, Effort: api.EffortNone, Status: m.cursor().column}
 	if t.Status == "" {
 		t.Status = m.columns[0].Slug
 	}
@@ -78,7 +81,7 @@ func (m *model) openForm(t api.Ticket, base *api.Ticket) tea.Cmd {
 	f := &form{
 		project: m.project.Key, base: base,
 		inputs: map[field]*textinput.Model{}, description: textarea.New(),
-		kind: t.Type, status: t.Status, priority: t.Priority,
+		kind: t.Type, status: t.Status, priority: t.Priority, effort: t.Effort,
 	}
 	for name, text := range map[field]string{
 		titleField: t.Title, assigneeField: t.Assignee, labelsField: strings.Join(t.Labels, ", "),
@@ -125,6 +128,8 @@ func (f *form) value(i field) string {
 		return f.status
 	case priorityField:
 		return string(f.priority)
+	case effortField:
+		return string(f.effort)
 	}
 	return f.inputs[i].Value()
 }
@@ -245,6 +250,9 @@ func (m *model) formKey(msg tea.KeyPressMsg) tea.Cmd {
 		case priorityField:
 			f.priority = cycle(priorities, f.priority, by)
 			return nil
+		case effortField:
+			f.effort = cycle(efforts, f.effort, by)
+			return nil
 		}
 	}
 	return f.update(msg)
@@ -276,13 +284,13 @@ func (m *model) save() tea.Cmd {
 	f.saving = true
 	title, description, assignee := f.value(titleField), f.value(descriptionField), f.value(assigneeField)
 	labels := strings.Split(f.value(labelsField), ",") // the API tidies them
-	kind, status, priority := f.kind, f.status, f.priority
+	kind, status, priority, effort := f.kind, f.status, f.priority, f.effort
 	ctx, c := m.ctx, m.api
 
 	if f.base == nil {
 		in := api.TicketCreate{
 			Project: f.project, Title: title, Description: &description, Type: &kind, Status: &status,
-			Priority: &priority, Assignee: &assignee, Labels: &labels,
+			Priority: &priority, Effort: &effort, Assignee: &assignee, Labels: &labels,
 		}
 		return m.write(func() tea.Msg {
 			t, err := c.CreateTicket(ctx, in)
@@ -297,6 +305,7 @@ func (m *model) save() tea.Cmd {
 		typeField:        func() { in.Type = &kind },
 		statusField:      func() { in.Status = &status },
 		priorityField:    func() { in.Priority = &priority },
+		effortField:      func() { in.Effort = &effort },
 		assigneeField:    func() { in.Assignee = &assignee },
 		labelsField:      func() { in.Labels = &labels },
 	} {
@@ -370,6 +379,8 @@ func (m *model) formLines(width, height int) ([]string, *tea.Cursor) {
 			values = []string{"‹ " + m.column(f.status).Name + " ›"}
 		case priorityField:
 			values = []string{"‹ " + string(f.priority) + " ›"}
+		case effortField:
+			values = []string{"‹ " + string(f.effort) + " ›"}
 		default:
 			values = []string{f.value(i)}
 			if focused {
@@ -382,7 +393,7 @@ func (m *model) formLines(width, height int) ([]string, *tea.Cursor) {
 			cursor.X += names
 			cursor.Y += len(lines) - f.first
 		}
-		if i != typeField && i != statusField && i != priorityField {
+		if i != typeField && i != statusField && i != priorityField && i != effortField {
 			style = m.style.plain
 		}
 		for y, value := range values {

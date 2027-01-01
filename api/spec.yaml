@@ -1586,9 +1586,15 @@ components:
       type: string
       enum: [low, medium, high, urgent]
 
+    TicketEffort:
+      type: string
+      description: How much work it is. Agents can choose a model by it. none means that nobody said
+      enum: [none, low, medium, high]
+      x-enum-varnames: [EffortNone, EffortLow, EffortMedium, EffortHigh]
+
     Ticket:
       type: object
-      required: [id, project_id, title, description, type, status, priority, assignee, labels, position, created_at, updated_at]
+      required: [id, project_id, title, description, type, status, priority, effort, assignee, labels, position, created_at, updated_at]
       properties:
         id:
           type: string
@@ -1609,6 +1615,8 @@ components:
           example: in_progress
         priority:
           $ref: "#/components/schemas/TicketPriority"
+        effort:
+          $ref: "#/components/schemas/TicketEffort"
         assignee:
           type: string
         labels:
@@ -1641,6 +1649,8 @@ components:
           description: Column slug. Defaults to backlog, or the first column if there is no backlog
         priority:
           $ref: "#/components/schemas/TicketPriority"
+        effort:
+          $ref: "#/components/schemas/TicketEffort"
         assignee:
           type: string
         labels:
@@ -1661,6 +1671,8 @@ components:
           type: string
         priority:
           $ref: "#/components/schemas/TicketPriority"
+        effort:
+          $ref: "#/components/schemas/TicketEffort"
         assignee:
           type: string
         labels:
@@ -1869,6 +1881,8 @@ components:
           $ref: "#/components/schemas/TicketType"
         priority:
           $ref: "#/components/schemas/TicketPriority"
+        effort:
+          $ref: "#/components/schemas/TicketEffort"
         assignee:
           type: string
         labels:

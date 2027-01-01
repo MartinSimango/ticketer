@@ -59,6 +59,14 @@ const (
 	LogWarn  ScriptMessageLevel = "warn"
 )
 
+// Defines values for TicketEffort.
+const (
+	EffortHigh   TicketEffort = "high"
+	EffortLow    TicketEffort = "low"
+	EffortMedium TicketEffort = "medium"
+	EffortNone   TicketEffort = "none"
+)
+
 // Defines values for TicketPriority.
 const (
 	High   TicketPriority = "high"
@@ -570,6 +578,9 @@ type Ticket struct {
 	CreatedAt   Timestamp `json:"created_at"`
 	Description string    `json:"description"`
 
+	// Effort How much work it is. Agents can choose a model by it. none means that nobody said
+	Effort TicketEffort `json:"effort"`
+
 	// Id Never reused, even after the ticket is deleted
 	Id     string   `json:"id"`
 	Labels []string `json:"labels"`
@@ -590,10 +601,13 @@ type Ticket struct {
 
 // TicketCreate defines model for TicketCreate.
 type TicketCreate struct {
-	Assignee    *string         `json:"assignee,omitempty"`
-	Description *string         `json:"description,omitempty"`
-	Labels      *[]string       `json:"labels,omitempty"`
-	Priority    *TicketPriority `json:"priority,omitempty"`
+	Assignee    *string `json:"assignee,omitempty"`
+	Description *string `json:"description,omitempty"`
+
+	// Effort How much work it is. Agents can choose a model by it. none means that nobody said
+	Effort   *TicketEffort   `json:"effort,omitempty"`
+	Labels   *[]string       `json:"labels,omitempty"`
+	Priority *TicketPriority `json:"priority,omitempty"`
 
 	// Project Project key or id
 	Project string `json:"project"`
@@ -603,6 +617,9 @@ type TicketCreate struct {
 	Title  string      `json:"title"`
 	Type   *TicketType `json:"type,omitempty"`
 }
+
+// TicketEffort How much work it is. Agents can choose a model by it. none means that nobody said
+type TicketEffort string
 
 // TicketEventData Data of ticket.created and ticket.deleted
 type TicketEventData struct {
@@ -636,12 +653,15 @@ type TicketMovedData struct {
 
 // TicketPrevious The fields that changed, with their old values
 type TicketPrevious struct {
-	Assignee    *string         `json:"assignee,omitempty"`
-	Description *string         `json:"description,omitempty"`
-	Labels      *[]string       `json:"labels,omitempty"`
-	Priority    *TicketPriority `json:"priority,omitempty"`
-	Title       *string         `json:"title,omitempty"`
-	Type        *TicketType     `json:"type,omitempty"`
+	Assignee    *string `json:"assignee,omitempty"`
+	Description *string `json:"description,omitempty"`
+
+	// Effort How much work it is. Agents can choose a model by it. none means that nobody said
+	Effort   *TicketEffort   `json:"effort,omitempty"`
+	Labels   *[]string       `json:"labels,omitempty"`
+	Priority *TicketPriority `json:"priority,omitempty"`
+	Title    *string         `json:"title,omitempty"`
+	Type     *TicketType     `json:"type,omitempty"`
 }
 
 // TicketPriority defines model for TicketPriority.
@@ -654,6 +674,9 @@ type TicketType string
 type TicketUpdate struct {
 	Assignee    *string `json:"assignee,omitempty"`
 	Description *string `json:"description,omitempty"`
+
+	// Effort How much work it is. Agents can choose a model by it. none means that nobody said
+	Effort *TicketEffort `json:"effort,omitempty"`
 
 	// Labels Replaces the ticket's labels
 	Labels   *[]string       `json:"labels,omitempty"`

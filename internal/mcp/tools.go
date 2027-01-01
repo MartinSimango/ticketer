@@ -21,6 +21,7 @@ const (
 var (
 	types      = []string{string(api.Story), string(api.Task), string(api.Bug), string(api.Epic)}
 	priorities = []string{string(api.Low), string(api.Medium), string(api.High), string(api.Urgent)}
+	efforts    = []string{string(api.EffortNone), string(api.EffortLow), string(api.EffortMedium), string(api.EffortHigh)}
 )
 
 func ticketID(what string) param {
@@ -50,6 +51,7 @@ var fieldParams = []param{
 	{name: "description", kind: text, description: "The full text, in Markdown"},
 	{name: "type", kind: text, enum: types, description: "One of " + oneOf(types)},
 	{name: "priority", kind: text, enum: priorities, description: "One of " + oneOf(priorities)},
+	{name: "effort", kind: text, enum: efforts, description: "How much work it is, which can decide the model that does it: one of " + oneOf(efforts)},
 	{name: "assignee", kind: text, description: "Who works on it, as free text"},
 }
 

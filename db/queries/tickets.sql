@@ -20,12 +20,12 @@ JOIN columns c ON c.id = t.column_id
 WHERE t.id = ?;
 
 -- name: CreateTicket :exec
-INSERT INTO tickets (id, project_id, number, column_id, title, description, type, priority, assignee, position, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO tickets (id, project_id, number, column_id, title, description, type, priority, effort, assignee, position, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateTicket :exec
 UPDATE tickets
-SET title = ?, description = ?, type = ?, priority = ?, assignee = ?, updated_at = ?
+SET title = ?, description = ?, type = ?, priority = ?, effort = ?, assignee = ?, updated_at = ?
 WHERE id = ?;
 
 -- name: PlaceTicket :exec

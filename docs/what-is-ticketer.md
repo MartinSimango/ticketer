@@ -42,4 +42,5 @@ A **column** is a step in your work. A new project has Backlog, Todo, In Progres
 Review and Done. You can add, rename, reorder, hide and delete columns.
 
 A **ticket** has a title, a description, a type (story, task, bug or epic), a priority, an
-assignee and labels. Its status is the column it is in.
+effort, an assignee and labels. Its status is the column it is in. The **effort** says how much
+work it is: low, medium or high. Agents can choose a model by it.

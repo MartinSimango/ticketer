@@ -71,14 +71,15 @@ which one has to fit: `priority = { "high", "urgent" }`.
 | --- | --- | --- |
 | `project` | it happened in the project with this key | all events |
 | `from`, `to` | the ticket left, or came into, the column with this slug | `ticket.moved` |
-| `type`, `priority` | the ticket has it | `ticket.*` |
+| `type`, `priority`, `effort` | the ticket has it | `ticket.*` |
 | `label` | the ticket has it, in any case | `ticket.*` |
 
 - The ticket is as it was right after the change; for `ticket.deleted`, right before it.
 - With `from` or `to`, a move inside a column never fits. Without both,
   `ticket.moved` is also for those.
+- A ticket whose effort nobody set has the effort `none`.
 - A condition that no event can meet is a mistake, and the file isn't loaded: a field
-  with an event it isn't for, an unknown type or priority, an empty list, or the same
+  with an event it isn't for, an unknown type, priority or effort, an empty list, or the same
   column in `from` and `to`.
 
 For anything else, `when` is a function. It gets the [event](lua-api.md#events), and the

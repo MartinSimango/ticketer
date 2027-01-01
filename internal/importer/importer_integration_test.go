@@ -156,32 +156,32 @@ func TestRun_KeepsEveryField(t *testing.T) {
 	assert.Equal(t, map[string]api.Ticket{
 		"WEB-001": {
 			Id: "WEB-001", ProjectId: "PROJ-2", Title: "First", Description: "Line one\nline 'two' 🎟️",
-			Type: api.Story, Status: "backlog", Priority: api.Low, Assignee: "Ada", Labels: []string{"zeta", "Alpha", "mid"},
+			Type: api.Story, Status: "backlog", Priority: api.Low, Effort: api.EffortNone, Assignee: "Ada", Labels: []string{"zeta", "Alpha", "mid"},
 			Position: 3, CreatedAt: "2025-01-01T10:00:01.001Z", UpdatedAt: "2025-02-01T10:00:00.002Z",
 		},
 		"WEB-012": {
 			Id: "WEB-012", ProjectId: "PROJ-2", Title: " Spaces kept ",
-			Type: api.Bug, Status: "done", Priority: api.Urgent, Labels: []string{},
+			Type: api.Bug, Status: "done", Priority: api.Urgent, Effort: api.EffortNone, Labels: []string{},
 			Position: 0, CreatedAt: "2025-01-01T10:00:02.000Z", UpdatedAt: "2025-01-01T10:00:02.000Z",
 		},
 		"WEB-003": {
 			Id: "WEB-003", ProjectId: "PROJ-2", Title: "Same position",
-			Type: api.Task, Status: "done", Priority: api.Medium, Assignee: "Linus", Labels: []string{"ops"},
+			Type: api.Task, Status: "done", Priority: api.Medium, Effort: api.EffortNone, Assignee: "Linus", Labels: []string{"ops"},
 			Position: 0, CreatedAt: "2025-01-01T10:00:03.000Z", UpdatedAt: "2025-01-01T10:00:03.000Z",
 		},
 		"API-1000": {
 			Id: "API-1000", ProjectId: "PROJ-7", Title: "Big number", Description: "d",
-			Type: api.Epic, Status: "under_review", Priority: api.High, Assignee: "Grace", Labels: []string{"a b"},
+			Type: api.Epic, Status: "under_review", Priority: api.High, Effort: api.EffortNone, Assignee: "Grace", Labels: []string{"a b"},
 			Position: 41, CreatedAt: "2025-01-02T10:00:01.000Z", UpdatedAt: "2025-01-02T10:00:01.000Z",
 		},
 		"API-999": {
 			Id: "API-999", ProjectId: "PROJ-7", Title: "Doing", Description: "d",
-			Type: api.Task, Status: "in_progress", Priority: api.High, Labels: []string{"x", "y"},
+			Type: api.Task, Status: "in_progress", Priority: api.High, Effort: api.EffortNone, Labels: []string{"x", "y"},
 			Position: 5, CreatedAt: "2025-01-02T10:00:01.000Z", UpdatedAt: "2025-01-02T10:00:01.000Z",
 		},
 		"API-002": {
 			Id: "API-002", ProjectId: "PROJ-7", Title: "Next", Description: "d",
-			Type: api.Task, Status: "todo", Priority: api.High, Labels: []string{},
+			Type: api.Task, Status: "todo", Priority: api.High, Effort: api.EffortNone, Labels: []string{},
 			Position: 2, CreatedAt: "2025-01-02T10:00:01.000Z", UpdatedAt: "2025-01-02T10:00:01.000Z",
 		},
 	}, byID)

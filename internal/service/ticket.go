@@ -76,12 +76,12 @@ func (s *TicketService) Get(ctx context.Context, id string) (*api.Ticket, error)
 
 // Create adds a ticket at the end of its column.
 func (s *TicketService) Create(ctx context.Context, in api.TicketCreate) (*api.Ticket, error) {
-	t := db.Ticket{Title: strings.TrimSpace(in.Title), Type: string(api.Task), Priority: string(api.Medium)}
+	t := db.Ticket{Title: strings.TrimSpace(in.Title), Type: string(api.Task), Priority: string(api.Medium), Effort: string(api.EffortNone)}
 	var invalid []FieldError
 	if strings.TrimSpace(in.Project) == "" {
 		invalid = append(invalid, FieldError{"project", "project is required"})
 	}
-	invalid = append(invalid, applyFields(&t, &t.Title, in.Description, in.Type, in.Priority, in.Assignee)...)
+	invalid = append(invalid, applyFields(&t, &t.Title, in.Description, in.Type, in.Priority, in.Effort, in.Assignee)...)
 	if len(invalid) > 0 {
 		return nil, NewValidationError(invalid[0], invalid[1:]...)
 	}
@@ -106,7 +106,7 @@ func (s *TicketService) Create(ctx context.Context, in api.TicketCreate) (*api.T
 		t.CreatedAt = storage.Now()
 		if err := q.CreateTicket(ctx, db.CreateTicketParams{
 			ID: t.ID, ProjectID: p.ID, Number: t.Number, ColumnID: c.ID,
-			Title: t.Title, Description: t.Description, Type: t.Type, Priority: t.Priority, Assignee: t.Assignee,
+			Title: t.Title, Description: t.Description, Type: t.Type, Priority: t.Priority, Effort: t.Effort, Assignee: t.Assignee,
 			Position: t.Position, CreatedAt: t.CreatedAt, UpdatedAt: t.CreatedAt,
 		}); err != nil {
 			return err
@@ -151,7 +151,7 @@ func (s *TicketService) Update(ctx context.Context, id string, in api.TicketUpda
 // updateFields changes everything in but the status, and records it. If
 // nothing changes it returns before.
 func updateFields(ctx context.Context, q *storage.Queries, project string, t db.Ticket, before *api.Ticket, in api.TicketUpdate) (*api.Ticket, error) {
-	if invalid := applyFields(&t, in.Title, in.Description, in.Type, in.Priority, in.Assignee); len(invalid) > 0 {
+	if invalid := applyFields(&t, in.Title, in.Description, in.Type, in.Priority, in.Effort, in.Assignee); len(invalid) > 0 {
 		return nil, NewValidationError(invalid[0], invalid[1:]...)
 	}
 	previous := api.TicketPrevious{
@@ -159,6 +159,7 @@ func updateFields(ctx context.Context, q *storage.Queries, project string, t db.
 		Description: ifChanged(before.Description, t.Description),
 		Type:        ifChanged(before.Type, api.TicketType(t.Type)),
 		Priority:    ifChanged(before.Priority, api.TicketPriority(t.Priority)),
+		Effort:      ifChanged(before.Effort, api.TicketEffort(t.Effort)),
 		Assignee:    ifChanged(before.Assignee, t.Assignee),
 	}
 	if in.Labels != nil {
@@ -174,7 +175,7 @@ func updateFields(ctx context.Context, q *storage.Queries, project string, t db.
 	}
 	if err := q.UpdateTicket(ctx, db.UpdateTicketParams{
 		ID: t.ID, Title: t.Title, Description: t.Description, Type: t.Type,
-		Priority: t.Priority, Assignee: t.Assignee, UpdatedAt: storage.Now(),
+		Priority: t.Priority, Effort: t.Effort, Assignee: t.Assignee, UpdatedAt: storage.Now(),
 	}); err != nil {
 		return nil, err
 	}
@@ -290,7 +291,7 @@ func (s *TicketService) Labels(ctx context.Context, project string) ([]api.Label
 }
 
 // applyFields sets the given fields on t and returns what is wrong with them.
-func applyFields(t *db.Ticket, title, description *string, typ *api.TicketType, priority *api.TicketPriority, assignee *string) []FieldError {
+func applyFields(t *db.Ticket, title, description *string, typ *api.TicketType, priority *api.TicketPriority, effort *api.TicketEffort, assignee *string) []FieldError {
 	var invalid []FieldError
 	if title != nil {
 		if t.Title = strings.TrimSpace(*title); t.Title == "" {
@@ -310,6 +311,11 @@ func applyFields(t *db.Ticket, title, description *string, typ *api.TicketType, 
 			invalid = append(invalid, FieldError{"priority", fmt.Sprintf("Invalid priority: %q (use one of: low, medium, high, urgent)", *priority)})
 		}
 	}
+	if effort != nil {
+		if t.Effort = string(*effort); !ValidEffort(t.Effort) {
+			invalid = append(invalid, FieldError{"effort", fmt.Sprintf("Invalid effort: %q (use one of: none, low, medium, high)", *effort)})
+		}
+	}
 	if assignee != nil {
 		t.Assignee = strings.TrimSpace(*assignee)
 	}
@@ -320,6 +326,15 @@ func applyFields(t *db.Ticket, title, description *string, typ *api.TicketType, 
 func ValidType(s string) bool {
 	switch api.TicketType(s) {
 	case api.Story, api.Task, api.Bug, api.Epic:
+		return true
+	}
+	return false
+}
+
+// ValidEffort reports whether s is a ticket's effort.
+func ValidEffort(s string) bool {
+	switch api.TicketEffort(s) {
+	case api.EffortNone, api.EffortLow, api.EffortMedium, api.EffortHigh:
 		return true
 	}
 	return false
@@ -411,7 +426,7 @@ func toTicket(t db.Ticket, status string, labels []string) api.Ticket {
 	}
 	return api.Ticket{
 		Id: t.ID, ProjectId: t.ProjectID, Title: t.Title, Description: t.Description,
-		Type: api.TicketType(t.Type), Status: status, Priority: api.TicketPriority(t.Priority),
+		Type: api.TicketType(t.Type), Status: status, Priority: api.TicketPriority(t.Priority), Effort: api.TicketEffort(t.Effort),
 		Assignee: t.Assignee, Labels: labels, Position: int(t.Position),
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}

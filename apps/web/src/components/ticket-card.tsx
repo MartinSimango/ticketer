@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "motion/react";
 import {
   Assignee,
   LabelBadge,
+  EffortBadge,
   PriorityIcon,
   TypeIcon,
 } from "@/components/ticket-badges";
@@ -99,6 +100,7 @@ export function TicketCard({
         <TypeIcon type={ticket.type} />
         <span className="tabular-nums">{ticket.id}</span>
         <PriorityIcon priority={ticket.priority} />
+        <EffortBadge effort={ticket.effort} />
         {ticket.assignee && (
           <Assignee name={ticket.assignee} className="ml-auto" />
         )}

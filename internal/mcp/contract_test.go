@@ -256,9 +256,12 @@ func TestContract(t *testing.T) {
 				}
 			}
 			assert.Equal(t, want, got, tool.Name)
-			if tool.Name == "list_tickets" || tool.Name == "search_tickets" {
+			switch tool.Name {
+			case "list_tickets", "search_tickets":
 				assert.ElementsMatch(t, []string{"limit", "offset", "summary"}, added)
-			} else {
+			case "create_ticket", "update_ticket":
+				assert.Equal(t, []string{"effort"}, added)
+			default:
 				assert.Empty(t, added, tool.Name)
 			}
 		}

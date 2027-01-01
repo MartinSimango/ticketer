@@ -38,13 +38,19 @@ type ticket struct {
 	Position    int      `json:"position"`
 	CreatedAt   string   `json:"created_at"`
 	UpdatedAt   string   `json:"updated_at"`
+	// What the first server didn't have comes last, and only if it is set.
+	Effort string `json:"effort,omitempty"`
 }
 
 func toTicket(t api.Ticket) ticket {
+	effort := string(t.Effort)
+	if t.Effort == api.EffortNone {
+		effort = ""
+	}
 	return ticket{
 		ID: t.Id, ProjectID: t.ProjectId, Title: t.Title, Description: &t.Description,
 		Type: string(t.Type), Status: t.Status, Priority: string(t.Priority), Assignee: t.Assignee,
-		Labels: t.Labels, Position: t.Position, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		Labels: t.Labels, Position: t.Position, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Effort: effort,
 	}
 }
 

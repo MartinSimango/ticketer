@@ -305,11 +305,11 @@ func TestFunctions(t *testing.T) {
 			return out
 		}},
 		"ticket.create": {"tickets:write", `ticketer.ticket.create{ project = "WEB", title = " New ", description = "D", type = "bug",
-				status = "todo", priority = "high", assignee = "ada", labels = { "a", "b" } }`, func(f *fixture) any {
+				status = "todo", priority = "high", effort = "low", assignee = "ada", labels = { "a", "b" } }`, func(f *fixture) any {
 			out, err := f.tickets.Get(f.Context(), "WEB-002")
 			require.NoError(f, err)
 			assert.Equal(f, &api.Ticket{
-				Id: "WEB-002", ProjectId: "PROJ-1", Title: "New", Description: "D", Type: api.Bug, Status: "todo", Priority: api.High,
+				Id: "WEB-002", ProjectId: "PROJ-1", Title: "New", Description: "D", Type: api.Bug, Status: "todo", Priority: api.High, Effort: api.EffortLow,
 				Assignee: "ada", Labels: []string{"a", "b"}, Position: out.Position, CreatedAt: out.CreatedAt, UpdatedAt: out.UpdatedAt,
 			}, out)
 			return out

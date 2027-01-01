@@ -79,13 +79,13 @@ func TestEvents_Tickets(t *testing.T) {
 		es := f.eventsOf(func() {
 			var err error
 			tk, err = f.tickets.Update(ctx, "WEB-001", api.TicketUpdate{
-				Title: p("b"), Description: p("d"), Priority: p(api.Medium), Labels: &[]string{"y"}, Status: p("todo"),
+				Title: p("b"), Description: p("d"), Priority: p(api.Medium), Effort: p(api.EffortLow), Labels: &[]string{"y"}, Status: p("todo"),
 			})
 			require.NoError(t, err)
 		})
 		require.Len(t, es, 1)
 		data(t, es[0], api.TicketUpdated, "WEB-001", map[string]any{
-			"ticket": tk, "previous": map[string]any{"title": "a", "description": "", "labels": []string{"x"}},
+			"ticket": tk, "previous": map[string]any{"title": "a", "description": "", "effort": "none", "labels": []string{"x"}},
 		})
 	})
 

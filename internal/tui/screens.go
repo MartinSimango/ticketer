@@ -272,8 +272,12 @@ func (m *model) pageLines() []string {
 	if i < 0 {
 		slug = t.Status
 	}
+	effort := string(t.Effort)
+	if t.Effort == api.EffortNone {
+		effort = ""
+	}
 	for _, f := range [][2]string{
-		{"Status", m.column(slug).Name}, {"Type", string(t.Type)}, {"Priority", string(t.Priority)}, {"Assignee", t.Assignee},
+		{"Status", m.column(slug).Name}, {"Type", string(t.Type)}, {"Priority", string(t.Priority)}, {"Effort", effort}, {"Assignee", t.Assignee},
 		{"Labels", strings.Join(t.Labels, ", ")}, {"Created", localTime(t.CreatedAt)}, {"Updated", localTime(t.UpdatedAt)},
 	} {
 		if f[1] != "" {

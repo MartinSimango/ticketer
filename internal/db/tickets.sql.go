@@ -62,8 +62,8 @@ func (q *Queries) CountLabels(ctx context.Context, projectID interface{}) ([]Cou
 }
 
 const createTicket = `-- name: CreateTicket :exec
-INSERT INTO tickets (id, project_id, number, column_id, title, description, type, priority, assignee, position, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tickets (id, project_id, number, column_id, title, description, type, priority, effort, assignee, position, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateTicketParams struct {
@@ -75,6 +75,7 @@ type CreateTicketParams struct {
 	Description string
 	Type        string
 	Priority    string
+	Effort      string
 	Assignee    string
 	Position    int64
 	CreatedAt   string
@@ -91,6 +92,7 @@ func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) erro
 		arg.Description,
 		arg.Type,
 		arg.Priority,
+		arg.Effort,
 		arg.Assignee,
 		arg.Position,
 		arg.CreatedAt,
@@ -130,7 +132,7 @@ func (q *Queries) DeleteTicketLabels(ctx context.Context, ticketID string) error
 }
 
 const getTicket = `-- name: GetTicket :one
-SELECT t.id, t.project_id, t.number, t.column_id, t.title, t.description, t.type, t.priority, t.assignee, t.position, t.created_at, t.updated_at, c.slug AS status
+SELECT t.id, t.project_id, t.number, t.column_id, t.title, t.description, t.type, t.priority, t.assignee, t.position, t.created_at, t.updated_at, t.effort, c.slug AS status
 FROM tickets t
 JOIN columns c ON c.id = t.column_id
 WHERE t.id = ?
@@ -157,6 +159,7 @@ func (q *Queries) GetTicket(ctx context.Context, id string) (GetTicketRow, error
 		&i.Ticket.Position,
 		&i.Ticket.CreatedAt,
 		&i.Ticket.UpdatedAt,
+		&i.Ticket.Effort,
 		&i.Status,
 	)
 	return i, err
@@ -258,7 +261,7 @@ func (q *Queries) ListTicketLabels(ctx context.Context, ticketID string) ([]stri
 }
 
 const listTickets = `-- name: ListTickets :many
-SELECT t.id, t.project_id, t.number, t.column_id, t.title, t.description, t.type, t.priority, t.assignee, t.position, t.created_at, t.updated_at, c.slug AS status
+SELECT t.id, t.project_id, t.number, t.column_id, t.title, t.description, t.type, t.priority, t.assignee, t.position, t.created_at, t.updated_at, t.effort, c.slug AS status
 FROM tickets t
 JOIN columns c ON c.id = t.column_id
 WHERE (?1 IS NULL OR t.project_id = ?1)
@@ -312,6 +315,7 @@ func (q *Queries) ListTickets(ctx context.Context, arg ListTicketsParams) ([]Lis
 			&i.Ticket.Position,
 			&i.Ticket.CreatedAt,
 			&i.Ticket.UpdatedAt,
+			&i.Ticket.Effort,
 			&i.Status,
 		); err != nil {
 			return nil, err
@@ -369,7 +373,7 @@ func (q *Queries) TouchTicket(ctx context.Context, arg TouchTicketParams) error 
 
 const updateTicket = `-- name: UpdateTicket :exec
 UPDATE tickets
-SET title = ?, description = ?, type = ?, priority = ?, assignee = ?, updated_at = ?
+SET title = ?, description = ?, type = ?, priority = ?, effort = ?, assignee = ?, updated_at = ?
 WHERE id = ?
 `
 
@@ -378,6 +382,7 @@ type UpdateTicketParams struct {
 	Description string
 	Type        string
 	Priority    string
+	Effort      string
 	Assignee    string
 	UpdatedAt   string
 	ID          string
@@ -389,6 +394,7 @@ func (q *Queries) UpdateTicket(ctx context.Context, arg UpdateTicketParams) erro
 		arg.Description,
 		arg.Type,
 		arg.Priority,
+		arg.Effort,
 		arg.Assignee,
 		arg.UpdatedAt,
 		arg.ID,

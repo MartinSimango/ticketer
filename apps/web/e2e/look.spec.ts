@@ -97,6 +97,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       description: "Some detail",
       status: "todo",
       priority: "urgent",
+      effort: "high",
       assignee: "Ada",
       labels: ["web"],
     });

@@ -81,6 +81,7 @@ type Ticket struct {
 	Position    int64
 	CreatedAt   string
 	UpdatedAt   string
+	Effort      string
 }
 
 type TicketLabel struct {

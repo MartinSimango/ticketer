@@ -47,6 +47,7 @@ function emptyTicket(status: string): TicketFields {
     type: "task",
     status,
     priority: "medium",
+    effort: "none",
     assignee: "",
     labels: [],
   };

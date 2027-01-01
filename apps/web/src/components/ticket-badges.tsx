@@ -3,14 +3,17 @@ import {
   BookOpen,
   Bug,
   CircleAlert,
+  Gauge,
   Layers,
   SquareCheck,
   type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
+  EFFORT_LABELS,
   PRIORITY_LABELS,
   TYPE_LABELS,
+  type Effort,
   type Priority,
   type TicketType,
 } from "@/lib/types";
@@ -49,6 +52,19 @@ export function PriorityIcon({ priority }: { priority: Priority }) {
           />
         ))}
       </svg>
+    </Named>
+  );
+}
+
+/** Nothing if nobody said how much work it is. */
+export function EffortBadge({ effort }: { effort: Effort }) {
+  if (effort === "none") return null;
+  return (
+    <Named name={`${EFFORT_LABELS[effort]} effort`}>
+      <span aria-hidden className="flex items-center gap-1">
+        <Gauge className="size-3.5" />
+        {EFFORT_LABELS[effort]}
+      </span>
     </Named>
   );
 }

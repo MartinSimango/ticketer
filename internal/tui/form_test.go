@@ -24,7 +24,7 @@ func (u *ui) body() string {
 func TestForm_Create(t *testing.T) {
 	u := board(t)
 	u.press("l", "n")
-	u.sees("New ticket in WEB", "‹ task ›", "‹ In Progress ›", "‹ medium ›", "Ctrl+S save")
+	u.sees("New ticket in WEB", "‹ task ›", "‹ In Progress ›", "‹ medium ›", "‹ none ›", "Ctrl+S save")
 	u.typeText("Fix ünï ")
 	u.send(tea.PasteMsg{Content: "漢字\nnow\x1b[2J"})
 	u.press("tab")
@@ -32,19 +32,23 @@ func TestForm_Create(t *testing.T) {
 	u.press("enter", "enter")
 	u.typeText("two")
 	u.send(tea.PasteMsg{Content: "\r\nthree"})
-	u.press("tab", "right", "tab", "left", "tab", "right", "right", "tab")
-	u.sees("‹ bug ›", "‹ Todo ›", "‹ urgent ›")
+	u.press("tab", "right", "tab", "left", "tab", "right", "right", "tab", "left", "tab")
+	u.sees("‹ bug ›", "‹ Todo ›", "‹ urgent ›", "‹ high ›")
 	u.typeText("Ada")
 	u.press("tab")
 	u.typeText("ui, auth ,, UI")
 	u.press("enter")
 
 	assert.JSONEq(t, `{"project":"WEB","title":"Fix ünï 漢字 now[2J","description":"one\n\ntwo\nthree","type":"bug",
-		"status":"todo","priority":"urgent","assignee":"Ada","labels":["ui"," auth ",""," UI"]}`, u.body())
+		"status":"todo","priority":"urgent","effort":"high","assignee":"Ada","labels":["ui"," auth ",""," UI"]}`, u.body())
 	assert.Equal(t, []string{"ui", "auth"}, u.get("WEB-006").Labels)
 	u.closed()
 	u.sees("Web App · Board", "Created WEB-006", "Todo 4")
 	u.on("todo", "WEB-006")
+	u.send(tea.WindowSizeMsg{Width: 200, Height: 30})
+	u.sees("WEB-006 urgent · Ada · effort high · ui")
+	u.press("enter")
+	u.sees("Effort    high")
 }
 
 func TestForm_CreateInTheOtherView(t *testing.T) {
@@ -67,7 +71,8 @@ func TestForm_EditSendsOnlyChanges(t *testing.T) {
 		"description": {[]string{"tab", "!"}, `{"description":"!a\nb    c\u202e"}`},
 		"type":        {[]string{"tab", "tab", "left"}, `{"type":"story"}`},
 		"status":      {[]string{"tab", "tab", "tab", "right"}, `{"status":"in_progress"}`},
-		"priority":    {[]string{"up", "up", "up", "left"}, `{"priority":"low"}`},
+		"priority":    {[]string{"up", "up", "up", "up", "left"}, `{"priority":"low"}`},
+		"effort":      {[]string{"up", "up", "up", "right"}, `{"effort":"low"}`},
 		"assignee":    {[]string{"up", "up", "ctrl+u"}, `{"assignee":""}`},
 		"labels":      {[]string{"shift+tab", "ctrl+u", "x"}, `{"labels":["x"]}`},
 		"two":         {[]string{"!", "up", "ctrl+u"}, `{"title":"Todo 1!","labels":[""]}`},
@@ -283,7 +288,7 @@ func TestForm_CursorIsWhereTheTextGoes(t *testing.T) {
 				u.press("tab")
 				u.typeText("漢b")
 			case "漢b":
-				u.press("tab", "tab", "tab", "tab")
+				u.press("tab", "tab", "tab", "tab", "tab")
 				u.typeText("漢c")
 			}
 		}

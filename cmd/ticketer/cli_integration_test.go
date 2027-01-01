@@ -99,11 +99,12 @@ done          yes       Done
 
 	assert.Equal(t, "Created WEB-001 in backlog: One\n", i.ok("ticket", "create", "WEB", "One"))
 	assert.Equal(t, "Created WEB-002 in todo: Two\n", i.ok("ticket", "create", "WEB", "Two", "--status", "todo",
-		"--type", "bug", "--priority", "high", "--assignee", "Ada", "--label", "auth", "--label", "ui,api", "--description", "a\nb"))
+		"--type", "bug", "--priority", "high", "--effort", "low", "--assignee", "Ada", "--label", "auth", "--label", "ui,api", "--description", "a\nb"))
 	assert.Regexp(t, `^ID:        WEB-002
 Title:     Two
 Status:    todo
 Priority:  high
+Effort:    low
 Type:      bug
 Assignee:  Ada
 Labels:    auth, ui, api

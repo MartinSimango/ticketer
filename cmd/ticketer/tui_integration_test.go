@@ -73,7 +73,7 @@ func TestTUI(t *testing.T) {
 	term.Sees("╭─ WEB-003 ─", "Status    In Progress", " line 1", "Web App · Board")
 	term.Type("e")
 	term.Sees("Edit WEB-003")
-	term.Type("!\x1b[A\x1b[A\x1b[A\x1b[C\r\r\r")
+	term.Type("!\x1b[A\x1b[A\x1b[A\x1b[A\x1b[C\r\r\r\r")
 	term.Sees("Saved WEB-003", "╭─ WEB-003 ─", "Priority  high")
 	term.Type("\x1b")
 	term.Misses("╭─ WEB-003 ─")
