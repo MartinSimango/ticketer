@@ -135,7 +135,9 @@ func (f *fixture) try(r agents.Request) api.AgentRun {
 func (f *fixture) listed(sessions ...map[string]any) {
 	b, err := json.Marshal(sessions)
 	require.NoError(f, err)
-	f.file("agents.json", string(b))
+	// In one step: a starter that waits may read it at any moment.
+	f.file("agents.next", string(b))
+	require.NoError(f, os.Rename(filepath.Join(f.bin, "agents.next"), filepath.Join(f.bin, "agents.json")))
 }
 
 func TestStarter(t *testing.T) {
