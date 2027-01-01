@@ -5,6 +5,7 @@
 -- Its host must also be in the permissions below.
 ticketer.plugin{
   name = "announce",
+  description = "Posts a message, for example to Slack, when a ticket is done",
   permissions = { "tickets:read", "network:hooks.example.com" },
 }
 

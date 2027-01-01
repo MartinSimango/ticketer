@@ -103,6 +103,9 @@ func (f *fixture) calls() int {
 
 func (f *fixture) request(event string, r agents.Request) *api.AgentRun {
 	f.Helper()
+	if r.Agent == "" { // most of these tests are about Claude
+		r.Agent = "claude"
+	}
 	ctx := events.WithOrigin(f.Context(), "plugin:x", 1)
 	run, err := f.starter.Request(ctx, agents.Cause{Origin: "plugin:x", Event: event}, r)
 	require.NoError(f, err)
@@ -339,21 +342,22 @@ func TestStarter_Request(t *testing.T) {
 	f := setup(t)
 	for want, r := range map[string]agents.Request{
 		"needs the ticket's id": {},
-		`the model "--yolo"`:    {Ticket: "WEB-001", Model: "--yolo"},
-		`the model "a b"`:       {Ticket: "WEB-001", Model: "a b"},
-		`the effort "none"`:     {Ticket: "WEB-001", Effort: "none"},
-		"nobody watches":        {Ticket: "WEB-001", PermissionMode: "bypassPermissions"},
-		`permission mode "x"`:   {Ticket: "WEB-001", PermissionMode: "x"},
-		"not found":             {Ticket: "WEB-999"},
+		`the model "--yolo"`:    {Agent: "claude", Ticket: "WEB-001", Model: "--yolo"},
+		`the model "a b"`:       {Agent: "claude", Ticket: "WEB-001", Model: "a b"},
+		`the effort "none"`:     {Agent: "claude", Ticket: "WEB-001", Effort: "none"},
+		"nobody watches":        {Agent: "claude", Ticket: "WEB-001", PermissionMode: "bypassPermissions"},
+		`permission mode "x"`:   {Agent: "claude", Ticket: "WEB-001", PermissionMode: "x"},
+		"None is assumed":       {Ticket: "WEB-001"},
+		"not found":             {Agent: "claude", Ticket: "WEB-999"},
 	} {
 		_, err := f.starter.Request(t.Context(), agents.Cause{Origin: "x"}, r)
 		assert.ErrorContains(t, err, want)
 	}
 	for _, model := range []string{"opus", "claude-opus-4-5", "opus[1m]", "us.anthropic.claude-x:0"} {
-		assert.NoError(t, agents.Request{Ticket: "x", Model: model}.Check())
+		assert.NoError(t, agents.Request{Agent: "claude", Ticket: "x", Model: model}.Check())
 	}
 	deep := events.WithOrigin(t.Context(), "plugin:x", events.MaxDepth+1)
-	_, err := f.starter.Request(deep, agents.Cause{Origin: "plugin:x"}, agents.Request{Ticket: "WEB-001"})
+	_, err := f.starter.Request(deep, agents.Cause{Origin: "plugin:x"}, agents.Request{Agent: "claude", Ticket: "WEB-001"})
 	assert.ErrorIs(t, err, events.ErrTooDeep)
 	runs, err := f.runs.List(t.Context(), "WEB", "")
 	require.NoError(t, err)
@@ -537,7 +541,7 @@ func TestStarter_Refine(t *testing.T) {
 func TestStarter_NotForAgents(t *testing.T) {
 	f := setup(t)
 	ctx := agents.AskedByAgent(t.Context())
-	_, err := f.starter.Request(ctx, agents.Cause{Origin: "plugin:x"}, agents.Request{Ticket: "WEB-001", Refine: true})
+	_, err := f.starter.Request(ctx, agents.Cause{Origin: "plugin:x"}, agents.Request{Agent: "claude", Ticket: "WEB-001", Refine: true})
 	assert.ErrorContains(t, err, "an agent can't start another one")
 	_, err = f.starter.Resume(ctx, agents.Cause{Origin: "plugin:x"}, "WEB-001")
 	assert.ErrorContains(t, err, "an agent can't start another one")

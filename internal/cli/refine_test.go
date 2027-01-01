@@ -53,16 +53,16 @@ func TestRefine(t *testing.T) {
 	assert.Equal(t, exitError, r.code)
 	assert.Contains(t, r.errOut, "ticketer plugin enable refine")
 
-	refineAPI(t, `{"id":"1","ticket":"WEB-001","purpose":"refine","status":"failed","error":"claude says: no"}`)
+	refineAPI(t, `{"id":"1","ticket":"WEB-001","agent":"claude","purpose":"refine","status":"failed","error":"claude says: no"}`)
 	r = refine()
 	assert.Equal(t, exitError, r.code)
 	assert.Contains(t, r.errOut, "Claude wasn't started: claude says: no")
 	assert.Contains(t, refine("--discuss").errOut, "no agent refines WEB-001")
 
-	refineAPI(t, `{"id":"1","ticket":"WEB-001","purpose":"refine","status":"starting"}`)
+	refineAPI(t, `{"id":"1","ticket":"WEB-001","agent":"claude","purpose":"refine","status":"starting"}`)
 	assert.Contains(t, refine().out, "The agent is being started")
 
-	waiting := refineAPI(t, `{"id":"1","ticket":"WEB-001","purpose":"refine","status":"started","session":"ab12"}`)
+	waiting := refineAPI(t, `{"id":"1","ticket":"WEB-001","agent":"claude","purpose":"refine","status":"started","session":"ab12","command":"claude attach ab12"}`)
 	assert.Contains(t, refine().out, "Claude is refining WEB-001")
 	*waiting = `{"questions":[{"id":"1","ticket":"WEB-001","ticket_title":"One","question":"Which?","choices":[],"suggestion":"","answer":""}],"specs":[]}`
 	assert.Contains(t, refine().errOut, "Which?", "it asks what the agent asked")

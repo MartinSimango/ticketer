@@ -4,23 +4,23 @@ A ticket that you wrote down in a hurry isn't ready for an agent that works alon
 `refine`, a coding agent finds out what is missing first: it reads the code, asks you what is unclear,
 and proposes a spec. You approve it, and the ticket moves to Todo.
 
-The plugin comes with Ticketer and **is off until you enable it**. It works on macOS and Linux. The
-agent is Claude Code, with `claude --bg` and `--restricted` (tried with 2.1.358), unless you name
-[Codex or opencode](#other-agents).
+The plugin comes with Ticketer and **is off until you enable it**. It works on macOS and Linux, with
+Claude Code, Codex or opencode: [you choose](#the-agents).
 
 ## Set it up
 
 1. **Say where the code is**, with a [source](sources.md). For Claude, also run `claude` once in that
-   folder to trust it, as for [starting it](start-agent.md#set-it-up). Codex and opencode don't need
+   folder to trust it, as for [starting it](start-agent.md#choose-an-agent). Codex and opencode don't need
    that to refine.
 
-2. **Name the projects** in `~/.ticketer/config.lua`:
+2. **Name the agent and the projects** in `~/.ticketer/config.lua`. Both are required: Ticketer
+   assumes no agent.
 
    ```lua
    return {
      refine = {
+       agent = "codex",
        projects = { "WEB" },
-       model = "sonnet",
      },
    }
    ```
@@ -90,7 +90,7 @@ In `config.lua`, in the table `refine`. Run `ticketer plugin reload refine` afte
 | Field | |
 | --- | --- |
 | `projects` | The keys of the projects. Required |
-| `agent` | `claude`, `codex` or `opencode`. `claude` if you leave it out |
+| `agent` | `claude`, `codex` or `opencode`. Required |
 | `model` | A name that the agent takes; for opencode, `provider/model` |
 | `effort` | Claude: `low`, `medium`, `high`, `xhigh` or `max`. Codex: without `max`. opencode has none |
 | `graphify` | `true` to use the graph of [graphify](#with-graphify) |
@@ -114,20 +114,16 @@ in tokens was no larger than from one try to the next. So start without it.
 If you use it, keep mocks, tests and generated code out of the graph, with a file `.graphifyignore`.
 Otherwise many answers are about those.
 
-## Other agents
+## The agents
 
-```lua
-return {
-  refine = { projects = { "WEB" }, agent = "codex" },
-}
-```
-
-Set up the agent's login as for [start-agent](start-agent.md#other-agents). Nothing else is needed.
+Each needs your login, as for [start-agent](start-agent.md#choose-an-agent).
 
 An agent may only refine if Ticketer can hold it to reading, whatever your settings and the
 repository's say. **Gemini CLI, Copilot CLI and Cursor can't refine**: that was never shown for
 them, and starting one fails with a message that says so.
 
+- **Claude Code** is started with `--restricted`, so [it only reads](#what-claude-can-do-there). It was
+  tried with 2.1.358.
 - **Codex** doesn't load your `config.toml`, nor the repository's. It runs in its read-only sandbox,
   without network or web search, and with no MCP server but Ticketer's. Unlike Claude, **it can read
   any file that you can**, and run commands that only read.

@@ -1,6 +1,5 @@
 -- Lets a coding agent refine rough tickets: it reads the code, asks you what is
--- unclear, and proposes a spec. It changes nothing. The agent is Claude Code,
--- unless config.lua names another with agent.
+-- unclear, and proposes a spec. It changes nothing. config.lua says which agent.
 --
 -- It comes with Ticketer, and does nothing until you enable it:
 --   ticketer plugin enable refine
@@ -9,6 +8,7 @@
 -- and the settings in config.lua.
 ticketer.plugin{
   name = "refine",
+  description = "An agent asks what a ticket leaves unclear, and proposes a spec",
   permissions = { "tickets:read", "agents:start" },
 }
 
@@ -16,7 +16,10 @@ local config = ticketer.config
 
 -- The user has to name the projects, so that it never starts agents for all of them.
 assert(type(config.projects) == "table" and #config.projects > 0,
-  'config.lua has to say for which projects, as in return { refine = { projects = { "WEB" } } }')
+  'config.lua has to say for which projects, as in return { refine = { agent = "codex", projects = { "WEB" } } }')
+-- And the agent: nobody has all of them, so none is assumed.
+assert(type(config.agent) == "string",
+  'config.lua has to say which agent refines: claude, codex or opencode, as in return { refine = { agent = "codex", projects = { "WEB" } } }')
 local projects = {}
 for _, key in ipairs(config.projects) do
   projects[string.upper(key)] = true

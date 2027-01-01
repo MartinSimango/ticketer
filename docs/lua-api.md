@@ -222,6 +222,7 @@ This plugin sends a ticket to a chat:
 ```lua
 ticketer.plugin{
   name = "notifier",
+  description = "Posts where a ticket is to our chat",
   permissions = { "tickets:read", "network:hooks.example.com" },
 }
 
@@ -312,7 +313,7 @@ ticketer.plugin{ permissions = { "tickets:read", "agents:start" } }
 ticketer.on("ticket.moved", function(event)
   local ticket = event.data.ticket
   if ticket.type == "story" and event.data.to == "todo" and event.origin == "api" then
-    assert(ticketer.agent.start{ ticket = ticket.id, model = "opus", permission_mode = "plan" })
+    assert(ticketer.agent.start{ ticket = ticket.id, agent = "claude", model = "opus", permission_mode = "plan" })
   end
 end)
 ```
@@ -320,7 +321,7 @@ end)
 | Option | |
 | --- | --- |
 | `ticket` | The ticket's id. Required |
-| `agent` | `claude` (the default), `codex`, `opencode`, `gemini`, `copilot` or `cursor`: see [Other agents](start-agent.md#other-agents) |
+| `agent` | `claude`, `codex`, `opencode`, `gemini`, `copilot` or `cursor`: see [Choose an agent](start-agent.md#choose-an-agent). Required: nobody has all of them, so none is assumed |
 | `model`, `effort` | As the agent takes them. Without them, the user's settings apply. Not every agent has an effort |
 | `permission_mode` | Claude only, as for the command `claude`. `bypassPermissions` can't be chosen |
 | `worktree` | `true` gives the agent a copy of the code of its own |

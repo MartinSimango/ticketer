@@ -162,6 +162,7 @@ func TestDetached_Refused(t *testing.T) {
 		{agents.Request{Agent: "opencode", Effort: "low"}, "which has none"},
 		{agents.Request{Agent: "gemini", Effort: "low"}, "which has none"},
 		{agents.Request{Agent: "cursor", Effort: "low"}, "which has none"},
+		{agents.Request{}, "needs its kind in the field agent: claude, codex, opencode"},
 		{agents.Request{Agent: "aider"}, "only claude, codex"},
 	} {
 		tc.r.Ticket = "WEB-001"

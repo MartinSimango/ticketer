@@ -2762,12 +2762,16 @@ components:
 
     Plugin:
       type: object
-      required: [name, file, built_in, state, permissions, granted]
+      required: [name, description, file, built_in, state, permissions, granted]
       properties:
         name:
           type: string
           description: Unique, except that a file which takes a name in use is listed too, as failed
           example: notify
+        description:
+          type: string
+          description: What the file says about itself, in one line of up to 200 characters. Empty if it says nothing
+          example: Posts each new ticket to our chat
         built_in:
           type: boolean
           description: It comes with Ticketer, so file isn't in the config directory

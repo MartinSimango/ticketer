@@ -41,6 +41,7 @@ Then save this as `~/.ticketer/plugins/followup.lua`:
 ```lua
 ticketer.plugin{
   name = "followup",
+  description = "Writes a follow-up ticket for each new one",
   permissions = { "tickets:read" },
 }
 
@@ -50,7 +51,7 @@ ticketer.on("ticket.created", function(event)
 end)
 ```
 
-- `ticketer.plugin` comes first. It has the plugin's name, and what it needs: to see
+- `ticketer.plugin` comes first. It has the plugin's name, what it is for, and what it needs: to see
   tickets.
 - `ticketer.on` says: when a ticket is created, run this function. `event` tells what
   happened, and `event.data.ticket` is the ticket.
@@ -72,6 +73,7 @@ Now it creates the follow-up ticket. Replace everything in the file:
 ```lua
 ticketer.plugin{
   name = "followup",
+  description = "Writes a follow-up ticket for each new one",
   permissions = { "tickets:read", "tickets:write" },
 }
 
@@ -156,6 +158,7 @@ ticket Hello plugin."* It creates the follow-up, although that ticket isn't a bu
 ```lua
 ticketer.plugin{
   name = "followup",
+  description = "Writes a follow-up ticket for each new one",
   permissions = { "tickets:read", "tickets:write" },
 }
 

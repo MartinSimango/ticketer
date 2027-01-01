@@ -11,11 +11,15 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/MartinSimango/ticketer/internal/scripting/luavm"
 )
 
 const configFile = "config.lua"
+
+// maxDescription is how many characters a plugin's description may have.
+const maxDescription = 200
 
 // builtInDir is where the plugins that come with Ticketer are said to be. Grants
 // are for a file, so one of the user that takes the place of such a plugin
@@ -68,6 +72,7 @@ type found struct {
 	kind        Kind
 	file        string // from the config directory, such as plugins/notify.lua
 	name        string
+	description string // in one line; what its author says
 	permissions []string
 	declared    bool // it starts with Kind.declare
 	src         []byte
@@ -159,6 +164,17 @@ func (f *found) read() {
 				return
 			}
 			f.name = name
+		case "description":
+			text, ok := value.(string)
+			if !ok {
+				f.err = fmt.Errorf("%s: description must be a text", f.file)
+				return
+			}
+			f.description = strings.Join(strings.Fields(text), " ")
+			if utf8.RuneCountInString(f.description) > maxDescription {
+				f.err = fmt.Errorf("%s: description can have up to %d characters", f.file, maxDescription)
+				return
+			}
 		case "permissions":
 			var list []string
 			items, ok := value.([]any)
@@ -177,7 +193,7 @@ func (f *found) read() {
 				return
 			}
 		default:
-			f.err = fmt.Errorf("%s: %s has no field %q, only name and permissions", f.file, f.kind.declare, key)
+			f.err = fmt.Errorf("%s: %s has no field %q, only name, description and permissions", f.file, f.kind.declare, key)
 			return
 		}
 	}

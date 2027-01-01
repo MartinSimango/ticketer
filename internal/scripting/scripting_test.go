@@ -363,17 +363,19 @@ func TestNormalizePermissions(t *testing.T) {
 func TestManager_Declaration(t *testing.T) {
 	f := newFixture(t).start()
 	for src, want := range map[string]string{
-		`ticketer.plugin{ name = 5 }`:                          `"name" must be a text`,
-		`ticketer.plugin{ name = {} }`:                         "name must be a text",
-		`ticketer.plugin{ name = "../x" }`:                     "a plugin's name has",
-		`ticketer.plugin{ name = "" }`:                         "a plugin's name has",
-		`ticketer.plugin{ permissions = "tickets:read" }`:      "must be a list",
-		`ticketer.plugin{ permissions = { 1 } }`:               "a list of texts",
-		`ticketer.plugin{ permissions = { x = "a" } }`:         "a list of texts",
-		`ticketer.plugin{ permissions = { "all" } }`:           `no permission "all"`,
-		`ticketer.plugin{ permission = { "tickets:read" } }`:   `no field "permission"`,
-		`ticketer.plugin{ name = "a" .. "b" }`:                 "p.lua:1",
-		`ticketer.plugin{ permissions = { ticketer.config } }`: "p.lua:1",
+		`ticketer.plugin{ name = 5 }`:                                         `"name" must be a text`,
+		`ticketer.plugin{ name = {} }`:                                        "name must be a text",
+		`ticketer.plugin{ name = "../x" }`:                                    "a plugin's name has",
+		`ticketer.plugin{ name = "" }`:                                        "a plugin's name has",
+		`ticketer.plugin{ permissions = "tickets:read" }`:                     "must be a list",
+		`ticketer.plugin{ permissions = { 1 } }`:                              "a list of texts",
+		`ticketer.plugin{ permissions = { x = "a" } }`:                        "a list of texts",
+		`ticketer.plugin{ permissions = { "all" } }`:                          `no permission "all"`,
+		`ticketer.plugin{ permission = { "tickets:read" } }`:                  `no field "permission"`,
+		`ticketer.plugin{ description = {} }`:                                 "description must be a text",
+		`ticketer.plugin{ description = "` + strings.Repeat("é", 201) + `" }`: "up to 200 characters",
+		`ticketer.plugin{ name = "a" .. "b" }`:                                "p.lua:1",
+		`ticketer.plugin{ permissions = { ticketer.config } }`:                "p.lua:1",
 	} {
 		f.write("plugins/p.lua", src)
 		list, err := f.List()
@@ -382,6 +384,8 @@ func TestManager_Declaration(t *testing.T) {
 		assert.Equal(t, StateFailed, list[0].State, src)
 		assert.Contains(t, list[0].Error, want, src)
 	}
+	f.write("plugins/p.lua", `ticketer.plugin{ description = " Says\n  hello " }`)
+	assert.Equal(t, "Says hello", f.status("p").Description, "in one line, and before anything of it runs")
 	for _, src := range []string{
 		`local x = 1; ticketer.plugin{ permissions = { "tickets:read" } }`,
 		`ticketer.plugin{}; ticketer.plugin{ permissions = { "tickets:read" } }`,

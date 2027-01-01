@@ -45,7 +45,7 @@ func (a *app) pluginCommand() *cobra.Command {
 	plugin.AddCommand(
 		&cobra.Command{
 			Use:               "list",
-			Short:             "List the plugins, what they ask for and what is wrong with them",
+			Short:             "List the plugins: what they are for, what they ask for and what is wrong",
 			Args:              arguments(),
 			ValidArgsFunction: completeArgs(),
 			RunE:              a.listPlugins,
@@ -109,9 +109,9 @@ func (a *app) listPlugins(cmd *cobra.Command, _ []string) error {
 func (a *app) pluginTable(plugins []api.Plugin) error {
 	rows := make([][]string, len(plugins))
 	for i, p := range plugins {
-		rows[i] = []string{p.Name, stateText(p.State), p.File, permissionList(p.Permissions), deref(p.Error)}
+		rows[i] = []string{p.Name, stateText(p.State), p.Description, p.File, permissionList(p.Permissions), deref(p.Error)}
 	}
-	return a.table("plugins", []string{"NAME", "STATE", "FILE", "ASKS FOR", "ERROR"}, rows)
+	return a.table("plugins", []string{"NAME", "STATE", "DESCRIPTION", "FILE", "ASKS FOR", "ERROR"}, rows)
 }
 
 func stateText(s api.PluginState) string { return strings.ReplaceAll(string(s), "_", " ") }
@@ -195,6 +195,9 @@ func allowed(cmd *cobra.Command) ([]string, error) {
 
 // showPermissions tells a person, on stderr, what they are about to grant.
 func (a *app) showPermissions(noun string, p api.Plugin) {
+	if p.Description != "" {
+		fmt.Fprintf(a.errOut, "%s: %s\n\n", cleanLine(p.Name), cleanLine(p.Description))
+	}
 	fmt.Fprintf(a.errOut, "The %s %s, %s,", noun, cleanLine(p.Name), cleanLine(p.File))
 	if len(p.Permissions) == 0 {
 		fmt.Fprintln(a.errOut, " asks for no permissions. It can only write to the log.")

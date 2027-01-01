@@ -1,5 +1,5 @@
--- Starts a coding agent when you move a ticket to In Progress: Claude Code,
--- unless config.lua names another with agent.
+-- Starts a coding agent when you move a ticket to In Progress. config.lua says
+-- which agent.
 --
 -- It comes with Ticketer, and does nothing until you enable it:
 --   ticketer plugin enable start-agent
@@ -7,6 +7,7 @@
 -- describes them. To change what it does, copy it to plugins/start-agent.lua.
 ticketer.plugin{
   name = "start-agent",
+  description = "Starts an agent on a ticket that you move to In Progress",
   permissions = { "tickets:read", "agents:start" },
 }
 
@@ -15,7 +16,7 @@ local column = config.column or "in_progress"
 
 -- The user has to name the projects, so that it never starts agents for all of them.
 assert(type(config.projects) == "table" and #config.projects > 0,
-  'config.lua has to say for which projects, as in return { ["start-agent"] = { projects = { "WEB" } } }')
+  'config.lua has to say for which projects, as in return { ["start-agent"] = { agent = "codex", projects = { "WEB" } } }')
 local projects = {}
 for _, key in ipairs(config.projects) do
   projects[string.upper(key)] = true
@@ -23,7 +24,13 @@ end
 for _, effort in ipairs{ "none", "low", "medium", "high" } do
   assert(config[effort] == nil or type(config[effort]) == "table",
     "in config.lua, " .. effort .. ' has to be a table, as in ' .. effort .. ' = { model = "sonnet" }')
+  -- Nobody has all agents, so none is assumed.
+  assert(type((config[effort] or {}).agent or config.agent) == "string",
+    "config.lua has to say which agent start-agent starts for tickets with the effort " .. effort
+      .. ': claude, codex, opencode, gemini, copilot or cursor, as in return { ["start-agent"] = { agent = "codex", projects = { "WEB" } } }')
 end
+assert(config.permission_mode == nil or config.agent ~= nil,
+  "in config.lua, start-agent has a permission_mode for all tickets but no agent for all. Put it next to the agent it is for")
 
 ticketer.on("ticket.moved", function(event)
   local move = event.data

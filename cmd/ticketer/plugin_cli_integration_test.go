@@ -56,15 +56,15 @@ const titlesPlugin = `
 
 func TestCLI_Plugins(t *testing.T) {
 	i := running(t)
-	assert.Regexp(t, `^NAME +STATE +FILE +ASKS FOR +ERROR
-refine +disabled +built-in/refine.lua +agents:start, tickets:read *
-start-agent +disabled +built-in/start-agent.lua +agents:start, tickets:read *\n$`, i.ok("plugin", "list"))
+	assert.Regexp(t, `^NAME +STATE +DESCRIPTION +FILE +ASKS FOR +ERROR
+refine +disabled +An agent asks what a ticket leaves unclear, and proposes a spec +built-in/refine.lua +agents:start, tickets:read *
+start-agent +disabled +Starts an agent on a ticket that you move to In Progress +built-in/start-agent.lua +agents:start, tickets:read *\n$`, i.ok("plugin", "list"))
 	i.plugin("titles", titlesPlugin)
 	i.plugin("broken", "x = = 1")
-	assert.Regexp(t, `^NAME +STATE +FILE +ASKS FOR +ERROR
+	assert.Regexp(t, `^NAME +STATE +DESCRIPTION +FILE +ASKS FOR +ERROR
 broken +failed +plugins/broken.lua +nothing +plugins/broken.lua:1: syntax error near '='
-refine +disabled +built-in/refine.lua +agents:start, tickets:read *
-start-agent +disabled +built-in/start-agent.lua +agents:start, tickets:read *
+refine +disabled +An agent asks what a ticket leaves unclear, and proposes a spec +built-in/refine.lua +agents:start, tickets:read *
+start-agent +disabled +Starts an agent on a ticket that you move to In Progress +built-in/start-agent.lua +agents:start, tickets:read *
 titles +disabled +plugins/titles.lua +tickets:read, tickets:write *\n$`, i.ok("plugin", "list"))
 
 	// Without a terminal, nothing is granted that isn't named.

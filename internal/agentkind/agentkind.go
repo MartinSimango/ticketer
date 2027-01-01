@@ -4,8 +4,9 @@ package agentkind
 
 import "strings"
 
-// Default is the agent if nothing says which.
-const Default = "claude"
+// Claude is the one that looks after its sessions itself. It isn't a default:
+// nobody has to have it, so whoever starts an agent says which.
+const Claude = "claude"
 
 type kind struct {
 	name, title string
@@ -14,7 +15,7 @@ type kind struct {
 }
 
 var kinds = []kind{
-	{"claude", "Claude", func(s string) []string { return []string{"claude", "attach", s} }, false},
+	{Claude, "Claude", func(s string) []string { return []string{"claude", "attach", s} }, false},
 	{"codex", "Codex", func(s string) []string { return []string{"codex", "resume", s} }, true},
 	{"opencode", "opencode", func(s string) []string { return []string{"opencode", "--session", s} }, true},
 	{"gemini", "Gemini CLI", func(s string) []string { return []string{"gemini", "--resume", s} }, true},
@@ -32,9 +33,6 @@ func Names() []string {
 }
 
 func find(name string) (kind, bool) {
-	if name == "" {
-		name = Default
-	}
 	for _, k := range kinds {
 		if k.name == name {
 			return k, true
@@ -43,12 +41,12 @@ func find(name string) (kind, bool) {
 	return kind{}, false
 }
 
-// Title is how people know an agent.
+// Title is how people know an agent, for the start of a sentence too.
 func Title(name string) string {
 	if k, ok := find(name); ok {
 		return k.title
 	}
-	return "the agent"
+	return "The agent"
 }
 
 // OpenCommand is the shell command that opens a session, or empty if there is

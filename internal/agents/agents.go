@@ -101,7 +101,7 @@ var adapters = map[string]adapter{
 // of the agent.
 type Request struct {
 	Ticket string `json:"ticket"`
-	// Agent is the kind of agent, or empty for claude.
+	// Agent is the kind of agent. There is no default.
 	Agent          string `json:"agent"`
 	Model          string `json:"model"`
 	Effort         string `json:"effort"`
@@ -113,13 +113,6 @@ type Request struct {
 	Refine bool `json:"refine"`
 	// Graphify lets such an agent query the source's graph, if it has one.
 	Graphify bool `json:"graphify"`
-}
-
-func (r Request) agent() string {
-	if r.Agent == "" {
-		return agentkind.Default
-	}
-	return r.Agent
 }
 
 func (r Request) purpose() api.AgentPurpose {
@@ -141,10 +134,12 @@ func refineName(ticket string) string { return ticket + " refine" }
 
 // Check finds mistakes in everything but the ticket.
 func (r Request) Check() error {
-	kind, known := adapters[r.agent()]
+	kind, known := adapters[r.Agent]
 	switch {
 	case r.Ticket == "":
 		return errors.New("needs the ticket's id")
+	case r.Agent == "":
+		return fmt.Errorf("needs its kind in the field agent: %s. None is assumed", strings.Join(agentkind.Names(), ", "))
 	case !known:
 		return fmt.Errorf("can't be %q, only %s", r.Agent, strings.Join(agentkind.Names(), ", "))
 	case r.Model != "" && !validModel.MatchString(r.Model):
@@ -232,7 +227,7 @@ func (s *Starter) Start(ctx context.Context) error {
 	}
 	for _, run := range left {
 		where := "Look in `claude agents` whether it is at work"
-		if run.Agent != agentkind.Default {
+		if run.Agent != agentkind.Claude {
 			where = "It may be at work all the same, and then no other is started on the ticket"
 		}
 		s.finish(events.WithOrigin(ctx, run.StartedBy, 1), run, "", "", tell(
@@ -290,7 +285,6 @@ func (s *Starter) Request(ctx context.Context, cause Cause, r Request) (*api.Age
 		return nil, err
 	}
 	r.Ticket = ticket.Id
-	r.Agent = r.agent()
 	return s.request(ctx, cause, r, "", "", 1)
 }
 
@@ -337,7 +331,7 @@ func (s *Starter) request(ctx context.Context, cause Cause, r Request, session, 
 		}
 		run, err = q.CreateAgentRun(ctx, db.CreateAgentRunParams{
 			TicketID: r.Ticket, StartedBy: cause.Origin, EventID: cause.Event, Model: r.Model, Effort: r.Effort,
-			PermissionMode: r.PermissionMode, Worktree: toInt(r.Worktree), Purpose: string(r.purpose()), Graphify: toInt(r.Graphify), Round: round, Agent: r.agent(), CreatedAt: storage.Now(),
+			PermissionMode: r.PermissionMode, Worktree: toInt(r.Worktree), Purpose: string(r.purpose()), Graphify: toInt(r.Graphify), Round: round, Agent: r.Agent, CreatedAt: storage.Now(),
 		})
 		return err
 	}); err != nil {
@@ -376,7 +370,7 @@ func (s *Starter) do(j job) {
 
 // start checks that an agent may be started now, and does it.
 func (s *Starter) start(ctx context.Context, j job) (folder, session string, err error) {
-	name := j.agent()
+	name := j.Agent
 	kind, known := adapters[name]
 	if !known {
 		return "", "", tell("this version of Ticketer doesn't know the agent %s", name)
@@ -425,7 +419,7 @@ func (s *Starter) start(ctx context.Context, j job) (folder, session string, err
 	if j.Refine {
 		// Only Claude can be allowed to query the graph and run nothing else.
 		_, err := os.Stat(filepath.Join(folder, "graphify-out", "graph.json"))
-		t.graph = j.Graphify && err == nil && name == agentkind.Default
+		t.graph = j.Graphify && err == nil && name == agentkind.Claude
 		t.prompt = refinePrompt(ticket.Id, t.graph, j.run.Round) + toolsNote(name)
 	} else {
 		columns, err := s.opts.Columns.List(ctx, ticket.ProjectId)
@@ -488,7 +482,7 @@ func (s *Starter) mayStart(ctx context.Context, kind, ticket, resume string) err
 		if processes, err = q.ListAgentProcesses(ctx); err != nil {
 			return err
 		}
-		ofClaude, err = q.CountAgentRuns(ctx, agentkind.Default)
+		ofClaude, err = q.CountAgentRuns(ctx, agentkind.Claude)
 		return err
 	}); err != nil {
 		return err
@@ -518,8 +512,8 @@ func (s *Starter) mayStart(ctx context.Context, kind, ticket, resume string) err
 
 	// An agent that was never used, such as one that isn't installed, isn't asked.
 	unfinished := map[string]session{}
-	if kind == agentkind.Default || ofClaude > 0 {
-		program, err := s.program(agentkind.Default)
+	if kind == agentkind.Claude || ofClaude > 0 {
+		program, err := s.program(agentkind.Claude)
 		if err == nil {
 			unfinished, err = claude(program).unfinished(ctx)
 		}
@@ -542,10 +536,10 @@ func (s *Starter) mayStart(ctx context.Context, kind, ticket, resume string) err
 		default:
 			continue
 		}
-		return stillAtWork(agentkind.Default, id, "")
+		return stillAtWork(agentkind.Claude, id, "")
 	}
 	for _, run := range started {
-		if run.Agent != agentkind.Default {
+		if run.Agent != agentkind.Claude {
 			continue
 		}
 		if _, ok := unfinished[run.Session]; !ok && time.Since(s.began[run.Session]) > settling {

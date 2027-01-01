@@ -40,6 +40,7 @@ out of it doesn't work.
 ```lua
 ticketer.plugin{
   name = "notify",
+  description = "Posts each new ticket to our chat",
   permissions = { "tickets:read", "network:hooks.example.com" },
 }
 
@@ -60,12 +61,18 @@ Put this in `~/.ticketer/plugins/notify.lua`, and enable it:
 
 ```
 $ ticketer plugin enable notify
+notify: Posts each new ticket to our chat
+
 The plugin notify, plugins/notify.lua, asks to:
   - send anything it can read to hooks.example.com, on ports 80 and 443 (network:hooks.example.com)
   - read all tickets, and see each change to them (tickets:read)
 Whoever can change this file can use what you grant, without you being asked again.
 Enable it? [y/N]
 ```
+
+`description` says in one line, of up to 200 characters, what the plugin is for. It is
+shown before you enable the plugin, and in `ticketer plugin list`. Ticketer doesn't
+check it: what the plugin may do is in its permissions alone.
 
 A name has up to 64 letters, digits, dots, dashes and underscores. If two files
 use the same name, the one you enabled keeps it. A file of yours takes the place of a

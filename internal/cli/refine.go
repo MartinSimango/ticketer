@@ -25,8 +25,8 @@ func (a *app) refineCommand() *cobra.Command {
 		Short: "Let an agent find out what a ticket needs, or answer what it asks",
 		Long: "Let an agent find out what a ticket needs. It reads the code, asks you what is\n" +
 			"unclear, and proposes a spec; it changes nothing. This does what comes next: it\n" +
-			"starts the agent, or asks you what waits for your answer. The agent is Claude,\n" +
-			"unless config.lua names another for refine.\n\n" +
+			"starts the agent, or asks you what waits for your answer. config.lua says which\n" +
+			"agent.\n\n" +
 			"It needs the plugin refine, which comes with Ticketer: \"ticketer plugin enable\n" +
 			"refine\".",
 		Args:              arguments("ticket"),
@@ -95,20 +95,11 @@ func (a *app) discuss(cmd *cobra.Command, ticket string, run api.AgentRun) error
 	if !a.interactive {
 		return &usageError{"there is no terminal to open the agent in"}
 	}
-	if run.Purpose != api.AgentRefine || run.Session == "" {
+	if run.Purpose != api.AgentRefine || run.Command == "" {
 		return fmt.Errorf(`no agent refines %[1]s. "ticketer ticket refine %[1]s" starts one`, ticket)
 	}
-	var session *exec.Cmd
-	if run.Agent == api.AgentClaude || run.Command == "" {
-		path, err := exec.LookPath("claude")
-		if err != nil {
-			return err
-		}
-		session = exec.CommandContext(cmd.Context(), path, "attach", run.Session)
-	} else {
-		// The daemon built it, with the folder and the session quoted.
-		session = exec.CommandContext(cmd.Context(), "sh", "-c", run.Command) //nolint:gosec
-	}
+	// The daemon built it, with the folder and the session quoted.
+	session := exec.CommandContext(cmd.Context(), "sh", "-c", run.Command) //nolint:gosec
 	session.Stdin, session.Stdout, session.Stderr = a.in, a.out, a.errOut
 	return session.Run()
 }

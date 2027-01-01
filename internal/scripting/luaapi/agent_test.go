@@ -64,23 +64,24 @@ func TestStartAgent(t *testing.T) {
 	bubble(t, func(t *testing.T, f *fixture) {
 		start := []string{"agents:start", "tickets:read"}
 		f.running("a", start, `ticketer.on("ticket.created", function(e)
-			ticketer.note(ticketer.agent.start{ ticket = e.entity_id, model = "opus", effort = "max", permission_mode = "plan", worktree = true })
+			ticketer.note(ticketer.agent.start{ agent = "claude", ticket = e.entity_id, model = "opus", effort = "max", permission_mode = "plan", worktree = true })
 		end)`)
 		f.add("x")
 		synctest.Wait()
-		assert.Equal(t, []string{"plugin:a event=3 {Ticket:WEB-002 Agent: Model:opus Effort:max PermissionMode:plan Worktree:true Refine:false Graphify:false}"}, f.agents.taken())
+		assert.Equal(t, []string{"plugin:a event=3 {Ticket:WEB-002 Agent:claude Model:opus Effort:max PermissionMode:plan Worktree:true Refine:false Graphify:false}"}, f.agents.taken())
 		assert.Equal(t, []any{map[string]any{"id": "9", "ticket": "WEB-002"}}, f.taken(), "nothing about folders")
 
-		s := f.run("b", []string{"tickets:read", "tickets:write"}, `ticketer.agent.start{ ticket = "WEB-001" }`)
+		s := f.run("b", []string{"tickets:read", "tickets:write"}, `ticketer.agent.start{ agent = "claude", ticket = "WEB-001" }`)
 		assert.Contains(t, s.Error, `has no permission "agents:start"`)
 		for src, want := range map[string]string{
-			`ticketer.agent.start()`:                                                      "must be a table",
-			`ticketer.agent.start{}`:                                                      "needs the ticket's id",
-			`ticketer.agent.start{ ticket = "W", command = "sh" }`:                        `can't have the field "command"`,
-			`ticketer.agent.start{ ticket = "W", model = "-x" }`:                          `can't have the model`,
-			`ticketer.agent.start{ ticket = "W", permission_mode = "bypassPermissions" }`: "nobody watches",
-			`ticketer.agent.start{ ticket = "W", refine = true, worktree = true }`:        "can only read",
-			`ticketer.agent.start{ ticket = "W", graphify = true }`:                       "only with refine",
+			`ticketer.agent.start()`:               "must be a table",
+			`ticketer.agent.start{}`:               "needs the ticket's id",
+			`ticketer.agent.start{ ticket = "W" }`: "needs its kind in the field agent: claude, codex, opencode, gemini, copilot, cursor",
+			`ticketer.agent.start{ agent = "claude", ticket = "W", command = "sh" }`:                        `can't have the field "command"`,
+			`ticketer.agent.start{ agent = "claude", ticket = "W", model = "-x" }`:                          `can't have the model`,
+			`ticketer.agent.start{ agent = "claude", ticket = "W", permission_mode = "bypassPermissions" }`: "nobody watches",
+			`ticketer.agent.start{ agent = "claude", ticket = "W", refine = true, worktree = true }`:        "can only read",
+			`ticketer.agent.start{ agent = "claude", ticket = "W", graphify = true }`:                       "only with refine",
 		} {
 			assert.Contains(t, f.run("c", start, src).Error, want, src)
 		}
@@ -89,7 +90,7 @@ func TestStartAgent(t *testing.T) {
 		assert.Equal(t, []any{map[string]any{"id": "9", "ticket": "WEB-001"}, false}, f.taken())
 
 		f.agents.fail = service.NewError(service.CodeNotFound, "Ticket not found: W", nil)
-		f.running("d", start, `local _, err = ticketer.agent.start{ ticket = "W" }  ticketer.note(err)`)
+		f.running("d", start, `local _, err = ticketer.agent.start{ agent = "claude", ticket = "W" }  ticketer.note(err)`)
 		assert.Equal(t, []any{"Ticket not found: W"}, f.taken())
 
 		_, err := scripting.Automations.NormalizePermissions(start)
@@ -116,13 +117,17 @@ func TestStartAgentPlugin(t *testing.T) {
 		}
 		assert.Contains(t, f.enable("start-agent").Error, "config.lua has to say for which projects")
 		for src, want := range map[string]string{
-			`{ projects = {} }`:                       "for which projects",
-			`{ projects = "WEB" }`:                    "for which projects",
-			`{ projects = { "WEB" }, low = "haiku" }`: `low = { model = "sonnet" }`,
+			`{ projects = {} }`:    "for which projects",
+			`{ projects = "WEB" }`: "for which projects",
+			`{ agent = "codex", projects = { "WEB" }, low = "haiku" }`: `low = { model = "sonnet" }`,
+			`{ projects = { "WEB" } }`:                                 "which agent",
+			`{ projects = { "WEB" }, none = { agent = "codex" }, low = { agent = "codex" }, medium = { agent = "codex" } }`: "with the effort high",
+			`{ projects = { "WEB" }, permission_mode = "plan", none = { agent = "claude" }, low = { agent = "claude" },
+				medium = { agent = "claude" }, high = { agent = "claude" } }`: "no agent for all",
 		} {
 			assert.Contains(t, config(src).Error, want, src)
 		}
-		s = config(`{ projects = { "web" }, high = { model = "opus", effort = "high" } }`)
+		s = config(`{ agent = "claude", projects = { "web" }, high = { model = "opus", effort = "high" } }`)
 		require.Equal(t, scripting.StateRunning, s.State, s.Error)
 		require.Empty(t, s.Error)
 
@@ -136,16 +141,16 @@ func TestStartAgentPlugin(t *testing.T) {
 		assert.Empty(t, to(me, "WEB-001", "todo"))
 		got := to(me, "WEB-001", "in_progress")
 		require.Len(t, got, 1)
-		assert.Contains(t, got[0], "{Ticket:WEB-001 Agent: Model: Effort: PermissionMode: Worktree:true Refine:false Graphify:false}", "an effort that isn't set means the user's settings")
+		assert.Contains(t, got[0], "{Ticket:WEB-001 Agent:claude Model: Effort: PermissionMode: Worktree:true Refine:false Graphify:false}", "an effort that isn't set means the user's settings")
 		f.add("Second")
 		_, err = f.tickets.Update(me, "WEB-002", api.TicketUpdate{Effort: new(api.EffortHigh)})
 		require.NoError(t, err)
 		got = to(me, "WEB-002", "in_progress")
 		require.Len(t, got, 1)
-		assert.Contains(t, got[0], "{Ticket:WEB-002 Agent: Model:opus Effort:high PermissionMode: Worktree:true Refine:false Graphify:false}")
+		assert.Contains(t, got[0], "{Ticket:WEB-002 Agent:claude Model:opus Effort:high PermissionMode: Worktree:true Refine:false Graphify:false}")
 
 		// Another agent for one effort doesn't get the permission_mode of the rest.
-		f.write("config.lua", `return { ["start-agent"] = { projects = { "WEB" }, permission_mode = "auto",
+		f.write("config.lua", `return { ["start-agent"] = { agent = "claude", projects = { "WEB" }, permission_mode = "auto",
 			high = { agent = "codex" } } }`)
 		require.NoError(t, f.manager.Reload(t.Context()))
 		synctest.Wait()
@@ -166,7 +171,7 @@ func TestStartAgentPlugin(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, to(me, "OTHER-001", "in_progress"), "a project that isn't in config.lua")
 
-		s = config(`{ column = "todo", projects = { "WEB" }, worktree = false, permission_mode = "auto", none = { model = "haiku", permission_mode = "plan" } }`)
+		s = config(`{ agent = "claude", column = "todo", projects = { "WEB" }, worktree = false, permission_mode = "auto", none = { model = "haiku", permission_mode = "plan" } }`)
 		require.Empty(t, s.Error)
 		got = to(me, "WEB-001", "todo")
 		require.Len(t, got, 1)
@@ -211,7 +216,7 @@ func TestStartAgentPlugin(t *testing.T) {
 // A file of the user takes the place of a built-in plugin, without its grants.
 func TestBuiltInPlugin_Replaced(t *testing.T) {
 	bubble(t, func(t *testing.T, f *fixture) {
-		f.write("config.lua", `return { ["start-agent"] = { projects = { "WEB" } } }`)
+		f.write("config.lua", `return { ["start-agent"] = { agent = "claude", projects = { "WEB" } } }`)
 		require.NoError(t, f.manager.Reload(t.Context()))
 		require.Equal(t, scripting.StateRunning, f.enable("start-agent").State)
 		f.write("plugins/mine.lua", "ticketer.plugin{ name = \"start-agent\", permissions = { \"agents:start\" } }\nticketer.note(\"mine\")")
@@ -239,6 +244,9 @@ func TestRefinePlugin(t *testing.T) {
 		require.NoError(t, err)
 		other, err := f.tickets.Create(t.Context(), api.TicketCreate{Project: "OTHER", Title: "x"})
 		require.NoError(t, err)
+		f.write("config.lua", `return { refine = { projects = { "WEB" } } }`)
+		require.NoError(t, f.manager.Reload(t.Context()))
+		assert.Contains(t, f.status("refine").Error, "which agent refines")
 		f.write("config.lua", `return { refine = { projects = { "web" }, model = "sonnet", agent = "codex", graphify = true } }`)
 		require.NoError(t, f.manager.Reload(t.Context()))
 		synctest.Wait()

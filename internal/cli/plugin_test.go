@@ -63,8 +63,10 @@ Enable it? [y/N] `), r.errOut)
 }
 
 func TestPluginEnable_BuiltIn(t *testing.T) {
-	fakePlugin(t, `{"name":"start-agent","file":"built-in/start-agent.lua","built_in":true,"state":"disabled","granted":[],"permissions":["agents:start"]}`)
+	fakePlugin(t, `{"name":"start-agent","description":"Starts\u001b[2J agents","file":"built-in/start-agent.lua","built_in":true,"state":"disabled","granted":[],"permissions":["agents:start"]}`)
 	r := onTerminal("n\n", "plugin", "enable", "start-agent")
+	assert.Contains(t, r.errOut, "start-agent: Starts", "what it says about itself")
+	assert.NotContains(t, r.errOut, "\x1b[2J")
 	assert.Contains(t, r.errOut, `The plugin start-agent, built-in/start-agent.lua, asks to:
   - start a coding agent in the folders of your sources, where it works as you, with your account and your settings (agents:start)
 It comes with Ticketer.

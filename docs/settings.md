@@ -53,5 +53,5 @@ win over the settings:
 | `TICKETER_LOG_LEVEL`            | `info`                              | `debug`, `info`, `warn` or `error` |
 | `TICKETER_EVENT_RETENTION_DAYS` | `30`                                | How long events are kept    |
 | `TICKETER_CLAUDE`               | looks in the usual places           | The full path of `claude`, to [start it from a ticket](start-agent.md) |
-| `TICKETER_CODEX`, `TICKETER_OPENCODE`, `TICKETER_GEMINI`, `TICKETER_COPILOT`, `TICKETER_CURSOR` | looks in the usual places | The same for [the other agents](start-agent.md#other-agents); the last is the path of `cursor-agent` |
+| `TICKETER_CODEX`, `TICKETER_OPENCODE`, `TICKETER_GEMINI`, `TICKETER_COPILOT`, `TICKETER_CURSOR` | looks in the usual places | The same for [the other agents](start-agent.md#choose-an-agent); the last is the path of `cursor-agent` |
 | `TICKETER_SERVER`               | the local daemon                    | Address the commands use    |

@@ -41,7 +41,7 @@ echo "  claude attach ab12   open in this terminal"
 `), 0o755))
 	cfg := config.Config{Port: port, EventRetentionDays: 1, DataDir: t.TempDir(), ConfigDir: t.TempDir(), Agents: map[string]string{"claude": claude}}
 	require.NoError(t, os.WriteFile(filepath.Join(cfg.ConfigDir, "config.lua"),
-		[]byte(`return { ["start-agent"] = { projects = { "WEB" }, low = { model = "haiku" } }, refine = { projects = { "WEB" } } }`), 0o600))
+		[]byte(`return { ["start-agent"] = { agent = "claude", projects = { "WEB" }, low = { model = "haiku" } }, refine = { agent = "claude", projects = { "WEB" } } }`), 0o600))
 
 	app := Wire(cfg, testsupport.NewStore(t), daemon.Instance{})
 	ctx, cancel := context.WithCancel(t.Context())

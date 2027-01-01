@@ -578,6 +578,9 @@ type Plugin struct {
 	// BuiltIn It comes with Ticketer, so file isn't in the config directory
 	BuiltIn bool `json:"built_in"`
 
+	// Description What the file says about itself, in one line of up to 200 characters. Empty if it says nothing
+	Description string `json:"description"`
+
 	// Error The last thing that went wrong since it was loaded. It can also be set while the plugin runs, for example if a reload failed
 	Error *string `json:"error,omitempty"`
 

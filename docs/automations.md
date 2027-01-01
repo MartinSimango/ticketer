@@ -252,6 +252,7 @@ plugin, `plugins/gitlab.lua`:
 ```lua
 ticketer.plugin{
   name = "gitlab",
+  description = "Makes a GitLab branch for a ticket",
   permissions = { "tickets:read", "network:gitlab.com" },
 }
 

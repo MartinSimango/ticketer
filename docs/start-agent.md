@@ -4,14 +4,12 @@ Move a ticket to In Progress, and a coding agent starts to work on it: in the ri
 model that fits the effort. A plugin does that, called `start-agent`. It comes with Ticketer and
 **is off until you enable it**.
 
-It works on macOS and Linux. The agent is Claude Code unless you [choose another](#other-agents).
-It needs a Claude Code that has `claude --bg`, and was tried with 2.1.358.
+It works on macOS and Linux, with [the agent that you choose](#choose-an-agent).
 
 ## Set it up
 
-These steps are for Claude Code. [Other agents](#other-agents) have steps of their own.
-
-1. **[Connect Claude Code](agents.md#claude-code)** to Ticketer, so that it can read the ticket.
+1. **Choose an agent**, and do [what it needs](#choose-an-agent): a login, trust in the folder, and
+   permission to work. Ticketer can't do that for you.
 
 2. **Say where the code is**, with a [source](sources.md):
 
@@ -19,23 +17,19 @@ These steps are for Claude Code. [Other agents](#other-agents) have steps of the
    ticketer source add WEB ~/code/shop
    ```
 
-3. **Run `claude` once in that folder**, if you never did, and answer that you trust it. Ticketer
-   can't do that for you.
-
-4. **Name the projects** it is for, in `~/.ticketer/config.lua`. There is no "all":
+3. **Name the agent and the projects**, in `~/.ticketer/config.lua`. Both are required: Ticketer
+   assumes no agent, and there is no "all" for projects.
 
    ```lua
    return {
      ["start-agent"] = {
+       agent = "codex",
        projects = { "WEB" },
-       low    = { model = "haiku" },
-       medium = { model = "sonnet" },
-       high   = { model = "opus", effort = "high" },
      },
    }
    ```
 
-5. **Enable it.** You see what it may do first:
+4. **Enable it.** You see what it may do first:
 
    ```bash
    ticketer plugin enable start-agent
@@ -44,23 +38,24 @@ These steps are for Claude Code. [Other agents](#other-agents) have steps of the
 Now drag a ticket to In Progress. Open it again, or run `ticketer ticket show WEB-001`, to see
 what was started, or why nothing was.
 
-## Other agents
+## Choose an agent
 
-Name one with `agent`, for all tickets or for those of one effort:
+`agent` names it, for all tickets or for those of one effort. Each effort can have a model too:
 
 ```lua
 return {
   ["start-agent"] = {
     projects = { "WEB" },
     agent = "codex",
-    high  = { agent = "claude", model = "opus" },
+    low  = { effort = "low" },
+    high = { agent = "claude", model = "opus", effort = "high" },
   },
 }
 ```
 
 | `agent` | Program | Tried with | Can [refine](refine.md) |
 | --- | --- | --- | --- |
-| `claude`, the default | `claude` | 2.1.358 | Yes |
+| `claude` | `claude`, with `claude --bg` | 2.1.358 | Yes |
 | `codex` | `codex` | codex-cli 0.166.0 | Yes |
 | `opencode` | `opencode` | 2.1.0 | Yes |
 | `gemini` | `gemini` | 0.74.1, options only: never run with an account | No |
@@ -69,12 +64,13 @@ return {
 
 Treat the last three as untried: nobody has seen them work on a ticket.
 
-Each needs your login, and permission to do the work without asking, since **nobody can answer**.
+Each needs your login, and permission to do the work without asking, since **nobody is watching**.
 Ticketer never passes an option that turns approvals or a sandbox off. What your own settings of
 the agent allow is what it may do.
 
 | Agent | Connect Ticketer | Trust the folder | Permissions that work needs |
 | --- | --- | --- | --- |
+| `claude` | [Add the MCP server](agents.md#claude-code) | Run `claude` once in it | What your settings don't allow waits for you to attach and answer. `permission_mode` can allow more |
 | `codex` | Nothing to do | Run `codex` once in it | `sandbox_mode = "workspace-write"` in `~/.codex/config.toml`. Without it, it can only read |
 | `opencode` | Nothing to do | Nothing to do | Its default allows edits and commands. What your settings make it ask for is refused |
 | `gemini` | [Add the MCP server](agents.md#gemini-cli) for your user | Run `gemini` once in it | Allow editing and the commands it needs in its settings and policies |
@@ -84,9 +80,9 @@ the agent allow is what it may do.
 A worktree of Ticketer's is a new folder. If your agent asks you to trust each folder, trust
 `~/.ticketer/worktrees`, or set `worktree = false`.
 
-These agents have no background service. Ticketer starts each as a process of its own, which goes
+Claude has a background service of its own. Ticketer starts each of the others as a process, which goes
 on if Ticketer stops, and writes to `~/.ticketer/agents/` for 14 days. While the process runs, the
-agent is at work. When it has ended, its turn is over. It can't ask you anything on the way: what
+agent is at work. When it has ended, its turn is over. Such an agent can't ask for permission on the way: what
 it isn't allowed to do, it does without.
 
 The ticket shows the command that opens the session, such as `codex resume <id>`. Wait until the
@@ -95,14 +91,12 @@ agent has finished before you use it.
 An agent counts as started a few seconds after it runs. If it fails later, such as with a model
 that your account doesn't have, its file in `~/.ticketer/agents/` says why.
 
-With `worktree` on, Ticketer makes the worktree itself, in `~/.ticketer/worktrees/WEB-001`, on the
+With `worktree` on, Ticketer makes the worktrees of all but Claude itself, in `~/.ticketer/worktrees/WEB-001`, on the
 branch `ticketer/WEB-001`, from what your source has checked out. Codex gets Git's `objects`,
 `refs` and `logs` folders as writable too, so that it can commit; your own `writable_roots` don't
 count in such a run. To remove a worktree, use `git worktree remove`.
 
-## Watch it work
-
-This section and the next are about Claude Code; for the others, see [Other agents](#other-agents).
+## With Claude Code
 
 Claude works in the background, in a session with the ticket's id as its name.
 
@@ -123,7 +117,7 @@ your answers.
 If Claude wants to do something that your settings don't allow, it waits for you to attach and
 answer. Allow what it needs often in Claude's own settings, or pick a `permission_mode`.
 
-## Where its work is
+### Where its work is
 
 Each ticket gets a **Git worktree**: a copy of the code of its own, in `.claude/worktrees/` in your
 repository, on the branch `worktree-WEB-001`. So agents don't get in your way, nor in each other's.
@@ -149,8 +143,8 @@ a change.
 | `projects` | The keys of the projects. Required |
 | `column` | The slug of the column that starts an agent. `in_progress` if you leave it out |
 | `worktree` | `false` to work in the folder itself |
-| `agent` | `claude`, `codex`, `opencode`, `gemini`, `copilot` or `cursor`. `claude` if you leave it out |
-| `permission_mode` | Claude only: `acceptEdits`, `auto`, `dontAsk`, `manual` or `plan`, for all tickets |
+| `agent` | `claude`, `codex`, `opencode`, `gemini`, `copilot` or `cursor`. Required, here or for every effort |
+| `permission_mode` | Claude only: `acceptEdits`, `auto`, `dontAsk`, `manual` or `plan`, for all tickets of the `agent` next to it |
 | `none`, `low`, `medium`, `high` | What to use for a ticket with this effort: a table with `agent`, `model`, `effort` and `permission_mode` |
 
 `model` is a name that the agent takes; for opencode, `provider/model`. `effort` is how hard it

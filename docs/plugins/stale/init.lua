@@ -5,6 +5,7 @@
 --   return { stale = { days = 5 } }
 ticketer.plugin{
   name = "stale",
+  description = "Labels tickets that have been under review for too long",
   permissions = { "tickets:read", "tickets:write" },
 }
 

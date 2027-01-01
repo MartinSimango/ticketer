@@ -49,6 +49,8 @@ const (
 // Status describes a plugin.
 type Status struct {
 	Name string
+	// Description is what the file says about itself, in one line, or empty.
+	Description string
 	// File is the script, from the config directory.
 	File string
 	// BuiltIn says that it comes with Ticketer.
@@ -456,7 +458,7 @@ func (m *Manager) status(f found, grants map[string]grant) Status {
 	}
 	g := grants[f.name]
 	s := Status{
-		Name: f.name, File: f.file, BuiltIn: f.builtIn, Permissions: slices.Clone(f.permissions), Granted: slices.Clone(g.Permissions),
+		Name: f.name, Description: f.description, File: f.file, BuiltIn: f.builtIn, Permissions: slices.Clone(f.permissions), Granted: slices.Clone(g.Permissions),
 		Error: e.message, ErrorAt: e.at,
 	}
 	switch {

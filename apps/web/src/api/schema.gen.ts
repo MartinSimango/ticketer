@@ -1625,6 +1625,11 @@ export interface components {
              * @example notify
              */
             name: string;
+            /**
+             * @description What the file says about itself, in one line of up to 200 characters. Empty if it says nothing
+             * @example Posts each new ticket to our chat
+             */
+            description: string;
             /** @description It comes with Ticketer, so file isn't in the config directory */
             built_in: boolean;
             /**

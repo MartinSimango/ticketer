@@ -227,9 +227,8 @@ func blocks(t *testing.T, page string) []string {
 // The rules in refine.md start the plugin for the tickets that they promise.
 func TestRefineRules(t *testing.T) {
 	code := blocks(t, "refine.md")
-	require.Len(t, code, 4) // the settings, two rules, and the settings for another agent
-	assert.Contains(t, code[3], `agent = "codex"`)
-	for i, rule := range code[1:3] {
+	require.Len(t, code, 3)
+	for i, rule := range code[1:] {
 		bubble(t, func(t *testing.T, f *fixture) {
 			f.write("config.lua", code[0])
 			require.Empty(t, f.enable("refine").Error)
