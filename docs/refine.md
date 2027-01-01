@@ -10,8 +10,9 @@ agent is Claude Code, with `claude --bg` and `--restricted` (tried with 2.1.358)
 
 ## Set it up
 
-1. **Say where the code is**, with a [source](sources.md), and run `claude` once in that folder to
-   trust it, as for [starting Claude](start-agent.md#set-it-up).
+1. **Say where the code is**, with a [source](sources.md). For Claude, also run `claude` once in that
+   folder to trust it, as for [starting it](start-agent.md#set-it-up). Codex and opencode don't need
+   that to refine.
 
 2. **Name the projects** in `~/.ticketer/config.lua`:
 
@@ -100,9 +101,9 @@ here.
 ## With graphify
 
 [graphify](https://github.com/safishamsi/graphify) makes a graph of a repository: what calls, uses and
-contains what. With `graphify = true`, Claude may ask it (the other agents only search) with `graphify query`, if the source has a
-file `graphify-out/graph.json`. It first searches for the names that matter, and then asks what they
-are connected to. Without that file, it only searches.
+contains what. With `graphify = true`, Claude may ask it with `graphify query`, if the source has a file
+`graphify-out/graph.json`. It first searches for the names that matter, and then asks what they are
+connected to. Without that file, it only searches. The other agents always only search.
 
 Ticketer never makes or updates the graph.
 

@@ -102,6 +102,8 @@ count in such a run. To remove a worktree, use `git worktree remove`.
 
 ## Watch it work
 
+This section and the next are about Claude Code; for the others, see [Other agents](#other-agents).
+
 Claude works in the background, in a session with the ticket's id as its name.
 
 | | |
