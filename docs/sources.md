@@ -2,7 +2,8 @@
 
 A source says where a project's code is: a folder on your computer and, if you like, the
 address of its Git repository. An agent that gets a ticket then knows where to work, and
-doesn't have to look for it or ask you.
+doesn't have to look for it or ask you. Ticketer can also
+[start Claude there](start-agent.md) when you move a ticket.
 
 ```bash
 cd ~/code/shop

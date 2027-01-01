@@ -27,6 +27,8 @@ tags:
     description: A project's columns, in board order
   - name: sources
     description: Where a project's code is
+  - name: agents
+    description: AI agents that were started on tickets
   - name: tickets
     description: Tickets and their labels
   - name: settings
@@ -386,6 +388,41 @@ paths:
       responses:
         "204":
           description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/agent-runs:
+    get:
+      operationId: list-agent-runs
+      tags: [agents]
+      summary: List which agents were started on tickets
+      description: >
+        The last start of an agent for each ticket that had one, newest first.
+        Plugins start them; there is no request for it.
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: Only for tickets of this project, given by key or id
+          schema:
+            type: string
+        - name: ticket
+          in: query
+          required: false
+          description: Only for this ticket
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The starts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AgentRun"
         "404":
           $ref: "#/components/responses/NotFound"
         default:
@@ -1726,6 +1763,62 @@ components:
           type: string
           description: Empty for none
 
+    AgentRun:
+      type: object
+      required: [id, ticket, started_by, status, model, effort, folder, session, error, created_at]
+      properties:
+        id:
+          type: string
+          example: "3"
+        ticket:
+          type: string
+          example: WEB-001
+        started_by:
+          type: string
+          description: The origin of the start, as in events
+          example: plugin:start-agent
+        status:
+          type: string
+          description: Whether it could be started. What the agent does after that isn't known here
+          enum: [starting, started, failed]
+          x-enum-varnames: [AgentRunStarting, AgentRunStarted, AgentRunFailed]
+        model:
+          type: string
+          description: Empty for the user's own setting
+          example: opus
+        effort:
+          type: string
+          description: How hard the model is to think. Empty for the user's own setting
+          example: high
+        folder:
+          type: string
+          description: Where it was started. Empty if that isn't known
+          example: /Users/ada/code/shop
+        session:
+          type: string
+          description: Claude's id of the session, for `claude attach`. Empty unless it was started
+          example: 2389770e
+        error:
+          type: string
+          description: Why it wasn't started, or empty
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+
+    AgentEventData:
+      type: object
+      description: Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders
+      required: [ticket, started_by, model, effort]
+      properties:
+        ticket:
+          type: string
+          description: The ticket's id
+        started_by:
+          type: string
+        model:
+          type: string
+        effort:
+          type: string
+
     TicketType:
       type: string
       enum: [story, task, bug, epic]
@@ -1935,6 +2028,10 @@ components:
 
         - `column.deleted`: comes after a ticket.moved for each ticket the
           column had
+
+        - `agent.started`: a plugin had an agent started on a ticket
+
+        - `agent.failed`: it couldn't be started
       enum:
         - ticket.created
         - ticket.updated
@@ -1947,6 +2044,8 @@ components:
         - column.updated
         - column.reordered
         - column.deleted
+        - agent.started
+        - agent.failed
 
     Event:
       type: object
@@ -1995,7 +2094,8 @@ components:
             ticket.deleted, TicketUpdatedData, TicketMovedData,
             ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData,
             ColumnEventData for column.created and column.deleted,
-            ColumnUpdatedData, or ColumnsReorderedData. Everything is as it was
+            ColumnUpdatedData, ColumnsReorderedData, or AgentEventData for
+            agent.started and agent.failed. Everything is as it was
             right after the change, or right before it for deletions.
           anyOf:
             - $ref: "#/components/schemas/TicketEventData"
@@ -2007,6 +2107,7 @@ components:
             - $ref: "#/components/schemas/ColumnEventData"
             - $ref: "#/components/schemas/ColumnUpdatedData"
             - $ref: "#/components/schemas/ColumnsReorderedData"
+            - $ref: "#/components/schemas/AgentEventData"
 
     TicketEventData:
       type: object
@@ -2354,12 +2455,15 @@ components:
 
     Plugin:
       type: object
-      required: [name, file, state, permissions, granted]
+      required: [name, file, built_in, state, permissions, granted]
       properties:
         name:
           type: string
           description: Unique, except that a file which takes a name in use is listed too, as failed
           example: notify
+        built_in:
+          type: boolean
+          description: It comes with Ticketer, so file isn't in the config directory
         file:
           type: string
           description: The script, from the config directory. Empty if it is gone
@@ -2390,8 +2494,8 @@ components:
       type: string
       description: >
         tickets:read, tickets:write, projects:read, projects:write,
-        network:<host> (ports 80 and 443) or network:<host>:<port>. Automations
-        can also have action:<name>, to run that action of a plugin
+        network:<host> (ports 80 and 443), network:<host>:<port>, or
+        agents:start, which automations can't have. Those can also have action:<name>, to run that action of a plugin
       example: tickets:read
       x-go-type: string
 

@@ -56,12 +56,13 @@ const titlesPlugin = `
 
 func TestCLI_Plugins(t *testing.T) {
 	i := running(t)
-	code, out, errs := i.cli("", "plugin", "list")
-	assert.Equal(t, []any{0, "", "No plugins\n"}, []any{code, out, errs})
+	assert.Regexp(t, `^NAME +STATE +FILE +ASKS FOR +ERROR
+start-agent +disabled +built-in/start-agent.lua +agents:start, tickets:read *\n$`, i.ok("plugin", "list"))
 	i.plugin("titles", titlesPlugin)
 	i.plugin("broken", "x = = 1")
 	assert.Regexp(t, `^NAME +STATE +FILE +ASKS FOR +ERROR
 broken +failed +plugins/broken.lua +nothing +plugins/broken.lua:1: syntax error near '='
+start-agent +disabled +built-in/start-agent.lua +agents:start, tickets:read *
 titles +disabled +plugins/titles.lua +tickets:read, tickets:write *\n$`, i.ok("plugin", "list"))
 
 	// Without a terminal, nothing is granted that isn't named.
@@ -84,9 +85,9 @@ titles +disabled +plugins/titles.lua +tickets:read, tickets:write *\n$`, i.ok("p
 		assert.Empty(t, out)
 		assert.Contains(t, errs, tc.want)
 	}
-	assert.Contains(t, i.ok("plugin", "list"), "titles  disabled")
+	assert.Regexp(t, `\ntitles +disabled`, i.ok("plugin", "list"))
 	assert.NoFileExists(t, filepath.Join(i.dir, "config", "plugins.json"))
-	code, _, errs = i.cli("", "plugin", "enable", "broken", "--allow", "none")
+	code, out, errs := i.cli("", "plugin", "enable", "broken", "--allow", "none")
 	assert.Equal(t, 1, code)
 	assert.Contains(t, errs, "syntax error")
 	code, _, _ = i.cli("", "plugin", "enable", "nope")
@@ -189,7 +190,7 @@ func TestCLI_Run(t *testing.T) {
 	code, _, errs = i.cli("", "run", script+"x")
 	assert.Equal(t, 1, code)
 	assert.Contains(t, errs, testsupport.NoFile)
-	assert.Equal(t, "[]\n", i.api("/plugins"), "nothing of a script stays")
+	assert.Equal(t, 1, strings.Count(i.api("/plugins"), `"name"`), "nothing of a script stays: only the built-in plugin is there")
 	for _, private := range []string{"Private title", "careful", "print(", "my script"} {
 		assert.NotContains(t, i.log(), private)
 	}

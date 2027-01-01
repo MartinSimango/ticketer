@@ -50,8 +50,10 @@ const (
 type Status struct {
 	Name string
 	// File is the script, from the config directory.
-	File  string
-	State State
+	File string
+	// BuiltIn says that it comes with Ticketer.
+	BuiltIn bool
+	State   State
 	// Permissions is what the file asks for now.
 	Permissions []string
 	// Granted is what the user granted when they last enabled it.
@@ -99,6 +101,8 @@ type Options struct {
 	Kind Kind
 	// Dir is the config directory. It is only read, and need not exist.
 	Dir string
+	// BuiltIn has the plugins that come with Ticketer, if any, each in a file.
+	BuiltIn fs.FS
 	// GrantsPath is the file with the user's decisions. Plugins can't reach it.
 	GrantsPath string
 	// APIs give plugins their functions.
@@ -430,7 +434,7 @@ func (m *Manager) List() ([]Status, error) {
 	}
 	for file, e := range m.snapshot() { // running, but its file is gone
 		if e.version != nil && !slices.ContainsFunc(files, func(f found) bool { return f.file == file }) {
-			files = append(files, found{kind: m.opts.Kind, file: file, name: e.name, permissions: e.version.permissions})
+			files = append(files, found{kind: m.opts.Kind, file: file, builtIn: strings.HasPrefix(file, builtInDir+"/"), name: e.name, permissions: e.version.permissions})
 		}
 	}
 	out := make([]Status, 0, len(files))
@@ -452,7 +456,7 @@ func (m *Manager) status(f found, grants map[string]grant) Status {
 	}
 	g := grants[f.name]
 	s := Status{
-		Name: f.name, File: f.file, Permissions: slices.Clone(f.permissions), Granted: slices.Clone(g.Permissions),
+		Name: f.name, File: f.file, BuiltIn: f.builtIn, Permissions: slices.Clone(f.permissions), Granted: slices.Clone(g.Permissions),
 		Error: e.message, ErrorAt: e.at,
 	}
 	switch {
@@ -476,7 +480,7 @@ func (m *Manager) status(f found, grants map[string]grant) Status {
 // can't be read or understood, but that is running, keeps the name it runs
 // under.
 func (m *Manager) look() ([]found, map[string]grant, error) {
-	files, err := m.opts.Kind.scan(m.opts.Dir)
+	files, err := m.opts.Kind.scan(m.opts.Dir, m.opts.BuiltIn)
 	if err != nil {
 		return nil, nil, err
 	}

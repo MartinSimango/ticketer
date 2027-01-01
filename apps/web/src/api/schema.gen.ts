@@ -206,6 +206,26 @@ export interface paths {
         patch: operations["update-source"];
         trace?: never;
     };
+    "/api/v1/agent-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List which agents were started on tickets
+         * @description The last start of an agent for each ticket that had one, newest first. Plugins start them; there is no request for it.
+         */
+        get: operations["list-agent-runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets": {
         parameters: {
             query?: never;
@@ -982,6 +1002,53 @@ export interface components {
             /** @description Empty for none */
             git_url?: string;
         };
+        AgentRun: {
+            /** @example 3 */
+            id: string;
+            /** @example WEB-001 */
+            ticket: string;
+            /**
+             * @description The origin of the start, as in events
+             * @example plugin:start-agent
+             */
+            started_by: string;
+            /**
+             * @description Whether it could be started. What the agent does after that isn't known here
+             * @enum {string}
+             */
+            status: "starting" | "started" | "failed";
+            /**
+             * @description Empty for the user's own setting
+             * @example opus
+             */
+            model: string;
+            /**
+             * @description How hard the model is to think. Empty for the user's own setting
+             * @example high
+             */
+            effort: string;
+            /**
+             * @description Where it was started. Empty if that isn't known
+             * @example /Users/ada/code/shop
+             */
+            folder: string;
+            /**
+             * @description Claude's id of the session, for `claude attach`. Empty unless it was started
+             * @example 2389770e
+             */
+            session: string;
+            /** @description Why it wasn't started, or empty */
+            error: string;
+            created_at: components["schemas"]["Timestamp"];
+        };
+        /** @description Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders */
+        AgentEventData: {
+            /** @description The ticket's id */
+            ticket: string;
+            started_by: string;
+            model: string;
+            effort: string;
+        };
         /** @enum {string} */
         TicketType: "story" | "task" | "bug" | "epic";
         /** @enum {string} */
@@ -1105,9 +1172,12 @@ export interface components {
          *     - `column.reordered`: one event for the whole new order
          *     - `column.deleted`: comes after a ticket.moved for each ticket the
          *       column had
+         *
+         *     - `agent.started`: a plugin had an agent started on a ticket
+         *     - `agent.failed`: it couldn't be started
          * @enum {string}
          */
-        EventType: "ticket.created" | "ticket.updated" | "ticket.moved" | "ticket.deleted" | "project.created" | "project.updated" | "project.deleted" | "column.created" | "column.updated" | "column.reordered" | "column.deleted";
+        EventType: "ticket.created" | "ticket.updated" | "ticket.moved" | "ticket.deleted" | "project.created" | "project.updated" | "project.deleted" | "column.created" | "column.updated" | "column.reordered" | "column.deleted" | "agent.started" | "agent.failed";
         /** @description Something that changed. Events may be delivered more than once, so consumers should skip ids they have seen. */
         Event: {
             /**
@@ -1142,8 +1212,8 @@ export interface components {
              * @example 0
              */
             depth: number;
-            /** @description Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, or ColumnsReorderedData. Everything is as it was right after the change, or right before it for deletions. */
-            data: components["schemas"]["TicketEventData"] | components["schemas"]["TicketUpdatedData"] | components["schemas"]["TicketMovedData"] | components["schemas"]["ProjectCreatedData"] | components["schemas"]["ProjectUpdatedData"] | components["schemas"]["ProjectDeletedData"] | components["schemas"]["ColumnEventData"] | components["schemas"]["ColumnUpdatedData"] | components["schemas"]["ColumnsReorderedData"];
+            /** @description Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, or AgentEventData for agent.started and agent.failed. Everything is as it was right after the change, or right before it for deletions. */
+            data: components["schemas"]["TicketEventData"] | components["schemas"]["TicketUpdatedData"] | components["schemas"]["TicketMovedData"] | components["schemas"]["ProjectCreatedData"] | components["schemas"]["ProjectUpdatedData"] | components["schemas"]["ProjectDeletedData"] | components["schemas"]["ColumnEventData"] | components["schemas"]["ColumnUpdatedData"] | components["schemas"]["ColumnsReorderedData"] | components["schemas"]["AgentEventData"];
         };
         /** @description Data of ticket.created and ticket.deleted */
         TicketEventData: {
@@ -1367,6 +1437,8 @@ export interface components {
              * @example notify
              */
             name: string;
+            /** @description It comes with Ticketer, so file isn't in the config directory */
+            built_in: boolean;
             /**
              * @description The script, from the config directory. Empty if it is gone
              * @example plugins/notify.lua
@@ -1383,7 +1455,7 @@ export interface components {
             error_at?: components["schemas"]["Timestamp"];
         };
         /**
-         * @description tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443) or network:<host>:<port>. Automations can also have action:<name>, to run that action of a plugin
+         * @description tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443), network:<host>:<port>, or agents:start, which automations can't have. Those can also have action:<name>, to run that action of a plugin
          * @example tickets:read
          */
         PluginPermission: string;
@@ -2060,6 +2132,33 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "list-agent-runs": {
+        parameters: {
+            query?: {
+                /** @description Only for tickets of this project, given by key or id */
+                project?: string;
+                /** @description Only for this ticket */
+                ticket?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The starts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"][];
+                };
+            };
             404: components["responses"]["NotFound"];
             default: components["responses"]["Error"];
         };

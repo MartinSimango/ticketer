@@ -13,6 +13,13 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AgentRunStatus.
+const (
+	AgentRunFailed   AgentRunStatus = "failed"
+	AgentRunStarted  AgentRunStatus = "started"
+	AgentRunStarting AgentRunStatus = "starting"
+)
+
 // Defines values for AutomationRunStatus.
 const (
 	RunCancelled AutomationRunStatus = "cancelled"
@@ -24,6 +31,8 @@ const (
 
 // Defines values for EventType.
 const (
+	AgentFailed     EventType = "agent.failed"
+	AgentStarted    EventType = "agent.started"
 	ColumnCreated   EventType = "column.created"
 	ColumnDeleted   EventType = "column.deleted"
 	ColumnReordered EventType = "column.reordered"
@@ -126,6 +135,48 @@ type ActionRun struct {
 	Ticket string `json:"ticket"`
 }
 
+// AgentEventData Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders
+type AgentEventData struct {
+	Effort    string `json:"effort"`
+	Model     string `json:"model"`
+	StartedBy string `json:"started_by"`
+
+	// Ticket The ticket's id
+	Ticket string `json:"ticket"`
+}
+
+// AgentRun defines model for AgentRun.
+type AgentRun struct {
+	// CreatedAt UTC, with milliseconds
+	CreatedAt Timestamp `json:"created_at"`
+
+	// Effort How hard the model is to think. Empty for the user's own setting
+	Effort string `json:"effort"`
+
+	// Error Why it wasn't started, or empty
+	Error string `json:"error"`
+
+	// Folder Where it was started. Empty if that isn't known
+	Folder string `json:"folder"`
+	Id     string `json:"id"`
+
+	// Model Empty for the user's own setting
+	Model string `json:"model"`
+
+	// Session Claude's id of the session, for `claude attach`. Empty unless it was started
+	Session string `json:"session"`
+
+	// StartedBy The origin of the start, as in events
+	StartedBy string `json:"started_by"`
+
+	// Status Whether it could be started. What the agent does after that isn't known here
+	Status AgentRunStatus `json:"status"`
+	Ticket string         `json:"ticket"`
+}
+
+// AgentRunStatus Whether it could be started. What the agent does after that isn't known here
+type AgentRunStatus string
+
 // Automation A file with rules
 type Automation struct {
 	// Error The last thing that went wrong since it was loaded. It can also be set while it runs, for example if a reload failed
@@ -177,6 +228,9 @@ type AutomationRule struct {
 	// - `column.reordered`: one event for the whole new order
 	// - `column.deleted`: comes after a ticket.moved for each ticket the
 	//   column had
+	//
+	// - `agent.started`: a plugin had an agent started on a ticket
+	// - `agent.failed`: it couldn't be started
 	On EventType `json:"on"`
 
 	// Problem Why the rule can't work as things are now: it names an action, project or column that doesn't exist. It goes away when that does
@@ -226,6 +280,9 @@ type AutomationRun struct {
 	// - `column.reordered`: one event for the whole new order
 	// - `column.deleted`: comes after a ticket.moved for each ticket the
 	//   column had
+	//
+	// - `agent.started`: a plugin had an agent started on a ticket
+	// - `agent.failed`: it couldn't be started
 	EventType EventType `json:"event_type"`
 	Id        string    `json:"id"`
 
@@ -313,7 +370,7 @@ type Error struct {
 
 // Event Something that changed. Events may be delivered more than once, so consumers should skip ids they have seen.
 type Event struct {
-	// Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, or ColumnsReorderedData. Everything is as it was right after the change, or right before it for deletions.
+	// Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, or AgentEventData for agent.started and agent.failed. Everything is as it was right after the change, or right before it for deletions.
 	Data Event_Data `json:"data"`
 
 	// Depth 0 for a change by a person or agent. A change made in response to an event has that event's depth plus one, so loops can be stopped
@@ -353,13 +410,16 @@ type Event struct {
 	// - `column.reordered`: one event for the whole new order
 	// - `column.deleted`: comes after a ticket.moved for each ticket the
 	//   column had
+	//
+	// - `agent.started`: a plugin had an agent started on a ticket
+	// - `agent.failed`: it couldn't be started
 	Type EventType `json:"type"`
 
 	// Version Version of the shape of data. It goes up only when a change could break consumers
 	Version int `json:"version"`
 }
 
-// Event_Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, or ColumnsReorderedData. Everything is as it was right after the change, or right before it for deletions.
+// Event_Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, or AgentEventData for agent.started and agent.failed. Everything is as it was right after the change, or right before it for deletions.
 type Event_Data struct {
 	union json.RawMessage
 }
@@ -391,6 +451,9 @@ type Event_Data struct {
 //
 //   - `column.deleted`: comes after a ticket.moved for each ticket the
 //     column had
+//
+// - `agent.started`: a plugin had an agent started on a ticket
+// - `agent.failed`: it couldn't be started
 type EventType string
 
 // FieldError defines model for FieldError.
@@ -426,6 +489,9 @@ type LabelCount struct {
 
 // Plugin defines model for Plugin.
 type Plugin struct {
+	// BuiltIn It comes with Ticketer, so file isn't in the config directory
+	BuiltIn bool `json:"built_in"`
+
 	// Error The last thing that went wrong since it was loaded. It can also be set while the plugin runs, for example if a reload failed
 	Error *string `json:"error,omitempty"`
 
@@ -454,7 +520,7 @@ type PluginEnable struct {
 	Permissions []PluginPermission `json:"permissions"`
 }
 
-// PluginPermission tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443) or network:<host>:<port>. Automations can also have action:<name>, to run that action of a plugin
+// PluginPermission tickets:read, tickets:write, projects:read, projects:write, network:<host> (ports 80 and 443), network:<host>:<port>, or agents:start, which automations can't have. Those can also have action:<name>, to run that action of a plugin
 type PluginPermission = string
 
 // PluginState disabled: not enabled by the user. needs_permission: enabled, but it asks for more than was granted, or is another file than the one that was enabled. failed: it couldn't be loaded, or failed too often. not_loaded: it may run, and will after a reload.
@@ -907,6 +973,15 @@ type Unavailable = Error
 // WebhookDisabled defines model for WebhookDisabled.
 type WebhookDisabled = Error
 
+// ListAgentRunsParams defines parameters for ListAgentRuns.
+type ListAgentRunsParams struct {
+	// Project Only for tickets of this project, given by key or id
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// Ticket Only for this ticket
+	Ticket *string `form:"ticket,omitempty" json:"ticket,omitempty"`
+}
+
 // ListAutomationRunsParams defines parameters for ListAutomationRuns.
 type ListAutomationRunsParams struct {
 	// Automation Only runs of this automation. It need not exist any more
@@ -1265,6 +1340,32 @@ func (t *Event_Data) MergeColumnsReorderedData(v ColumnsReorderedData) error {
 	return err
 }
 
+// AsAgentEventData returns the union data inside the Event_Data as a AgentEventData
+func (t Event_Data) AsAgentEventData() (AgentEventData, error) {
+	var body AgentEventData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromAgentEventData overwrites any union data inside the Event_Data as the provided AgentEventData
+func (t *Event_Data) FromAgentEventData(v AgentEventData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeAgentEventData performs a merge with any union data inside the Event_Data, using the provided AgentEventData
+func (t *Event_Data) MergeAgentEventData(v AgentEventData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t Event_Data) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -1283,6 +1384,9 @@ type ServerInterface interface {
 	// Run an action on a ticket
 	// (POST /api/v1/actions/{action}/run)
 	RunAction(w http.ResponseWriter, r *http.Request, action string)
+	// List which agents were started on tickets
+	// (GET /api/v1/agent-runs)
+	ListAgentRuns(w http.ResponseWriter, r *http.Request, params ListAgentRunsParams)
 	// List what automations did
 	// (GET /api/v1/automation-runs)
 	ListAutomationRuns(w http.ResponseWriter, r *http.Request, params ListAutomationRunsParams)
@@ -1471,6 +1575,41 @@ func (siw *ServerInterfaceWrapper) RunAction(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RunAction(w, r, action)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAgentRuns operation middleware
+func (siw *ServerInterfaceWrapper) ListAgentRuns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAgentRunsParams
+
+	// ------------- Optional query parameter "project" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "project", r.URL.Query(), &params.Project)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "ticket" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "ticket", r.URL.Query(), &params.Ticket)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticket", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgentRuns(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2875,6 +3014,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/actions", wrapper.ListActions)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/actions/{action}/run", wrapper.RunAction)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/agent-runs", wrapper.ListAgentRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/automation-runs", wrapper.ListAutomationRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/automations", wrapper.ListAutomations)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/automations/reload", wrapper.ReloadAutomations)

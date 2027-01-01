@@ -27,6 +27,7 @@ import (
 	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/safehttp"
 	"github.com/MartinSimango/ticketer/internal/scripting"
+	"github.com/MartinSimango/ticketer/internal/scripting/builtin"
 	"github.com/MartinSimango/ticketer/internal/scripting/luaapi"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/service"
@@ -55,6 +56,7 @@ type fixture struct {
 	files      *scripting.Manager // the automations
 	automation *service.AutomationService
 	dir        string // the config directory
+	agents     *agentRequests
 
 	mu    sync.Mutex
 	notes []any
@@ -91,13 +93,14 @@ func (f *fixture) start(opts safehttp.Options) {
 	f.dispatcher = events.NewDispatcher(f.store, month)
 	runner := automation.NewRunner(f.store, f.dispatcher)
 	require.NoError(f, f.dispatcher.Start(f.Context()))
-	f.actions = &scripting.Actions{}
+	f.actions, f.agents = &scripting.Actions{}, &agentRequests{}
 	lua := luaapi.New(luaapi.Services{
-		Projects: f.projects, Columns: f.columns, Tickets: f.tickets, Events: f.dispatcher, Actions: f.actions,
+		Projects: f.projects, Columns: f.columns, Tickets: f.tickets, Events: f.dispatcher, Actions: f.actions, Agents: f.agents,
 		HTTP: safehttp.New(opts), UserAgent: "Ticketer/test",
 	})
 	f.manager = scripting.NewManager(scripting.Options{
-		Dir: f.dir, GrantsPath: filepath.Join(filepath.Dir(f.dir), "plugins.json"), APIs: []scripting.API{lua, f.api},
+		Dir: f.dir, GrantsPath: filepath.Join(filepath.Dir(f.dir), "plugins.json"), BuiltIn: builtin.Plugins,
+		APIs:   []scripting.API{lua, f.api},
 		Limits: scripting.Limits{Timeout: time.Minute},
 	})
 	f.files = scripting.NewManager(scripting.Options{
@@ -491,7 +494,7 @@ func TestEventPermissions(t *testing.T) {
 	bubble(t, func(t *testing.T, f *fixture) {
 		for _, typ := range events.Types {
 			kind, _, _ := strings.Cut(string(typ), ".")
-			permission := map[string]string{"ticket": "tickets:read", "project": "projects:read", "column": "projects:read"}[kind]
+			permission := map[string]string{"ticket": "tickets:read", "project": "projects:read", "column": "projects:read", "agent": "tickets:read"}[kind]
 			require.NotEmpty(t, permission, "decide what %s needs", typ)
 			on := fmt.Sprintf(`ticketer.on(%q, function(e) ticketer.note(e.type) end)`, typ)
 			s := f.run("without", without(permission), on)

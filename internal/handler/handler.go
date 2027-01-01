@@ -23,6 +23,7 @@ type Services struct {
 	Projects    *service.ProjectService
 	Columns     *service.ColumnService
 	Sources     *service.SourceService
+	Agents      *service.AgentService
 	Tickets     *service.TicketService
 	Settings    *service.SettingsService
 	Events      *service.EventService

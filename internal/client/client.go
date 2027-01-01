@@ -211,6 +211,12 @@ func (c *Client) DeleteSource(ctx context.Context, project, slug string) error {
 	return c.deleted(res, err)
 }
 
+// ListAgentRuns returns the last start of an agent for each ticket.
+func (c *Client) ListAgentRuns(ctx context.Context, params api.ListAgentRunsParams) ([]api.AgentRun, error) {
+	res, err := c.gen.ListAgentRuns(ctx, &params)
+	return decode[[]api.AgentRun](c, res, err)
+}
+
 // CreateTicket creates a ticket at the end of its column.
 func (c *Client) CreateTicket(ctx context.Context, in api.TicketCreate) (api.Ticket, error) {
 	res, err := c.gen.CreateTicket(ctx, in)

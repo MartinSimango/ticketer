@@ -52,4 +52,5 @@ win over the settings:
 | `TICKETER_ALLOWED_ORIGINS`      | none                                | Other web origins that may use the API, separated by commas |
 | `TICKETER_LOG_LEVEL`            | `info`                              | `debug`, `info`, `warn` or `error` |
 | `TICKETER_EVENT_RETENTION_DAYS` | `30`                                | How long events are kept    |
+| `TICKETER_CLAUDE`               | looks in the usual places           | The full path of `claude`, to [start it from a ticket](start-agent.md) |
 | `TICKETER_SERVER`               | the local daemon                    | Address the commands use    |

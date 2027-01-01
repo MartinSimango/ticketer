@@ -31,9 +31,11 @@ internal/
   events/           records events (outbox) and delivers them to consumers
   mcp/              MCP tools at /mcp, and the stdio bridge (`ticketer mcp`)
   webhooks/         queues events for webhooks, sends and retries them, keeps the log
+  agents/           starts Claude Code on tickets, for plugins that may
   scripting/        Lua plugins: files, permissions, loading, reloading, limits
-  scripting/luaapi/ what plugins can call: events, tickets, projects, columns, timers, actions, HTTP; and what rules can
+  scripting/luaapi/ what plugins can call: events, tickets, projects, columns, timers, actions, HTTP, agents; and what rules can
   automation/       runs automation rules for events, and keeps their history
+  scripting/builtin/ the plugins that come with Ticketer, each off until the user enables it
   scripting/luavm/  the sandbox; the only package that imports the Lua engine
   safehttp/         HTTP client for addresses that users and scripts choose
   importer/         `ticketer import`: copies the old tickets.db, read-only
@@ -148,6 +150,18 @@ Every change writes its event in the same transaction, so there is never one wit
 - **The sandbox is an allow-list** (`lib.go`). A function of the engine may only be added if it can be interrupted, or its work is bounded: a call can only be stopped between two instructions. A Go stack overflow kills the daemon, so bound every recursion that a script controls. `TestSandbox_OnlyKnownGlobals` lists all there is; attacks go in `TestTimeout` and `TestLimits`.
 - `luavm` changes the syntax tree to avoid mistakes of the engine; `compile.go` says which. After an update of gopher-lua, check that they are still needed.
 - Tests set `TICKETER_CONFIG_DIR` or `Options.Dir` to a temporary directory. Never use the user's `~/.ticketer` or `~/.config/ticketer`.
+
+## Starting agents
+
+`docs/start-agent.md` says what users get; keep it true. `agents.Starter` does the work, `service.AgentService` only tells about it, and the plugin `start-agent` in `internal/scripting/builtin` decides when.
+
+- **It must never become a way to run commands.** It starts only `claude --bg`, only in a source of the ticket's project, and a script can't choose the folder or the prompt. `bypassPermissions` stays out, and so does a request to start one: neither the API nor MCP has it, and `agents:start` is for plugins, not rules.
+- **Never two agents on a ticket.** `agent_runs` has a row before anything runs. A row that is still `starting` when the daemon starts was cut off: it fails, and isn't repeated. `claude agents --json` says who is at work; a state that isn't known counts as at work, and no answer means no start.
+- **The prompt has the ticket's id, not its text:** other users of the computer can see a program's arguments.
+- Why a start failed is for the user, and can name folders: it goes in the run, never in an event, the log, or what the plugin gets.
+- What `claude` prints goes to files, not pipes: its background service inherits them and would hold a pipe open.
+- Tests use a stand-in for `claude` (`standIn`). Never start the real one in a test: it costs the user money.
+- **Built-in plugins** are in `built-in/` for the grants, so a file of the user with that name gets none of theirs.
 
 ## Automations
 

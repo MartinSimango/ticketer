@@ -20,6 +20,8 @@ claude mcp add --scope user ticketer -- "$(command -v ticketer)" mcp
 
 `claude mcp list` shows whether it is connected, and so does `/mcp` in a session.
 
+Ticketer can also [start Claude](start-agent.md) when you move a ticket to In Progress.
+
 ## opencode
 
 ```bash

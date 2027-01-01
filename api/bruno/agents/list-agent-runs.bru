@@ -1,0 +1,16 @@
+meta {
+  name: List Agent Runs
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/agent-runs?project=DEMO
+  body: none
+  auth: none
+}
+
+params:query {
+  project: DEMO
+  ~ticket: DEMO-001
+}

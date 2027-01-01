@@ -86,6 +86,10 @@ func serve(ctx context.Context, cfg config.Config, instance daemon.Instance) err
 		return fmt.Errorf("can't send webhooks: %w", err)
 	}
 	defer app.Webhooks.Stop()
+	if err := app.Agents.Start(ctx); err != nil {
+		return fmt.Errorf("can't start agents: %w", err)
+	}
+	defer app.Agents.Stop()
 	app.Plugins.Start(ctx)
 	defer app.Plugins.Stop()
 	app.Automations.Start(ctx)

@@ -305,7 +305,7 @@ ticketer automation history triage --status failed
 
 ## Plugins
 
-Manage Lua plugins, and what they may do. They are the files in `plugins/` in the config directory, `~/.ticketer` by default. Only those you enable run. See [Lua Plugins](lua.md).
+Manage Lua plugins, and what they may do. They are the files in `plugins/` in the config directory, `~/.ticketer` by default, and those in built-in/, which come with Ticketer. Only those you enable run. See [Lua Plugins](lua.md).
 
 ### `ticketer plugin list`
 
@@ -338,7 +338,7 @@ Run a Lua script once in the daemon, and print what it logs. It runs in the sand
 
 | Flag | Description |
 |------|-------------|
-| `--allow <permission>` | Let the script do this: `tickets:read`, `tickets:write`, `projects:read`, `projects:write` or `network:<host>`; repeat the permission flag for each. |
+| `--allow <permission>` | Let the script do this: `tickets:read`, `tickets:write`, `projects:read`, `projects:write`, agents:start or `network:<host>`; repeat the permission flag for each. |
 | `--json` | Print JSON, as the API gives it, also for errors. |
 | `--server <address>` | Use the server at this address (default: `$TICKETER_SERVER`, or the local daemon). |
 

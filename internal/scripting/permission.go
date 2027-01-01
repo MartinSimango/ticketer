@@ -14,6 +14,8 @@ const (
 	TicketsWrite  = "tickets:write"
 	ProjectsRead  = "projects:read"
 	ProjectsWrite = "projects:write"
+	// AgentsStart is only for plugins: a rule is too easily written.
+	AgentsStart = "agents:start"
 
 	networkPrefix = "network:"
 	// actionPrefix comes before the name of an action, for Automations.
@@ -31,6 +33,9 @@ func (k Kind) NormalizePermissions(list []string) ([]string, error) {
 		switch p {
 		case TicketsRead, TicketsWrite, ProjectsRead, ProjectsWrite:
 		default:
+			if p == AgentsStart && k.agents {
+				break
+			}
 			if name, ok := strings.CutPrefix(p, actionPrefix); ok && k.actions {
 				if err := CheckActionName(name); err != nil {
 					return nil, fmt.Errorf("permission %q: %w", p, err)
@@ -40,6 +45,9 @@ func (k Kind) NormalizePermissions(list []string) ([]string, error) {
 			host, ok := strings.CutPrefix(p, networkPrefix)
 			if !ok {
 				others := "network:<host>"
+				if k.agents {
+					others = AgentsStart + ", " + others
+				}
 				if k.actions {
 					others = "action:<name>, " + others
 				}

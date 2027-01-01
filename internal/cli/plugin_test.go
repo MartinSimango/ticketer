@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/MartinSimango/ticketer/internal/server/api"
 )
 
 // fakePlugin answers with one plugin, and returns what was sent to change it.
@@ -58,6 +60,27 @@ Enable it? [y/N] `), r.errOut)
 	require.NoError(t, json.Unmarshal([]byte(body), &sent))
 	assert.Len(t, sent.Permissions, 4, "exactly what was shown")
 	assert.Equal(t, "files:\x1b[2Jevil\r\u009b1m\u202e\ntitle", sent.Permissions[3])
+}
+
+func TestPluginEnable_BuiltIn(t *testing.T) {
+	fakePlugin(t, `{"name":"start-agent","file":"built-in/start-agent.lua","built_in":true,"state":"disabled","granted":[],"permissions":["agents:start"]}`)
+	r := onTerminal("n\n", "plugin", "enable", "start-agent")
+	assert.Contains(t, r.errOut, `The plugin start-agent, built-in/start-agent.lua, asks to:
+  - start Claude Code in the folders of your sources, where it works as you, with your account and your settings (agents:start)
+It comes with Ticketer.
+Enable it?`)
+}
+
+func TestAgentText(t *testing.T) {
+	assert.Empty(t, agentText(nil))
+	run := api.AgentRun{Status: api.AgentRunStarted, Session: "ab12", Model: "opus", Effort: "high", CreatedAt: "2026-01-02T03:04:05.000Z"}
+	assert.Equal(t, "claude attach ab12 (Claude opus high, started "+localTime(run.CreatedAt)+")", agentText([]api.AgentRun{run}))
+	run.Model, run.Effort = "", ""
+	assert.Contains(t, agentText([]api.AgentRun{run}), "(Claude, started ")
+	run.Status, run.Error = api.AgentRunFailed, "claude says: no"
+	assert.Equal(t, "not started ("+localTime(run.CreatedAt)+"): claude says: no", agentText([]api.AgentRun{run}))
+	run.Status = api.AgentRunStarting
+	assert.Equal(t, "being started", agentText([]api.AgentRun{run}))
 }
 
 func TestPluginEnable_NothingToGrant(t *testing.T) {

@@ -22,7 +22,8 @@ func (a *app) pluginCommand() *cobra.Command {
 		Use:   "plugin",
 		Short: "Manage Lua plugins, and what they may do",
 		Long: "Manage Lua plugins, and what they may do. They are the files in plugins/ in the\n" +
-			"config directory, ~/.ticketer by default. Only those you enable run.",
+			"config directory, ~/.ticketer by default, and those in built-in/, which come with\n" +
+			"Ticketer. Only those you enable run.",
 	}))
 
 	enable := &cobra.Command{
@@ -88,8 +89,8 @@ func (a *app) runCommand() *cobra.Command {
 		},
 		RunE: a.runScript,
 	}))
-	run.Flags().StringSlice("allow", nil, "let the script do this: tickets:read, tickets:write, projects:read, projects:write or network:<host>; repeat the `permission` flag for each")
-	completeFlag(run, "allow", oneOf("tickets:read", "tickets:write", "projects:read", "projects:write", "network:"))
+	run.Flags().StringSlice("allow", nil, "let the script do this: tickets:read, tickets:write, projects:read, projects:write, agents:start or network:<host>; repeat the `permission` flag for each")
+	completeFlag(run, "allow", oneOf("tickets:read", "tickets:write", "projects:read", "projects:write", "agents:start", "network:"))
 	return run
 }
 
@@ -203,6 +204,10 @@ func (a *app) showPermissions(noun string, p api.Plugin) {
 			fmt.Fprintf(a.errOut, "  - %s (%s)\n", cleanLine(explainPermission(permission)), cleanLine(permission))
 		}
 	}
+	if p.BuiltIn {
+		fmt.Fprintln(a.errOut, "It comes with Ticketer.")
+		return
+	}
 	fmt.Fprintln(a.errOut, "Whoever can change this file can use what you grant, without you being asked again.")
 }
 
@@ -217,6 +222,8 @@ func explainPermission(permission string) string {
 		return "read all projects and their columns, and see each change to them"
 	case "projects:write":
 		return "change projects and their columns"
+	case "agents:start":
+		return "start Claude Code in the folders of your sources, where it works as you, with your account and your settings"
 	}
 	if action, ok := strings.CutPrefix(permission, "action:"); ok {
 		return "run the action " + action + ", which can do all that you granted its plugin"

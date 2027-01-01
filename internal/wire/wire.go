@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MartinSimango/ticketer/apps/web"
+	"github.com/MartinSimango/ticketer/internal/agents"
 	"github.com/MartinSimango/ticketer/internal/automation"
 	"github.com/MartinSimango/ticketer/internal/config"
 	"github.com/MartinSimango/ticketer/internal/daemon"
@@ -14,6 +15,7 @@ import (
 	"github.com/MartinSimango/ticketer/internal/mcp"
 	"github.com/MartinSimango/ticketer/internal/safehttp"
 	"github.com/MartinSimango/ticketer/internal/scripting"
+	"github.com/MartinSimango/ticketer/internal/scripting/builtin"
 	"github.com/MartinSimango/ticketer/internal/scripting/luaapi"
 	"github.com/MartinSimango/ticketer/internal/server"
 	"github.com/MartinSimango/ticketer/internal/service"
@@ -27,6 +29,7 @@ type App struct {
 	Server   *server.Server
 	Events   *events.Dispatcher
 	Webhooks *webhooks.Sender
+	Agents   *agents.Starter
 	Plugins  *scripting.Manager
 	// Automations are the files with rules.
 	Automations *scripting.Manager
@@ -53,12 +56,14 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 		Webhooks: service.NewWebhookService(store, client, hooks),
 		Instance: instance,
 	}
+	svc.Agents = service.NewAgentService(store)
+	starter := agents.NewStarter(store, agents.Options{Tickets: svc.Tickets, Sources: svc.Sources, Columns: svc.Columns, Program: cfg.Claude})
 	actions := &scripting.Actions{}
 	lua := luaapi.New(luaapi.Services{
-		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: dispatcher, Actions: actions,
+		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: dispatcher, Actions: actions, Agents: starter,
 		HTTP: safehttp.New(safehttp.Options{OwnPort: cfg.Port, Timeout: luaapi.HTTPTimeout}), UserAgent: "Ticketer/" + instance.Version,
 	})
-	plugins := scripting.NewManager(scripting.Options{Dir: cfg.ConfigDir, GrantsPath: cfg.PluginsPath(), APIs: []scripting.API{lua}})
+	plugins := scripting.NewManager(scripting.Options{Dir: cfg.ConfigDir, GrantsPath: cfg.PluginsPath(), BuiltIn: builtin.Plugins, APIs: []scripting.API{lua}})
 	svc.Plugins = service.NewPluginService(plugins)
 	svc.Actions = service.NewActionService(actions, plugins, svc.Tickets)
 	runner := automation.NewRunner(store, dispatcher)
@@ -73,13 +78,14 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 	routes := handler.NewHandler(svc, store).Routes()
 	// Not svc.Plugins or svc.Automations: agents must not be able to give themselves permissions.
 	// Of svc.Sources, they only get List.
-	agents := mcp.NewHandler(mcp.Services{
+	tools := mcp.NewHandler(mcp.Services{
 		Projects: svc.Projects, Columns: svc.Columns, Sources: svc.Sources, Tickets: svc.Tickets, Events: svc.Events, Actions: svc.Actions,
 	}, instance.Version)
 	return &App{
-		Server:      server.New(route(routes, agents, ui.New(web.Files(), web.SecurityHeaders)), cfg),
+		Server:      server.New(route(routes, tools, ui.New(web.Files(), web.SecurityHeaders)), cfg),
 		Events:      dispatcher,
 		Webhooks:    hooks,
+		Agents:      starter,
 		Plugins:     plugins,
 		Automations: automations,
 		LogProblems: svc.Automations.LogProblems,

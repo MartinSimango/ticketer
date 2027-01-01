@@ -34,6 +34,8 @@ type Config struct {
 	// AllowedOrigins are the web origins, besides the daemon's own, that may
 	// use the API (TICKETER_ALLOWED_ORIGINS, separated by commas).
 	AllowedOrigins []string
+	// Claude is the path of Claude Code (TICKETER_CLAUDE), or "" to look for it.
+	Claude string
 	// LogLevel is debug, info, warn or error (TICKETER_LOG_LEVEL).
 	LogLevel slog.Level
 	// EventRetentionDays is how long events are kept
@@ -76,7 +78,7 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := Config{DataDir: dir, ConfigDir: configDir, EventRetentionDays: DefaultEventRetentionDays}
+	cfg := Config{DataDir: dir, ConfigDir: configDir, EventRetentionDays: DefaultEventRetentionDays, Claude: os.Getenv("TICKETER_CLAUDE")}
 
 	if raw := os.Getenv("TICKETER_LOG_LEVEL"); raw != "" {
 		if err := cfg.LogLevel.UnmarshalText([]byte(raw)); err != nil {

@@ -9,12 +9,18 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/MartinSimango/ticketer/internal/scripting/luavm"
 )
 
 const configFile = "config.lua"
+
+// builtInDir is where the plugins that come with Ticketer are said to be. Grants
+// are for a file, so one of the user that takes the place of such a plugin
+// doesn't get what that was granted.
+const builtInDir = "built-in"
 
 // Kind is a kind of script that a Manager runs. They only differ in where their
 // files are, how these start, and what they can ask for.
@@ -28,6 +34,8 @@ type Kind struct {
 	listed bool
 	// actions says that they can have the permission to run plugins' actions.
 	actions bool
+	// agents says that they can have the permission to start agents.
+	agents bool
 	// quiet keeps the text of errors out of the log.
 	quiet bool
 }
@@ -45,7 +53,7 @@ func (k Kind) one() string {
 
 var (
 	// Plugins are the scripts in plugins/. It is the Kind of a Manager by default.
-	Plugins = Kind{noun: "plugin", dir: "plugins", declare: "ticketer.plugin"}
+	Plugins = Kind{noun: "plugin", dir: "plugins", declare: "ticketer.plugin", agents: true}
 	// Automations are the files with rules in automations/.
 	Automations = Kind{noun: "automation", dir: "automations", declare: "ticketer.permissions", listed: true, actions: true, quiet: true}
 )
@@ -63,6 +71,7 @@ type found struct {
 	permissions []string
 	declared    bool // it starts with Kind.declare
 	src         []byte
+	builtIn     bool  // it comes with Ticketer
 	duplicate   bool  // another file has the name
 	err         error // why it can't be loaded
 }
@@ -70,12 +79,12 @@ type found struct {
 // scan finds the scripts: <dir>/<name>.lua and <dir>/<name>/init.lua. The
 // directory may be missing. Files that start with a dot are left out: editors
 // and macOS make those.
-func (k Kind) scan(dir string) ([]found, error) {
+//
+// Those in builtIn come after them, except that a file of the user with the same
+// name takes the place of one. builtIn may be nil.
+func (k Kind) scan(dir string, builtIn fs.FS) ([]found, error) {
 	entries, err := os.ReadDir(filepath.Join(dir, k.dir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("looking for %ss: %w", k.noun, err)
 	}
 	var out []found
@@ -100,15 +109,31 @@ func (k Kind) scan(dir string) ([]found, error) {
 		} else {
 			continue
 		}
-		f.read(dir)
+		f.src, f.err = readScript(os.Stat, open, filepath.Join(dir, f.file))
+		f.read()
 		out = append(out, f)
+	}
+	if builtIn == nil {
+		return out, nil
+	}
+	files, err := fs.Glob(builtIn, "*.lua")
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range files {
+		f := found{kind: k, file: path.Join(builtInDir, file), name: strings.TrimSuffix(file, ".lua"), builtIn: true}
+		f.src, f.err = fs.ReadFile(builtIn, file)
+		f.read()
+		if !slices.ContainsFunc(out, func(other found) bool { return other.name == f.name }) {
+			out = append(out, f)
+		}
 	}
 	return out, nil
 }
 
-// read reads the file and what it declares.
-func (f *found) read(dir string) {
-	if f.src, f.err = readScript(os.Stat, open, filepath.Join(dir, f.file)); f.err != nil {
+// read reads what the script declares.
+func (f *found) read() {
+	if f.err != nil {
 		f.err = fmt.Errorf("%s: %w", f.file, f.err)
 		return
 	}

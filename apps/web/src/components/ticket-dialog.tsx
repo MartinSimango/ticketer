@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Trash2, X } from "lucide-react";
+import { AgentStatus } from "@/components/agent-status";
 import { FormDialog } from "@/components/form-dialog";
 import { SelectField } from "@/components/select-field";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,7 @@ import {
   TYPES,
   PRIORITY_LABELS,
   TYPE_LABELS,
+  type AgentRun,
   type Column,
   type Source,
   type Ticket,
@@ -57,6 +59,7 @@ export function TicketDialog({
   current,
   columns,
   sources,
+  agentRun,
   onClose,
   onCreate,
   onUpdate,
@@ -69,6 +72,8 @@ export function TicketDialog({
   current?: Ticket;
   columns: Column[];
   sources: Source[];
+  /** The last agent that was started on the ticket, if any. */
+  agentRun?: AgentRun;
   onClose: () => void;
   onCreate: (fields: TicketFields) => Promise<unknown>;
   onUpdate: (id: string, changes: Partial<TicketFields>) => Promise<unknown>;
@@ -178,6 +183,8 @@ export function TicketDialog({
         </>
       }
     >
+      {agentRun && !isDeleted && <AgentStatus run={agentRun} />}
+
       <Field>
         <FieldLabel>Title</FieldLabel>
         <Input

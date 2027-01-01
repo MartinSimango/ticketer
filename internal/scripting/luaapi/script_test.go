@@ -55,7 +55,7 @@ func TestScript(t *testing.T) {
 		assert.Equal(t, 2, changes[1].Depth)
 		list, err := f.manager.List()
 		require.NoError(t, err)
-		assert.Len(t, list, 1, "a script is no plugin")
+		assert.Len(t, list, 2, "a script is no plugin; the other is the built-in one")
 	})
 	for _, private := range []string{"title:", "First", "careful", "WEB-009", "ticketer.ticket"} {
 		assert.NotContains(t, log.String(), private)

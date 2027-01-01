@@ -4,6 +4,20 @@
 
 package db
 
+type AgentRun struct {
+	ID        int64
+	TicketID  string
+	StartedBy string
+	EventID   string
+	Status    string
+	Model     string
+	Effort    string
+	Folder    string
+	Session   string
+	Error     string
+	CreatedAt string
+}
+
 type AutomationRun struct {
 	ID            int64
 	Automation    string

@@ -1,7 +1,7 @@
 import { request, errorMessage } from "@/api/client";
 import type { components } from "@/api/schema.gen";
 import { inColumn, placeTicket } from "@/lib/tickets";
-import type { Column, Project, Source, Ticket } from "@/lib/types";
+import type { AgentRun, Column, Project, Source, Ticket } from "@/lib/types";
 import { ServerStore } from "./server-store";
 
 type Schemas = components["schemas"];
@@ -13,6 +13,8 @@ export interface ProjectData {
   /** By name. */
   sources: Source[];
   tickets: Ticket[];
+  /** The last start of an agent, for each ticket that had one. */
+  agentRuns: AgentRun[];
 }
 
 /** A project with its columns, sources and tickets, shared by all of its pages. */
@@ -32,13 +34,14 @@ export class ProjectStore extends ServerStore<ProjectData> {
 
   protected async load(): Promise<ProjectData> {
     const path = { project: this.ref };
-    const [project, columns, sources, tickets] = await Promise.all([
+    const [project, columns, sources, tickets, agentRuns] = await Promise.all([
       request("get", "/api/v1/projects/{project}", { path }),
       request("get", "/api/v1/projects/{project}/columns", { path }),
       request("get", "/api/v1/projects/{project}/sources", { path }),
       request("get", "/api/v1/tickets", { query: path }),
+      request("get", "/api/v1/agent-runs", { query: path }),
     ]);
-    return { project, columns, sources, tickets };
+    return { project, columns, sources, tickets, agentRuns };
   }
 
   createTicket(ticket: Omit<Schemas["TicketCreate"], "project">) {

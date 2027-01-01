@@ -23,6 +23,8 @@ var eventPermissions = map[api.EventType]string{
 	api.ColumnUpdated:   scripting.ProjectsRead,
 	api.ColumnReordered: scripting.ProjectsRead,
 	api.ColumnDeleted:   scripting.ProjectsRead,
+	api.AgentStarted:    scripting.TicketsRead,
+	api.AgentFailed:     scripting.TicketsRead,
 }
 
 // maxRemembered is how many events a listener remembers the results of.
@@ -127,7 +129,7 @@ func (l *listener) deliver(ctx context.Context, e api.Event) error {
 		return scripting.ErrStopped
 	}
 	// What the handlers do is a reaction to this event.
-	ctx = events.WithOrigin(ctx, e.Origin, e.Depth)
+	ctx = context.WithValue(events.WithOrigin(ctx, e.Origin, e.Depth), eventKey{}, e.Id)
 	results := l.resultsOf(e)
 	var failure error
 	for i, handler := range l.handlers[e.Type] {

@@ -1,5 +1,5 @@
 // Package luaapi is what plugins can call: tickets, projects, columns, events,
-// timers, actions and HTTP. It translates between Lua and the services; the rules live
+// timers, actions, HTTP and agents. It translates between Lua and the services; the rules live
 // in the services. scripting has the sandbox, the permissions and the limits.
 //
 // docs/lua-api.md is the reference for those who write plugins.
@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MartinSimango/ticketer/internal/agents"
 	"github.com/MartinSimango/ticketer/internal/events"
 	"github.com/MartinSimango/ticketer/internal/safehttp"
 	"github.com/MartinSimango/ticketer/internal/scripting"
@@ -41,6 +42,10 @@ type Services struct {
 	// Plugins are those that register the actions. Only NewForAutomations needs
 	// them.
 	Plugins *scripting.Manager
+	// Agents starts agents. Only New needs it.
+	Agents interface {
+		Request(ctx context.Context, cause agents.Cause, r agents.Request) (*api.AgentRun, error)
+	}
 	// HTTP sends requests, with HTTPTimeout.
 	HTTP *safehttp.Client
 	// UserAgent is what requests say they come from.
@@ -64,6 +69,7 @@ func New(svc Services) scripting.API {
 			a.lasting("timer.every", a.every),
 			a.lasting("action.register", a.register),
 			a.function("webhook.post", "", a.post),
+			a.function("agent.start", scripting.AgentsStart, a.startAgent),
 		}
 	}
 }

@@ -10,6 +10,9 @@ are in [plugins/](plugins). A script that you only need now and then doesn't hav
 be a plugin: see [Running a script once](#running-a-script-once). If all you want is to
 run an action when something happens, write a [rule](automations.md) instead.
 
+One plugin comes with Ticketer, and is off until you enable it: [start-agent](start-agent.md)
+starts Claude Code when you move a ticket to In Progress.
+
 New to this? [Your First Plugin](first-plugin.md) goes step by step.
 
 ## Files
@@ -64,7 +67,8 @@ Enable it? [y/N]
 ```
 
 A name has up to 64 letters, digits, dots, dashes and underscores. If two files
-use the same name, the one you enabled keeps it.
+use the same name, the one you enabled keeps it. A file of yours takes the place of a
+built-in plugin with that name.
 
 | Always there | |
 | --- | --- |
@@ -119,6 +123,7 @@ go on as they were.
 | `projects:read`, `projects:write` | Projects and their columns |
 | `network:<host>` | Requests to exactly this host, on ports 80 and 443 |
 | `network:<host>:<port>` | Requests to this host on this port only |
+| `agents:start` | [Start Claude Code](lua-api.md#agents) on a ticket, in a source of its project |
 
 There are no wildcards: `network:example.com` doesn't cover `api.example.com`.
 

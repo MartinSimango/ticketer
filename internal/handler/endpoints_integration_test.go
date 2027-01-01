@@ -33,6 +33,7 @@ func routes(t *testing.T, pluginTimeout time.Duration) (http.Handler, *testsuppo
 		Projects:    service.NewProjectService(s),
 		Columns:     service.NewColumnService(s),
 		Sources:     service.NewSourceService(s),
+		Agents:      service.NewAgentService(s),
 		Tickets:     service.NewTicketService(s),
 		Settings:    service.NewSettingsService(cfg),
 		Events:      service.NewEventService(s),
@@ -90,6 +91,8 @@ func TestEndpoints(t *testing.T) {
 
 		{"GET", O, "", 200, `[]`},
 		{"GET", P + "/NOPE/sources", "", 404, `{"code":"not_found"}`},
+		{"GET", "/api/v1/agent-runs?project=WEB", "", 200, `[]`},
+		{"GET", "/api/v1/agent-runs?project=NOPE", "", 404, `{"code":"not_found"}`},
 		{"POST", O, `{"path":"/"}`, 400, `{"fields":[{"field":"name"}]}`},
 		{"POST", O, `{"path":"code"}`, 400, `{"code":"validation_failed","fields":[{"field":"path"}]}`},
 		{"POST", O, `{"path":"/","name":"All","git_url":"https://github.com/a/b"}`, 201, `{"slug":"all","name":"All","path":"/","git_url":"https://github.com/a/b","found":true}`},

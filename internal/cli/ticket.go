@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -202,6 +203,9 @@ func (a *app) showTicket(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Before the ticket, whose answer --json prints. A daemon from before 0.10.0
+	// that still runs doesn't know agents, and a ticket is worth seeing without.
+	runs, _ := c.ListAgentRuns(cmd.Context(), api.ListAgentRunsParams{Ticket: &args[0]})
 	t, err := c.GetTicket(cmd.Context(), args[0])
 	if err != nil {
 		return err
@@ -213,8 +217,24 @@ func (a *app) showTicket(cmd *cobra.Command, args []string) error {
 	return a.details(t.Description,
 		[2]string{"ID", t.Id}, [2]string{"Title", t.Title}, [2]string{"Status", t.Status},
 		[2]string{"Priority", string(t.Priority)}, [2]string{"Effort", effort}, [2]string{"Type", string(t.Type)},
-		[2]string{"Source", t.Source}, [2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")},
+		[2]string{"Source", t.Source}, [2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")}, [2]string{"Agent", agentText(runs)},
 		[2]string{"Created", localTime(t.CreatedAt)}, [2]string{"Updated", localTime(t.UpdatedAt)})
+}
+
+// agentText says which agent was started on a ticket, and how to see it.
+func agentText(runs []api.AgentRun) string {
+	if len(runs) == 0 {
+		return ""
+	}
+	r := runs[0]
+	switch r.Status {
+	case api.AgentRunStarted:
+		how := strings.Join(slices.DeleteFunc([]string{"Claude", r.Model, r.Effort}, func(s string) bool { return s == "" }), " ")
+		return fmt.Sprintf("claude attach %s (%s, started %s)", r.Session, how, localTime(r.CreatedAt))
+	case api.AgentRunFailed:
+		return fmt.Sprintf("not started (%s): %s", localTime(r.CreatedAt), r.Error)
+	}
+	return "being started"
 }
 
 func (a *app) createTicket(cmd *cobra.Command, args []string) error {

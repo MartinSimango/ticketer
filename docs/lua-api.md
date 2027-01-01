@@ -7,7 +7,7 @@ plugins.
 
 | Function | Permission |
 | --- | --- |
-| [`ticketer.on(event, callback)`](#events) | `tickets:read` for `ticket.*`, `projects:read` for `project.*` and `column.*` |
+| [`ticketer.on(event, callback)`](#events) | `tickets:read` for `ticket.*` and `agent.*`, `projects:read` for `project.*` and `column.*` |
 | [`ticketer.ticket.get(id)`](#tickets) | `tickets:read` |
 | [`ticketer.ticket.list(filter)`](#tickets) | `tickets:read` |
 | [`ticketer.ticket.create(fields)`](#tickets) | `tickets:write` |
@@ -19,6 +19,7 @@ plugins.
 | [`ticketer.timer.every(seconds, callback)`](#timers) | none |
 | [`ticketer.action.register(name, callback)`](#actions) | `tickets:read` |
 | [`ticketer.webhook.post(url, payload)`](#http) | `network:<host>` |
+| [`ticketer.agent.start(options)`](#agents) | `agents:start` |
 
 They do what the HTTP API does, by the same rules. Tickets, projects, columns and
 events are plain tables with the API's fields, which `/openapi.yaml` describes.
@@ -66,6 +67,7 @@ end)
 | `column.created`, `column.deleted` | `column` |
 | `column.updated` | `column`, `previous` |
 | `column.reordered` | `columns` |
+| `agent.started`, `agent.failed` | `ticket` (only its id), `started_by`, `model`, `effort` |
 
 Besides `data`, an event has `id`, `type`, `timestamp`, `project` (its key),
 `entity_id`, `version`, and:
@@ -294,6 +296,41 @@ end)
 - An empty table is sent as `{}`, never as `[]`.
 
 Don't write a secret address into the plugin: put it in `config.lua`.
+
+## Agents
+
+`ticketer.agent.start(options)` starts Claude Code on a ticket, in the background.
+The plugin [start-agent](start-agent.md) does this for tickets that you move to In
+Progress, and that page says what the agent does and where.
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read", "agents:start" } }
+
+-- Plans each story that is ready, and changes nothing.
+ticketer.on("ticket.moved", function(event)
+  local ticket = event.data.ticket
+  if ticket.type == "story" and event.data.to == "todo" and event.origin == "api" then
+    assert(ticketer.agent.start{ ticket = ticket.id, model = "opus", permission_mode = "plan" })
+  end
+end)
+```
+
+| Option | |
+| --- | --- |
+| `ticket` | The ticket's id. Required |
+| `model`, `effort`, `permission_mode` | As for the command `claude`. Without them, the user's settings apply. `bypassPermissions` can't be chosen |
+| `worktree` | `true` gives the agent a copy of the code of its own |
+
+- It is not a way to run commands: it starts only `claude`, only in a
+  [source](sources.md) of the ticket's project, and you can't choose what Claude is
+  told. That is always to work on the ticket.
+- It returns at once, with `id` and `ticket`. Whether the start worked comes later, as
+  an event `agent.started` or `agent.failed`. Why it failed is on the ticket, for the
+  user.
+- It is refused while an agent is at work on the ticket, or three are on others.
+- One event starts one agent for a ticket, also if it is delivered again.
+- Check `event.origin`, as above. Otherwise an agent that moves a ticket starts the
+  next one.
 
 ## The language
 

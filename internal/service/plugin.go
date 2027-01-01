@@ -149,7 +149,7 @@ func checkPermissions(kind scripting.Kind, permissions []string) error {
 
 func toPlugin(p scripting.Status) api.Plugin {
 	out := api.Plugin{
-		Name: p.Name, File: p.File, State: api.PluginState(p.State),
+		Name: p.Name, File: p.File, BuiltIn: p.BuiltIn, State: api.PluginState(p.State),
 		Permissions: append([]string{}, p.Permissions...), Granted: append([]string{}, p.Granted...),
 	}
 	if p.Error != "" {

@@ -23,6 +23,7 @@ var Types = []api.EventType{
 	api.TicketCreated, api.TicketUpdated, api.TicketMoved, api.TicketDeleted,
 	api.ProjectCreated, api.ProjectUpdated, api.ProjectDeleted,
 	api.ColumnCreated, api.ColumnUpdated, api.ColumnReordered, api.ColumnDeleted,
+	api.AgentStarted, api.AgentFailed,
 }
 
 // MaxDepth is how long a chain of reactions to a change can get: a reaction to
@@ -41,14 +42,23 @@ func Record(ctx context.Context, q *storage.Queries, typ api.EventType, project,
 	if err != nil {
 		return fmt.Errorf("encoding a %s event: %w", typ, err)
 	}
-	c := causeFrom(ctx)
-	if c.depth > MaxDepth {
-		return ErrTooDeep
+	if err := CheckDepth(ctx); err != nil {
+		return err
 	}
+	c := causeFrom(ctx)
 	return q.AddEvent(ctx, db.InsertEventParams{
 		Type: string(typ), Project: &project, EntityID: entityID, Version: version,
 		Origin: c.origin, Depth: int64(c.depth), CreatedAt: storage.Now(), Data: string(b),
 	})
+}
+
+// CheckDepth returns ErrTooDeep if Record would. It is for what can't be undone
+// when Record fails.
+func CheckDepth(ctx context.Context) error {
+	if causeFrom(ctx).depth > MaxDepth {
+		return ErrTooDeep
+	}
+	return nil
 }
 
 // FromRow is a stored event as the API shows it.
