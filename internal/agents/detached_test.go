@@ -32,8 +32,9 @@ d=$(dirname "$0")
 [ "$1" = create-chat ] && { echo chat1; exit; }
 n=$(( $(cat "$d/count" 2>/dev/null || echo 0) + 1 ))
 echo $n > "$d/count"
-{ pwd -P; for a in "$@"; do printf '%s\n' "$a"; done; } > "$d/call$n"
 env > "$d/env$n"
+{ pwd -P; for a in "$@"; do printf '%s\n' "$a"; done; } > "$d/next$n"
+mv "$d/next$n" "$d/call$n"
 [ -f "$d/fail" ] && { cat "$d/fail" >&2; exit 1; }
 case "$(basename "$0")" in
 codex) echo '{"type":"thread.started","thread_id":"th1"}' ;;
@@ -46,6 +47,7 @@ var others = []string{"codex", "opencode", "gemini", "copilot", "cursor"}
 
 // withAgents gives the fixture a stand-in for every agent.
 func withAgents(t *testing.T) *fixture {
+	agents.Settle(t) // a turn that isn't over yet is asked about again at once
 	agents.GraceFor(t, 100*time.Millisecond)
 	f := setup(t)
 	f.starter.Stop()
@@ -96,6 +98,8 @@ func TestDetached_Start(t *testing.T) {
 			}
 			assert.Equal(t, "cd "+f.code+" && "+opens[kind]+run.Session, run.Command)
 
+			// One that chooses its own id may count as started before it wrote.
+			require.Eventually(t, func() bool { return f.calls() == 1 }, 10*time.Second, 10*time.Millisecond)
 			call := f.read("call1")
 			assert.True(t, strings.HasPrefix(call, f.code+"\n"), "runs in the source")
 			assert.Contains(t, call, "m1")
@@ -208,8 +212,9 @@ func TestDetached_AtWork(t *testing.T) {
 
 	t.Run("three at most, of all kinds together", func(t *testing.T) {
 		require.Equal(t, api.AgentRunStarted, f.try(agents.Request{Ticket: "WEB-002", Agent: "gemini"}).Status)
-		require.Equal(t, api.AgentRunStarted, f.try(agents.Request{Ticket: "WEB-003"}).Status)
-		f.listed(map[string]any{"id": "s1", "name": "WEB-003", "state": "working"})
+		claude := f.try(agents.Request{Ticket: "WEB-003"})
+		require.Equal(t, api.AgentRunStarted, claude.Status)
+		f.listed(map[string]any{"id": claude.Session, "name": "WEB-003", "state": "working"})
 		assert.Contains(t, f.try(agents.Request{Ticket: "WEB-004", Agent: "copilot"}).Error, "3 agents")
 	})
 
