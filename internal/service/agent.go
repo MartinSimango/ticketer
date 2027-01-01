@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/MartinSimango/ticketer/internal/agentkind"
 	"github.com/MartinSimango/ticketer/internal/db"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 	"github.com/MartinSimango/ticketer/internal/storage"
@@ -46,7 +47,15 @@ func (s *AgentService) List(ctx context.Context, project, ticket string) ([]api.
 // ToAgentRun is a stored run as the API shows it.
 func ToAgentRun(r db.AgentRun) api.AgentRun {
 	return api.AgentRun{
-		Id: strconv.FormatInt(r.ID, 10), Ticket: r.TicketID, StartedBy: r.StartedBy, Purpose: api.AgentPurpose(r.Purpose), Status: api.AgentRunStatus(r.Status),
+		Id: strconv.FormatInt(r.ID, 10), Ticket: r.TicketID, Agent: api.AgentKind(r.Agent), Command: openCommand(r), StartedBy: r.StartedBy, Purpose: api.AgentPurpose(r.Purpose), Status: api.AgentRunStatus(r.Status),
 		Model: r.Model, Effort: r.Effort, Folder: r.Folder, Session: r.Session, Error: r.Error, CreatedAt: r.CreatedAt,
 	}
+}
+
+// openCommand is the command that opens the session of a run that was started.
+func openCommand(r db.AgentRun) string {
+	if r.Status != string(api.AgentRunStarted) {
+		return ""
+	}
+	return agentkind.OpenCommand(r.Agent, r.Session, r.Folder)
 }

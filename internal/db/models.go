@@ -21,6 +21,9 @@ type AgentRun struct {
 	Purpose        string
 	Graphify       int64
 	Round          int64
+	Agent          string
+	Pid            int64
+	ProcessStart   string
 }
 
 type AutomationRun struct {

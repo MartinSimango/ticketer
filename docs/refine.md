@@ -1,11 +1,12 @@
 # Refine Tickets
 
 A ticket that you wrote down in a hurry isn't ready for an agent that works alone. With the plugin
-`refine`, Claude Code finds out what is missing first: it reads the code, asks you what is unclear,
+`refine`, a coding agent finds out what is missing first: it reads the code, asks you what is unclear,
 and proposes a spec. You approve it, and the ticket moves to Todo.
 
-The plugin comes with Ticketer and **is off until you enable it**. It works on macOS and Linux, with
-a Claude Code that has `claude --bg` and `--restricted`. It was tried with 2.1.358.
+The plugin comes with Ticketer and **is off until you enable it**. It works on macOS and Linux. The
+agent is Claude Code, with `claude --bg` and `--restricted` (tried with 2.1.358), unless you name
+[Codex or opencode](#other-agents).
 
 ## Set it up
 
@@ -35,10 +36,10 @@ a Claude Code that has `claude --bg` and `--restricted`. It was tried with 2.1.3
 ticketer ticket refine WEB-001
 ```
 
-This always does what comes next. It starts Claude, or asks you what Claude wants to know, or shows
+This always does what comes next. It starts the agent, or asks you what it wants to know, or shows
 you the spec. In the web UI, all of that is under [Questions](questions.md).
 
-1. Claude reads the ticket and the code it is about.
+1. The agent reads the ticket and the code it is about.
 2. If something is unclear that only you can decide, it asks up to 5 questions, each with the answer
    it would pick. You answer when it suits you.
 3. Then it goes on, and may ask once more.
@@ -47,7 +48,7 @@ you the spec. In the web UI, all of that is under [Questions](questions.md).
 
 The spec goes below your own text. Moving the ticket to In Progress stays up to you.
 
-To talk it through instead, open Claude's session with `ticketer ticket refine WEB-001 --discuss`.
+To talk it through instead, open the agent's session with `ticketer ticket refine WEB-001 --discuss`.
 
 ## Refine new tickets by themselves
 
@@ -88,17 +89,18 @@ In `config.lua`, in the table `refine`. Run `ticketer plugin reload refine` afte
 | Field | |
 | --- | --- |
 | `projects` | The keys of the projects. Required |
-| `model` | A name that `claude --model` takes |
-| `effort` | How hard it thinks: `low`, `medium`, `high`, `xhigh` or `max` |
+| `agent` | `claude`, `codex` or `opencode`. `claude` if you leave it out |
+| `model` | A name that the agent takes; for opencode, `provider/model` |
+| `effort` | Claude: `low`, `medium`, `high`, `xhigh` or `max`. Codex: without `max`. opencode has none |
 | `graphify` | `true` to use the graph of [graphify](#with-graphify) |
 
-What you leave out is as Claude Code has it by default, not as in your own settings: those don't apply
+What you leave out is as the agent has it by default, not as in your own settings: those don't apply
 here.
 
 ## With graphify
 
 [graphify](https://github.com/safishamsi/graphify) makes a graph of a repository: what calls, uses and
-contains what. With `graphify = true`, Claude may ask it with `graphify query`, if the source has a
+contains what. With `graphify = true`, Claude may ask it (the other agents only search) with `graphify query`, if the source has a
 file `graphify-out/graph.json`. It first searches for the names that matter, and then asks what they
 are connected to. Without that file, it only searches.
 
@@ -110,6 +112,30 @@ in tokens was no larger than from one try to the next. So start without it.
 
 If you use it, keep mocks, tests and generated code out of the graph, with a file `.graphifyignore`.
 Otherwise many answers are about those.
+
+## Other agents
+
+```lua
+return {
+  refine = { projects = { "WEB" }, agent = "codex" },
+}
+```
+
+Set up the agent's login as for [start-agent](start-agent.md#other-agents). Nothing else is needed.
+
+An agent may only refine if Ticketer can hold it to reading, whatever your settings and the
+repository's say. **Gemini CLI, Copilot CLI and Cursor can't refine**: that was never shown for
+them, and starting one fails with a message that says so.
+
+- **Codex** doesn't load your `config.toml`, nor the repository's. It runs in its read-only sandbox,
+  without network or web search, and with no MCP server but Ticketer's. Unlike Claude, **it can read
+  any file that you can**, and run commands that only read.
+- **opencode** gets an empty home folder, so your settings, plugins and MCP servers don't apply, and
+  it doesn't load the repository's. Only your login stays. It can read files of the folder, and use
+  Ticketer. It has no shell. Only version 2 can refine.
+
+A session that goes on is held in the same way. If you open it yourself, it isn't: then it is yours,
+with your settings.
 
 ## What Claude can do there
 
@@ -134,7 +160,7 @@ It reads the folder as it is, with changes that you haven't committed.
 
 ## Know the risks
 
-- **It costs tokens**, from your Claude account.
+- **It costs tokens**, from your account of the agent.
 - **A ticket can mislead it.** It only reads, but a text that somebody else wrote can end up in a
   spec. Read the spec before you approve it: later an agent works by it.
 - **An agent can look like you** if it may run the command `ticketer`. Your rule then refines its

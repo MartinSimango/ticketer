@@ -10,8 +10,8 @@ are in [plugins/](plugins). A script that you only need now and then doesn't hav
 be a plugin: see [Running a script once](#running-a-script-once). If all you want is to
 run an action when something happens, write a [rule](automations.md) instead.
 
-Two plugins come with Ticketer, and are off until you enable them. [refine](refine.md) lets Claude
-Code find out what a rough ticket needs, and [start-agent](start-agent.md) lets it work on a ticket
+Two plugins come with Ticketer, and are off until you enable them. [refine](refine.md) lets a coding
+agent find out what a rough ticket needs, and [start-agent](start-agent.md) lets it work on a ticket
 that you move to In Progress.
 
 New to this? [Your First Plugin](first-plugin.md) goes step by step.
@@ -124,7 +124,7 @@ go on as they were.
 | `projects:read`, `projects:write` | Projects and their columns |
 | `network:<host>` | Requests to exactly this host, on ports 80 and 443 |
 | `network:<host>:<port>` | Requests to this host on this port only |
-| `agents:start` | [Start Claude Code](lua-api.md#agents) on a ticket, in a source of its project |
+| `agents:start` | [Start a coding agent](lua-api.md#agents) on a ticket, in a source of its project |
 
 There are no wildcards: `network:example.com` doesn't cover `api.example.com`.
 

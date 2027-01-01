@@ -66,14 +66,16 @@ func TestPluginEnable_BuiltIn(t *testing.T) {
 	fakePlugin(t, `{"name":"start-agent","file":"built-in/start-agent.lua","built_in":true,"state":"disabled","granted":[],"permissions":["agents:start"]}`)
 	r := onTerminal("n\n", "plugin", "enable", "start-agent")
 	assert.Contains(t, r.errOut, `The plugin start-agent, built-in/start-agent.lua, asks to:
-  - start Claude Code in the folders of your sources, where it works as you, with your account and your settings (agents:start)
+  - start a coding agent in the folders of your sources, where it works as you, with your account and your settings (agents:start)
 It comes with Ticketer.
 Enable it?`)
 }
 
 func TestAgentText(t *testing.T) {
+	other := api.AgentRun{Status: api.AgentRunStarted, Agent: api.AgentCodex, Command: "cd /code && codex resume th1", CreatedAt: "2026-01-02T03:04:05.000Z"}
+	assert.Equal(t, "cd /code && codex resume th1 (Codex, started "+localTime(other.CreatedAt)+")", agentText([]api.AgentRun{other}))
 	assert.Empty(t, agentText(nil))
-	run := api.AgentRun{Status: api.AgentRunStarted, Session: "ab12", Model: "opus", Effort: "high", CreatedAt: "2026-01-02T03:04:05.000Z"}
+	run := api.AgentRun{Status: api.AgentRunStarted, Agent: api.AgentClaude, Command: "claude attach ab12", Session: "ab12", Model: "opus", Effort: "high", CreatedAt: "2026-01-02T03:04:05.000Z"}
 	assert.Equal(t, "claude attach ab12 (Claude opus high, started "+localTime(run.CreatedAt)+")", agentText([]api.AgentRun{run}))
 	run.Purpose = api.AgentRefine
 	assert.Contains(t, agentText([]api.AgentRun{run}), "(Claude opus high, started to refine it ")

@@ -76,7 +76,7 @@ func setup(t *testing.T) *fixture {
 	f.file("claude", standIn)
 	require.NoError(t, os.Chmod(filepath.Join(f.bin, "claude"), 0o755))
 	f.file("agents.json", "[]")
-	f.opts = agents.Options{Tickets: f.tickets, Sources: f.sources, Columns: service.NewColumnService(store), Questions: service.NewQuestionService(store), DataDir: "/data of ada", Program: filepath.Join(f.bin, "claude")}
+	f.opts = agents.Options{Tickets: f.tickets, Sources: f.sources, Columns: service.NewColumnService(store), Questions: service.NewQuestionService(store), DataDir: "/data of ada", Programs: map[string]string{"claude": filepath.Join(f.bin, "claude")}}
 	f.start()
 	t.Cleanup(func() { f.starter.Stop() })
 	return f
@@ -144,7 +144,7 @@ func TestStarter(t *testing.T) {
 	assert.NotEmpty(t, run.CreatedAt)
 	run.CreatedAt = ""
 	assert.Equal(t, api.AgentRun{
-		Id: "1", Ticket: "WEB-001", StartedBy: "plugin:x", Purpose: api.AgentWork, Status: api.AgentRunStarted, Model: "opus", Effort: "high", Folder: f.code, Session: "s1",
+		Id: "1", Agent: api.AgentClaude, Command: "claude attach s1", Ticket: "WEB-001", StartedBy: "plugin:x", Purpose: api.AgentWork, Status: api.AgentRunStarted, Model: "opus", Effort: "high", Folder: f.code, Session: "s1",
 	}, run)
 
 	b, err := os.ReadFile(filepath.Join(f.bin, "call1"))
@@ -172,7 +172,7 @@ func TestStarter(t *testing.T) {
 	assert.Equal(t, []any{"WEB-001", "WEB", "plugin:x", 1}, []any{e.EntityId, *e.Project, e.Origin, e.Depth})
 	data, err := e.Data.AsAgentEventData()
 	require.NoError(t, err)
-	assert.Equal(t, api.AgentEventData{Ticket: "WEB-001", StartedBy: "plugin:x", Purpose: api.AgentWork, Model: "opus", Effort: "high"}, data)
+	assert.Equal(t, api.AgentEventData{Ticket: "WEB-001", Agent: api.AgentClaude, StartedBy: "plugin:x", Purpose: api.AgentWork, Model: "opus", Effort: "high"}, data)
 }
 
 // Two agents on one ticket would undo each other's work.

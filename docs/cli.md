@@ -118,11 +118,11 @@ Answer what agents asked about a ticket, one question after the other, and appro
 
 ### `ticketer ticket refine <ticket>`
 
-Let Claude find out what a ticket needs. It reads the code, asks you what is unclear, and proposes a spec; it changes nothing. This does what comes next: it starts Claude, or asks you what waits for your answer. It needs the plugin refine, which comes with Ticketer: "ticketer plugin enable refine".
+Let an agent find out what a ticket needs. It reads the code, asks you what is unclear, and proposes a spec; it changes nothing. This does what comes next: it starts the agent, or asks you what waits for your answer. The agent is Claude, unless config.lua names another for refine. It needs the plugin refine, which comes with Ticketer: "ticketer plugin enable refine".
 
 | Flag | Description |
 |------|-------------|
-| `--discuss` | Open Claude's session in this terminal, to talk about the ticket. |
+| `--discuss` | Open the agent's session in this terminal, to talk about the ticket. |
 
 ### `ticketer ticket delete <ticket>`
 

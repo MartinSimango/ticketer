@@ -223,7 +223,7 @@ func explainPermission(permission string) string {
 	case "projects:write":
 		return "change projects and their columns"
 	case "agents:start":
-		return "start Claude Code in the folders of your sources, where it works as you, with your account and your settings"
+		return "start a coding agent in the folders of your sources, where it works as you, with your account and your settings"
 	}
 	if action, ok := strings.CutPrefix(permission, "action:"); ok {
 		return "run the action " + action + ", which can do all that you granted its plugin"

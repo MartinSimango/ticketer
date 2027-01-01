@@ -1,5 +1,6 @@
--- Lets Claude Code refine rough tickets: it reads the code, asks you what is
--- unclear, and proposes a spec. It changes nothing.
+-- Lets a coding agent refine rough tickets: it reads the code, asks you what is
+-- unclear, and proposes a spec. It changes nothing. The agent is Claude Code,
+-- unless config.lua names another with agent.
 --
 -- It comes with Ticketer, and does nothing until you enable it:
 --   ticketer plugin enable refine
@@ -29,6 +30,7 @@ ticketer.action.register("refine.start", function(ticket)
   return ticketer.agent.start{
     ticket = ticket.id,
     refine = true,
+    agent = config.agent,
     graphify = config.graphify == true,
     model = config.model,
     effort = config.effort,

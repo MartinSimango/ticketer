@@ -29,3 +29,10 @@ func Find(configured string) (string, error) {
 
 // MaxWaiting is how many starts may wait.
 const MaxWaiting = maxWaiting
+
+// GraceFor shortens how long a process has to live to count as started.
+func GraceFor(t *testing.T, d time.Duration) {
+	old := startGrace
+	startGrace = d
+	t.Cleanup(func() { startGrace = old })
+}

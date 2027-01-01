@@ -2030,9 +2030,15 @@ components:
           type: string
           description: Who asked or proposed, as the origin in events
 
+    AgentKind:
+      type: string
+      description: The coding agent
+      enum: [claude, codex, opencode, gemini, copilot, cursor]
+      x-enum-varnames: [AgentClaude, AgentCodex, AgentOpencode, AgentGemini, AgentCopilot, AgentCursor]
+
     AgentRun:
       type: object
-      required: [id, ticket, started_by, purpose, status, model, effort, folder, session, error, created_at]
+      required: [id, ticket, started_by, agent, purpose, status, model, effort, folder, session, command, error, created_at]
       properties:
         id:
           type: string
@@ -2044,6 +2050,8 @@ components:
           type: string
           description: The origin of the start, as in events
           example: plugin:start-agent
+        agent:
+          $ref: "#/components/schemas/AgentKind"
         purpose:
           $ref: "#/components/schemas/AgentPurpose"
         status:
@@ -2065,8 +2073,12 @@ components:
           example: /Users/ada/code/shop
         session:
           type: string
-          description: Claude's id of the session, for `claude attach`. Empty unless it was started
-          example: 2389770e
+          description: The agent's own id of the session. Empty unless it was started
+          example: 7c5dcf5d
+        command:
+          type: string
+          description: The shell command that opens the session on the daemon's computer, or empty if there is none
+          example: claude attach 7c5dcf5d
         error:
           type: string
           description: Why it wasn't started, or empty
@@ -2082,13 +2094,15 @@ components:
     AgentEventData:
       type: object
       description: Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders
-      required: [ticket, started_by, purpose, model, effort]
+      required: [ticket, started_by, agent, purpose, model, effort]
       properties:
         ticket:
           type: string
           description: The ticket's id
         started_by:
           type: string
+        agent:
+          $ref: "#/components/schemas/AgentKind"
         purpose:
           $ref: "#/components/schemas/AgentPurpose"
         model:

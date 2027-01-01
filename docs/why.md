@@ -21,8 +21,8 @@ It says what it needs, such as reading tickets or sending to one host, and **not
 it runs before you allow that**.
 
 There is one exception, for which you have to allow a plugin explicitly: it can
-[start Claude Code on a ticket](start-agent.md), only in the folders that you named, and
-without a say in what Claude is told.
+[start a coding agent on a ticket](start-agent.md), only in the folders that you named, and
+without a say in what the agent is told.
 
 When a rule fails because another program didn't answer, for example, Ticketer tries it
 again, also after a restart. The history shows what each rule did, and why one failed.
@@ -31,7 +31,7 @@ again, also after a restart. The history shows what each rule did, and why one f
 
 Agents such as Claude Code, Codex and opencode [work on the same tickets as you](agents.md),
 and you see a ticket move while they do. If you like, moving a ticket to In Progress
-[starts Claude](start-agent.md) on it. A plugin can also add an action, such as "tell
+[starts an agent](start-agent.md) on it. A plugin can also add an action, such as "tell
 the team about this ticket". Any connected agent can then run it, but no agent can allow
 itself a plugin over MCP.
 

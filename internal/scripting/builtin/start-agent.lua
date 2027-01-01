@@ -1,4 +1,5 @@
--- Starts Claude Code when you move a ticket to In Progress.
+-- Starts a coding agent when you move a ticket to In Progress: Claude Code,
+-- unless config.lua names another with agent.
 --
 -- It comes with Ticketer, and does nothing until you enable it:
 --   ticketer plugin enable start-agent
@@ -40,11 +41,18 @@ ticketer.on("ticket.moved", function(event)
   end
 
   local how = config[move.ticket.effort] or {}
+  local agent = how.agent or config.agent
+  -- The permission_mode for all efforts is that of the agent for all of them.
+  local mode = how.permission_mode
+  if mode == nil and (how.agent == nil or how.agent == config.agent) then
+    mode = config.permission_mode
+  end
   assert(ticketer.agent.start{
     ticket = move.ticket.id,
+    agent = agent,
     model = how.model,
     effort = how.effort,
-    permission_mode = how.permission_mode or config.permission_mode,
+    permission_mode = mode,
     worktree = config.worktree ~= false,
   })
 end)

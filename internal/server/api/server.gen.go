@@ -13,6 +13,16 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AgentKind.
+const (
+	AgentClaude   AgentKind = "claude"
+	AgentCodex    AgentKind = "codex"
+	AgentCopilot  AgentKind = "copilot"
+	AgentCursor   AgentKind = "cursor"
+	AgentGemini   AgentKind = "gemini"
+	AgentOpencode AgentKind = "opencode"
+)
+
 // Defines values for AgentPurpose.
 const (
 	AgentRefine AgentPurpose = "refine"
@@ -147,8 +157,10 @@ type ActionRun struct {
 
 // AgentEventData Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders
 type AgentEventData struct {
-	Effort string `json:"effort"`
-	Model  string `json:"model"`
+	// Agent The coding agent
+	Agent  AgentKind `json:"agent"`
+	Effort string    `json:"effort"`
+	Model  string    `json:"model"`
 
 	// Purpose What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
 	Purpose   AgentPurpose `json:"purpose"`
@@ -158,11 +170,20 @@ type AgentEventData struct {
 	Ticket string `json:"ticket"`
 }
 
+// AgentKind The coding agent
+type AgentKind string
+
 // AgentPurpose What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
 type AgentPurpose string
 
 // AgentRun defines model for AgentRun.
 type AgentRun struct {
+	// Agent The coding agent
+	Agent AgentKind `json:"agent"`
+
+	// Command The shell command that opens the session on the daemon's computer, or empty if there is none
+	Command string `json:"command"`
+
 	// CreatedAt UTC, with milliseconds
 	CreatedAt Timestamp `json:"created_at"`
 
@@ -182,7 +203,7 @@ type AgentRun struct {
 	// Purpose What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
 	Purpose AgentPurpose `json:"purpose"`
 
-	// Session Claude's id of the session, for `claude attach`. Empty unless it was started
+	// Session The agent's own id of the session. Empty unless it was started
 	Session string `json:"session"`
 
 	// StartedBy The origin of the start, as in events

@@ -9,9 +9,20 @@ import (
 	"context"
 )
 
+const countAgentRuns = `-- name: CountAgentRuns :one
+SELECT COUNT(*) FROM agent_runs WHERE agent = ?
+`
+
+func (q *Queries) CountAgentRuns(ctx context.Context, agent string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAgentRuns, agent)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAgentRun = `-- name: CreateAgentRun :one
-INSERT INTO agent_runs (ticket_id, started_by, event_id, status, model, effort, permission_mode, worktree, purpose, graphify, round, created_at)
-VALUES (?, ?, ?, 'starting', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round
+INSERT INTO agent_runs (ticket_id, started_by, event_id, status, model, effort, permission_mode, worktree, purpose, graphify, round, agent, created_at)
+VALUES (?, ?, ?, 'starting', ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round, agent, pid, process_start
 `
 
 type CreateAgentRunParams struct {
@@ -25,6 +36,7 @@ type CreateAgentRunParams struct {
 	Purpose        string
 	Graphify       int64
 	Round          int64
+	Agent          string
 	CreatedAt      string
 }
 
@@ -40,6 +52,7 @@ func (q *Queries) CreateAgentRun(ctx context.Context, arg CreateAgentRunParams) 
 		arg.Purpose,
 		arg.Graphify,
 		arg.Round,
+		arg.Agent,
 		arg.CreatedAt,
 	)
 	var i AgentRun
@@ -60,12 +73,15 @@ func (q *Queries) CreateAgentRun(ctx context.Context, arg CreateAgentRunParams) 
 		&i.Purpose,
 		&i.Graphify,
 		&i.Round,
+		&i.Agent,
+		&i.Pid,
+		&i.ProcessStart,
 	)
 	return i, err
 }
 
 const findAgentRun = `-- name: FindAgentRun :one
-SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round FROM agent_runs WHERE ticket_id = ? AND started_by = ? AND event_id = ? ORDER BY id LIMIT 1
+SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round, agent, pid, process_start FROM agent_runs WHERE ticket_id = ? AND started_by = ? AND event_id = ? ORDER BY id LIMIT 1
 `
 
 type FindAgentRunParams struct {
@@ -94,12 +110,15 @@ func (q *Queries) FindAgentRun(ctx context.Context, arg FindAgentRunParams) (Age
 		&i.Purpose,
 		&i.Graphify,
 		&i.Round,
+		&i.Agent,
+		&i.Pid,
+		&i.ProcessStart,
 	)
 	return i, err
 }
 
 const findStartedAgentRun = `-- name: FindStartedAgentRun :one
-SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round FROM agent_runs WHERE ticket_id = ? AND status = 'started' ORDER BY id DESC LIMIT 1
+SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round, agent, pid, process_start FROM agent_runs WHERE ticket_id = ? AND status = 'started' ORDER BY id DESC LIMIT 1
 `
 
 func (q *Queries) FindStartedAgentRun(ctx context.Context, ticketID string) (AgentRun, error) {
@@ -122,6 +141,9 @@ func (q *Queries) FindStartedAgentRun(ctx context.Context, ticketID string) (Age
 		&i.Purpose,
 		&i.Graphify,
 		&i.Round,
+		&i.Agent,
+		&i.Pid,
+		&i.ProcessStart,
 	)
 	return i, err
 }
@@ -152,8 +174,64 @@ func (q *Queries) FinishAgentRun(ctx context.Context, arg FinishAgentRunParams) 
 	return result.RowsAffected()
 }
 
+const forgetAgentProcess = `-- name: ForgetAgentProcess :exec
+UPDATE agent_runs SET pid = 0 WHERE id = ?
+`
+
+func (q *Queries) ForgetAgentProcess(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, forgetAgentProcess, id)
+	return err
+}
+
+const listAgentProcesses = `-- name: ListAgentProcesses :many
+SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round, agent, pid, process_start FROM agent_runs WHERE pid <> 0 ORDER BY id
+`
+
+func (q *Queries) ListAgentProcesses(ctx context.Context) ([]AgentRun, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentProcesses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentRun
+	for rows.Next() {
+		var i AgentRun
+		if err := rows.Scan(
+			&i.ID,
+			&i.TicketID,
+			&i.StartedBy,
+			&i.EventID,
+			&i.Status,
+			&i.Model,
+			&i.Effort,
+			&i.Folder,
+			&i.Session,
+			&i.Error,
+			&i.CreatedAt,
+			&i.PermissionMode,
+			&i.Worktree,
+			&i.Purpose,
+			&i.Graphify,
+			&i.Round,
+			&i.Agent,
+			&i.Pid,
+			&i.ProcessStart,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLastAgentRuns = `-- name: ListLastAgentRuns :many
-SELECT r.id, r.ticket_id, r.started_by, r.event_id, r.status, r.model, r.effort, r.folder, r.session, r.error, r.created_at, r.permission_mode, r.worktree, r.purpose, r.graphify, r.round FROM agent_runs r
+SELECT r.id, r.ticket_id, r.started_by, r.event_id, r.status, r.model, r.effort, r.folder, r.session, r.error, r.created_at, r.permission_mode, r.worktree, r.purpose, r.graphify, r.round, r.agent, r.pid, r.process_start FROM agent_runs r
 JOIN tickets t ON t.id = r.ticket_id
 WHERE r.id = (SELECT MAX(l.id) FROM agent_runs l WHERE l.ticket_id = r.ticket_id)
   AND (?1 IS NULL OR t.project_id = ?1)
@@ -192,6 +270,9 @@ func (q *Queries) ListLastAgentRuns(ctx context.Context, arg ListLastAgentRunsPa
 			&i.Purpose,
 			&i.Graphify,
 			&i.Round,
+			&i.Agent,
+			&i.Pid,
+			&i.ProcessStart,
 		); err != nil {
 			return nil, err
 		}
@@ -207,7 +288,7 @@ func (q *Queries) ListLastAgentRuns(ctx context.Context, arg ListLastAgentRunsPa
 }
 
 const listStartedAgentRuns = `-- name: ListStartedAgentRuns :many
-SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round FROM agent_runs WHERE status = 'started' ORDER BY id DESC LIMIT 500
+SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round, agent, pid, process_start FROM agent_runs WHERE status = 'started' ORDER BY id DESC LIMIT 500
 `
 
 func (q *Queries) ListStartedAgentRuns(ctx context.Context) ([]AgentRun, error) {
@@ -236,6 +317,9 @@ func (q *Queries) ListStartedAgentRuns(ctx context.Context) ([]AgentRun, error) 
 			&i.Purpose,
 			&i.Graphify,
 			&i.Round,
+			&i.Agent,
+			&i.Pid,
+			&i.ProcessStart,
 		); err != nil {
 			return nil, err
 		}
@@ -251,7 +335,7 @@ func (q *Queries) ListStartedAgentRuns(ctx context.Context) ([]AgentRun, error) 
 }
 
 const listUnfinishedAgentRuns = `-- name: ListUnfinishedAgentRuns :many
-SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round FROM agent_runs WHERE status = 'starting' ORDER BY id
+SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree, purpose, graphify, round, agent, pid, process_start FROM agent_runs WHERE status = 'starting' ORDER BY id
 `
 
 func (q *Queries) ListUnfinishedAgentRuns(ctx context.Context) ([]AgentRun, error) {
@@ -280,6 +364,9 @@ func (q *Queries) ListUnfinishedAgentRuns(ctx context.Context) ([]AgentRun, erro
 			&i.Purpose,
 			&i.Graphify,
 			&i.Round,
+			&i.Agent,
+			&i.Pid,
+			&i.ProcessStart,
 		); err != nil {
 			return nil, err
 		}
@@ -292,4 +379,27 @@ func (q *Queries) ListUnfinishedAgentRuns(ctx context.Context) ([]AgentRun, erro
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordAgentProcess = `-- name: RecordAgentProcess :exec
+UPDATE agent_runs SET pid = ?, process_start = ?, folder = ?, session = ? WHERE id = ?
+`
+
+type RecordAgentProcessParams struct {
+	Pid          int64
+	ProcessStart string
+	Folder       string
+	Session      string
+	ID           int64
+}
+
+func (q *Queries) RecordAgentProcess(ctx context.Context, arg RecordAgentProcessParams) error {
+	_, err := q.db.ExecContext(ctx, recordAgentProcess,
+		arg.Pid,
+		arg.ProcessStart,
+		arg.Folder,
+		arg.Session,
+		arg.ID,
+	)
+	return err
 }

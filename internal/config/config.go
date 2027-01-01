@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/MartinSimango/ticketer/internal/agentkind"
 )
 
 // DefaultPort isn't the old app's 5164, so that both can run during a move.
@@ -34,8 +36,9 @@ type Config struct {
 	// AllowedOrigins are the web origins, besides the daemon's own, that may
 	// use the API (TICKETER_ALLOWED_ORIGINS, separated by commas).
 	AllowedOrigins []string
-	// Claude is the path of Claude Code (TICKETER_CLAUDE), or "" to look for it.
-	Claude string
+	// Agents has the paths of the coding agents' programs, by kind, from
+	// TICKETER_CLAUDE, TICKETER_CODEX and so on. One that is empty is looked for.
+	Agents map[string]string
 	// LogLevel is debug, info, warn or error (TICKETER_LOG_LEVEL).
 	LogLevel slog.Level
 	// EventRetentionDays is how long events are kept
@@ -78,7 +81,10 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := Config{DataDir: dir, ConfigDir: configDir, EventRetentionDays: DefaultEventRetentionDays, Claude: os.Getenv("TICKETER_CLAUDE")}
+	cfg := Config{DataDir: dir, ConfigDir: configDir, EventRetentionDays: DefaultEventRetentionDays, Agents: map[string]string{}}
+	for _, agent := range agentkind.Names() {
+		cfg.Agents[agent] = os.Getenv("TICKETER_" + strings.ToUpper(agent))
+	}
 
 	if raw := os.Getenv("TICKETER_LOG_LEVEL"); raw != "" {
 		if err := cfg.LogLevel.UnmarshalText([]byte(raw)); err != nil {

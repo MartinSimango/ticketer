@@ -22,6 +22,8 @@ when a ticket changes, and you decide what.
   a follow-up ticket, your chat hears about it. You or your agent write them.
 - **You stay in control.** They run in a sandbox, and none runs before you allow exactly
   what it may do.
+- **A ticket can start an agent.** Move it, and Claude Code, Codex, opencode or another
+  works on it in your code.
 - **Your agents get new abilities.** Any connected agent can run an action that you add.
 - **Your tickets stay out of your repositories.** One private board for all your work,
   with no commits, no account and no server to look after.

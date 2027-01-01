@@ -68,7 +68,7 @@ end)
 | `column.created`, `column.deleted` | `column` |
 | `column.updated` | `column`, `previous` |
 | `column.reordered` | `columns` |
-| `agent.started`, `agent.failed` | `ticket` (only its id), `started_by`, `purpose` (`work` or `refine`), `model`, `effort` |
+| `agent.started`, `agent.failed` | `ticket` (only its id), `started_by`, `agent`, `purpose` (`work` or `refine`), `model`, `effort` |
 | `questions.asked`, `questions.answered`, `spec.proposed`, `spec.approved` | `ticket` (only its id), `asked_by` |
 
 Besides `data`, an event has `id`, `type`, `timestamp`, `project` (its key),
@@ -301,7 +301,7 @@ Don't write a secret address into the plugin: put it in `config.lua`.
 
 ## Agents
 
-`ticketer.agent.start(options)` starts Claude Code on a ticket, in the background.
+`ticketer.agent.start(options)` starts a coding agent on a ticket, in the background.
 The plugin [start-agent](start-agent.md) does this for tickets that you move to In
 Progress, and that page says what the agent does and where.
 
@@ -320,14 +320,16 @@ end)
 | Option | |
 | --- | --- |
 | `ticket` | The ticket's id. Required |
-| `model`, `effort`, `permission_mode` | As for the command `claude`. Without them, the user's settings apply. `bypassPermissions` can't be chosen |
+| `agent` | `claude` (the default), `codex`, `opencode`, `gemini`, `copilot` or `cursor`: see [Other agents](start-agent.md#other-agents) |
+| `model`, `effort` | As the agent takes them. Without them, the user's settings apply. Not every agent has an effort |
+| `permission_mode` | Claude only, as for the command `claude`. `bypassPermissions` can't be chosen |
 | `worktree` | `true` gives the agent a copy of the code of its own |
-| `refine` | `true` starts an agent that only [refines](refine.md) the ticket. It can read, ask and propose a spec, and change nothing. It can't have a `worktree` or a `permission_mode` |
+| `refine` | `true` starts an agent that only [refines](refine.md) the ticket. It can read, ask and propose a spec, and change nothing. It can't have a `worktree` or a `permission_mode`. Only `claude`, `codex` and `opencode` can |
 | `graphify` | With `refine`, lets it query the graph of [graphify](refine.md#with-graphify), if the source has one |
 
-- It is not a way to run commands: it starts only `claude`, only in a
-  [source](sources.md) of the ticket's project, and you can't choose what Claude is
-  told. That is always to work on the ticket, or to refine it.
+- It is not a way to run commands: it starts only one of the agents above, only in a
+  [source](sources.md) of the ticket's project, and you can't choose what it is
+  told.
 - It returns at once, with `id` and `ticket`. Whether the start worked comes later, as
   an event `agent.started` or `agent.failed`. Why it failed is on the ticket, for the
   user.
@@ -349,7 +351,7 @@ end)
 ```
 
 It is for the last agent that was started on the ticket, if your plugin did that, and returns what
-`start` does, or `false` if somebody else started it. If Claude doesn't have that session any
+`start` does, or `false` if somebody else started it. The agent is the one that was started then. If it doesn't have that session any
 more, a new agent is started in the same way.
 
 ## The language

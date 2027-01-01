@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/MartinSimango/ticketer/internal/agentkind"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 )
 
@@ -230,12 +231,16 @@ func agentText(runs []api.AgentRun) string {
 	r := runs[0]
 	switch r.Status {
 	case api.AgentRunStarted:
-		how := strings.Join(slices.DeleteFunc([]string{"Claude", r.Model, r.Effort}, func(s string) bool { return s == "" }), " ")
+		how := strings.Join(slices.DeleteFunc([]string{agentkind.Title(string(r.Agent)), r.Model, r.Effort}, func(s string) bool { return s == "" }), " ")
 		did := "started"
 		if r.Purpose == api.AgentRefine {
 			did = "started to refine it"
 		}
-		return fmt.Sprintf("claude attach %s (%s, %s %s)", r.Session, how, did, localTime(r.CreatedAt))
+		text := fmt.Sprintf("%s, %s %s", how, did, localTime(r.CreatedAt))
+		if r.Command == "" {
+			return text
+		}
+		return fmt.Sprintf("%s (%s)", r.Command, text)
 	case api.AgentRunFailed:
 		return fmt.Sprintf("not started (%s): %s", localTime(r.CreatedAt), r.Error)
 	}

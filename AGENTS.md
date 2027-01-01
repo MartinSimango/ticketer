@@ -31,7 +31,8 @@ internal/
   events/           records events (outbox) and delivers them to consumers
   mcp/              MCP tools at /mcp, and the stdio bridge (`ticketer mcp`)
   webhooks/         queues events for webhooks, sends and retries them, keeps the log
-  agents/           starts Claude Code on tickets, for plugins that may
+  agents/           starts coding agents on tickets, for plugins that may
+  agentkind/        the agents' names, and the commands that open their sessions
   scripting/        Lua plugins: files, permissions, loading, reloading, limits
   scripting/luaapi/ what plugins can call: events, tickets, projects, columns, timers, actions, HTTP, agents; and what rules can
   automation/       runs automation rules for events, and keeps their history
@@ -164,8 +165,11 @@ Every change writes its event in the same transaction, so there is never one wit
 
 `docs/start-agent.md` says what users get; keep it true. `agents.Starter` does the work, `service.AgentService` only tells about it, and the plugin `start-agent` in `internal/scripting/builtin` decides when.
 
-- **It must never become a way to run commands.** It starts only `claude --bg`, only in a source of the ticket's project, and a script can't choose the folder or the prompt. `bypassPermissions` stays out, and so does a request to start one: neither the API nor MCP has it, and `agents:start` is for plugins, not rules.
+- **It must never become a way to run commands.** It starts only the agents it knows (`claude --bg`, or a detached process of Codex, opencode, Gemini, Copilot or Cursor), only in a source of the ticket's project, and a script can't choose the folder or the prompt. `bypassPermissions` stays out, and so does a request to start one: neither the API nor MCP has it, and `agents:start` is for plugins, not rules.
 - **Never two agents on a ticket.** `agent_runs` has a row before anything runs. A row that is still `starting` when the daemon starts was cut off: it fails, and isn't repeated. `claude agents --json` says who is at work; a state that isn't known counts as at work, and no answer means no start.
+- **Each agent is an `adapter`** (`claude.go`, and a `detached` in a file of its own); names and commands are in `agentkind`. Never pass a flag that turns approvals or a sandbox off.
+- **Refine only with an agent that was tried and holds** whatever the user's and the repository's settings say: Claude, Codex and opencode. Codex skips the user's config and uses its read-only sandbox. opencode needs an empty home, `OPENCODE_DISABLE_PROJECT_CONFIG`, and code mode off: its `execute` tool reaches the web despite the permissions. Only version 2 knows these. Try a change with the real program, also resumed.
+- **Detached agents:** a process that lives is at work, one that ended is a turn that is over; the pid counts only with its start time. If that can't be told, nothing starts. Claude's list is asked only once Claude has runs.
 - **The prompt has the ticket's id, not its text:** other users of the computer can see a program's arguments.
 - **An agent that refines only reads.** `claude.refine` starts it with `--restricted`, `dontAsk` and an allow-list, so the user's own settings don't count. The list may only get what changes nothing or waits for the user. Before you add to it, try it with the real Claude, also for a session that goes on. `docs/refine.md` says what users get.
 - **Claude has one background service for all sessions,** with the environment of whoever started it. So what an agent's MCP server needs, such as `TICKETER_DATA_DIR`, goes in its `env`, or the agent can end up in another Ticketer.

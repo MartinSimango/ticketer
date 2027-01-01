@@ -60,7 +60,7 @@ func TestRefine(t *testing.T) {
 	assert.Contains(t, refine("--discuss").errOut, "no agent refines WEB-001")
 
 	refineAPI(t, `{"id":"1","ticket":"WEB-001","purpose":"refine","status":"starting"}`)
-	assert.Contains(t, refine().out, "Claude is being started")
+	assert.Contains(t, refine().out, "The agent is being started")
 
 	waiting := refineAPI(t, `{"id":"1","ticket":"WEB-001","purpose":"refine","status":"started","session":"ab12"}`)
 	assert.Contains(t, refine().out, "Claude is refining WEB-001")
@@ -71,4 +71,12 @@ func TestRefine(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\necho \"opened $*\"\n"), 0o755))
 	t.Setenv("PATH", fmt.Sprintf("%s%c%s", dir, os.PathListSeparator, os.Getenv("PATH")))
 	assert.Equal(t, "opened attach ab12\n", refine("--discuss").out)
+
+	// Another agent is named, and opened with its command.
+	*waiting = `{"questions":[],"specs":[]}`
+	waiting = refineAPI(t, `{"id":"1","ticket":"WEB-001","agent":"codex","purpose":"refine","status":"started","session":"th1","command":"echo opened codex th1"}`)
+	out := refine().out
+	assert.Contains(t, out, "Codex is refining WEB-001")
+	assert.NotContains(t, out, "Claude")
+	assert.Equal(t, "opened codex th1\n", refine("--discuss").out)
 }

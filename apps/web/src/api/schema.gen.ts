@@ -1164,6 +1164,11 @@ export interface components {
             /** @description Who asked or proposed, as the origin in events */
             asked_by: string;
         };
+        /**
+         * @description The coding agent
+         * @enum {string}
+         */
+        AgentKind: "claude" | "codex" | "opencode" | "gemini" | "copilot" | "cursor";
         AgentRun: {
             /** @example 3 */
             id: string;
@@ -1174,6 +1179,7 @@ export interface components {
              * @example plugin:start-agent
              */
             started_by: string;
+            agent: components["schemas"]["AgentKind"];
             purpose: components["schemas"]["AgentPurpose"];
             /**
              * @description Whether it could be started. What the agent does after that isn't known here
@@ -1196,10 +1202,15 @@ export interface components {
              */
             folder: string;
             /**
-             * @description Claude's id of the session, for `claude attach`. Empty unless it was started
-             * @example 2389770e
+             * @description The agent's own id of the session. Empty unless it was started
+             * @example 7c5dcf5d
              */
             session: string;
+            /**
+             * @description The shell command that opens the session on the daemon's computer, or empty if there is none
+             * @example claude attach 7c5dcf5d
+             */
+            command: string;
             /** @description Why it wasn't started, or empty */
             error: string;
             created_at: components["schemas"]["Timestamp"];
@@ -1214,6 +1225,7 @@ export interface components {
             /** @description The ticket's id */
             ticket: string;
             started_by: string;
+            agent: components["schemas"]["AgentKind"];
             purpose: components["schemas"]["AgentPurpose"];
             model: string;
             effort: string;

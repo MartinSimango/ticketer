@@ -39,7 +39,7 @@ echo "$PWD $*" >> "`+called+`"
 sleep 5 & # as the background service does, it keeps what it inherited
 echo "  claude attach ab12   open in this terminal"
 `), 0o755))
-	cfg := config.Config{Port: port, EventRetentionDays: 1, DataDir: t.TempDir(), ConfigDir: t.TempDir(), Claude: claude}
+	cfg := config.Config{Port: port, EventRetentionDays: 1, DataDir: t.TempDir(), ConfigDir: t.TempDir(), Agents: map[string]string{"claude": claude}}
 	require.NoError(t, os.WriteFile(filepath.Join(cfg.ConfigDir, "config.lua"),
 		[]byte(`return { ["start-agent"] = { projects = { "WEB" }, low = { model = "haiku" } }, refine = { projects = { "WEB" } } }`), 0o600))
 
