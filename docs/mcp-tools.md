@@ -19,9 +19,17 @@ What an [agent](agents.md) can do. A `?` marks an argument that can be left out.
 | `list_sources`   | List the folders with a project's [code](sources.md) | `project` |
 | `create_column`  | Add a column                                    | `project`, `name`, `on_board?` |
 | `update_column`  | Rename, show or hide a column                   | `project`, `slug`, `name?`, `on_board?` |
+| `ask_questions`  | Ask you [something](questions.md) about a ticket, to answer later | `id`, `questions` |
+| `list_questions` | List what was asked about a ticket, with your answers | `id` |
+| `propose_spec`   | Propose a spec for a ticket, for you to approve | `id`, `text` |
 | `list_events`    | List what changed                               | `after?`, `type?`, `project?`, `entity_id?`, `limit?` |
 | `list_actions`   | List what [plugins](lua-api.md#actions) offer to do with a ticket | |
 | `run_action`     | Run one of those on a ticket                    | `action`, `id`, `config?` |
+
+## Backlog or Todo
+
+A new ticket goes in the backlog. Agents are told to put it in `todo` only if it is ready: it says
+what has to be true when it is finished, and nothing is left to ask you.
 
 ## Values
 

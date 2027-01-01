@@ -12,19 +12,23 @@ import (
 // eventPermissions says what a plugin needs for each event: the permission to
 // read what is in it. An event that isn't listed can't be listened to.
 var eventPermissions = map[api.EventType]string{
-	api.TicketCreated:   scripting.TicketsRead,
-	api.TicketUpdated:   scripting.TicketsRead,
-	api.TicketMoved:     scripting.TicketsRead,
-	api.TicketDeleted:   scripting.TicketsRead,
-	api.ProjectCreated:  scripting.ProjectsRead,
-	api.ProjectUpdated:  scripting.ProjectsRead,
-	api.ProjectDeleted:  scripting.ProjectsRead,
-	api.ColumnCreated:   scripting.ProjectsRead,
-	api.ColumnUpdated:   scripting.ProjectsRead,
-	api.ColumnReordered: scripting.ProjectsRead,
-	api.ColumnDeleted:   scripting.ProjectsRead,
-	api.AgentStarted:    scripting.TicketsRead,
-	api.AgentFailed:     scripting.TicketsRead,
+	api.TicketCreated:     scripting.TicketsRead,
+	api.TicketUpdated:     scripting.TicketsRead,
+	api.TicketMoved:       scripting.TicketsRead,
+	api.TicketDeleted:     scripting.TicketsRead,
+	api.ProjectCreated:    scripting.ProjectsRead,
+	api.ProjectUpdated:    scripting.ProjectsRead,
+	api.ProjectDeleted:    scripting.ProjectsRead,
+	api.ColumnCreated:     scripting.ProjectsRead,
+	api.ColumnUpdated:     scripting.ProjectsRead,
+	api.ColumnReordered:   scripting.ProjectsRead,
+	api.ColumnDeleted:     scripting.ProjectsRead,
+	api.AgentStarted:      scripting.TicketsRead,
+	api.AgentFailed:       scripting.TicketsRead,
+	api.QuestionsAsked:    scripting.TicketsRead,
+	api.QuestionsAnswered: scripting.TicketsRead,
+	api.SpecProposed:      scripting.TicketsRead,
+	api.SpecApproved:      scripting.TicketsRead,
 }
 
 // maxRemembered is how many events a listener remembers the results of.

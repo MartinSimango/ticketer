@@ -31,19 +31,23 @@ const (
 
 // Defines values for EventType.
 const (
-	AgentFailed     EventType = "agent.failed"
-	AgentStarted    EventType = "agent.started"
-	ColumnCreated   EventType = "column.created"
-	ColumnDeleted   EventType = "column.deleted"
-	ColumnReordered EventType = "column.reordered"
-	ColumnUpdated   EventType = "column.updated"
-	ProjectCreated  EventType = "project.created"
-	ProjectDeleted  EventType = "project.deleted"
-	ProjectUpdated  EventType = "project.updated"
-	TicketCreated   EventType = "ticket.created"
-	TicketDeleted   EventType = "ticket.deleted"
-	TicketMoved     EventType = "ticket.moved"
-	TicketUpdated   EventType = "ticket.updated"
+	AgentFailed       EventType = "agent.failed"
+	AgentStarted      EventType = "agent.started"
+	ColumnCreated     EventType = "column.created"
+	ColumnDeleted     EventType = "column.deleted"
+	ColumnReordered   EventType = "column.reordered"
+	ColumnUpdated     EventType = "column.updated"
+	ProjectCreated    EventType = "project.created"
+	ProjectDeleted    EventType = "project.deleted"
+	ProjectUpdated    EventType = "project.updated"
+	QuestionsAnswered EventType = "questions.answered"
+	QuestionsAsked    EventType = "questions.asked"
+	SpecApproved      EventType = "spec.approved"
+	SpecProposed      EventType = "spec.proposed"
+	TicketCreated     EventType = "ticket.created"
+	TicketDeleted     EventType = "ticket.deleted"
+	TicketMoved       EventType = "ticket.moved"
+	TicketUpdated     EventType = "ticket.updated"
 )
 
 // Defines values for HealthStatus.
@@ -177,6 +181,20 @@ type AgentRun struct {
 // AgentRunStatus Whether it could be started. What the agent does after that isn't known here
 type AgentRunStatus string
 
+// Answer defines model for Answer.
+type Answer struct {
+	// Answer Up to 10,000 characters
+	Answer string `json:"answer"`
+
+	// Question The question's id
+	Question string `json:"question"`
+}
+
+// Answers defines model for Answers.
+type Answers struct {
+	Answers []Answer `json:"answers"`
+}
+
 // Automation A file with rules
 type Automation struct {
 	// Error The last thing that went wrong since it was loaded. It can also be set while it runs, for example if a reload failed
@@ -231,6 +249,13 @@ type AutomationRule struct {
 	//
 	// - `agent.started`: a plugin had an agent started on a ticket
 	// - `agent.failed`: it couldn't be started
+	// - `questions.asked`: an agent asked something about a ticket
+	// - `questions.answered`: the user answered the last open question of a
+	//   ticket, or said what is wrong with a spec while none was open
+	//
+	// - `spec.proposed`: an agent proposed a spec for a ticket
+	// - `spec.approved`: comes after the ticket.updated and ticket.moved for
+	//   what that changed
 	On EventType `json:"on"`
 
 	// Problem Why the rule can't work as things are now: it names an action, project or column that doesn't exist. It goes away when that does
@@ -283,6 +308,13 @@ type AutomationRun struct {
 	//
 	// - `agent.started`: a plugin had an agent started on a ticket
 	// - `agent.failed`: it couldn't be started
+	// - `questions.asked`: an agent asked something about a ticket
+	// - `questions.answered`: the user answered the last open question of a
+	//   ticket, or said what is wrong with a spec while none was open
+	//
+	// - `spec.proposed`: an agent proposed a spec for a ticket
+	// - `spec.approved`: comes after the ticket.updated and ticket.moved for
+	//   what that changed
 	EventType EventType `json:"event_type"`
 	Id        string    `json:"id"`
 
@@ -370,7 +402,7 @@ type Error struct {
 
 // Event Something that changed. Events may be delivered more than once, so consumers should skip ids they have seen.
 type Event struct {
-	// Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, or AgentEventData for agent.started and agent.failed. Everything is as it was right after the change, or right before it for deletions.
+	// Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, AgentEventData for agent.started and agent.failed, or QuestionEventData for questions.* and spec.*. Everything is as it was right after the change, or right before it for deletions.
 	Data Event_Data `json:"data"`
 
 	// Depth 0 for a change by a person or agent. A change made in response to an event has that event's depth plus one, so loops can be stopped
@@ -413,13 +445,20 @@ type Event struct {
 	//
 	// - `agent.started`: a plugin had an agent started on a ticket
 	// - `agent.failed`: it couldn't be started
+	// - `questions.asked`: an agent asked something about a ticket
+	// - `questions.answered`: the user answered the last open question of a
+	//   ticket, or said what is wrong with a spec while none was open
+	//
+	// - `spec.proposed`: an agent proposed a spec for a ticket
+	// - `spec.approved`: comes after the ticket.updated and ticket.moved for
+	//   what that changed
 	Type EventType `json:"type"`
 
 	// Version Version of the shape of data. It goes up only when a change could break consumers
 	Version int `json:"version"`
 }
 
-// Event_Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, or AgentEventData for agent.started and agent.failed. Everything is as it was right after the change, or right before it for deletions.
+// Event_Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, AgentEventData for agent.started and agent.failed, or QuestionEventData for questions.* and spec.*. Everything is as it was right after the change, or right before it for deletions.
 type Event_Data struct {
 	union json.RawMessage
 }
@@ -452,8 +491,19 @@ type Event_Data struct {
 //   - `column.deleted`: comes after a ticket.moved for each ticket the
 //     column had
 //
-// - `agent.started`: a plugin had an agent started on a ticket
-// - `agent.failed`: it couldn't be started
+//   - `agent.started`: a plugin had an agent started on a ticket
+//
+//   - `agent.failed`: it couldn't be started
+//
+//   - `questions.asked`: an agent asked something about a ticket
+//
+//   - `questions.answered`: the user answered the last open question of a
+//     ticket, or said what is wrong with a spec while none was open
+//
+//   - `spec.proposed`: an agent proposed a spec for a ticket
+//
+//   - `spec.approved`: comes after the ticket.updated and ticket.moved for
+//     what that changed
 type EventType string
 
 // FieldError defines model for FieldError.
@@ -573,6 +623,40 @@ type ProjectUpdatedData struct {
 	Project  Project         `json:"project"`
 }
 
+// Question defines model for Question.
+type Question struct {
+	// Answer Empty until it is answered
+	Answer string `json:"answer"`
+
+	// AnsweredAt UTC, with milliseconds
+	AnsweredAt *Timestamp `json:"answered_at,omitempty"`
+
+	// AskedAt UTC, with milliseconds
+	AskedAt Timestamp `json:"asked_at"`
+
+	// AskedBy Who asked, as the origin in events
+	AskedBy string `json:"asked_by"`
+
+	// Choices Answers to choose from. The user can also write another one
+	Choices  []string `json:"choices"`
+	Id       string   `json:"id"`
+	Question string   `json:"question"`
+
+	// Suggestion What the agent would pick, or empty
+	Suggestion  string `json:"suggestion"`
+	Ticket      string `json:"ticket"`
+	TicketTitle string `json:"ticket_title"`
+}
+
+// QuestionEventData Data of questions.asked, questions.answered, spec.proposed and spec.approved. The texts are in the list of questions only
+type QuestionEventData struct {
+	// AskedBy Who asked or proposed, as the origin in events
+	AskedBy string `json:"asked_by"`
+
+	// Ticket The ticket's id
+	Ticket string `json:"ticket"`
+}
+
 // ScriptMessage defines model for ScriptMessage.
 type ScriptMessage struct {
 	Level   ScriptMessageLevel `json:"level"`
@@ -670,6 +754,40 @@ type SourceUpdate struct {
 	GitUrl *string `json:"git_url,omitempty"`
 	Name   *string `json:"name,omitempty"`
 	Path   *string `json:"path,omitempty"`
+}
+
+// Spec defines model for Spec.
+type Spec struct {
+	Id string `json:"id"`
+
+	// ProposedAt UTC, with milliseconds
+	ProposedAt Timestamp `json:"proposed_at"`
+
+	// ProposedBy Who proposed it, as the origin in events
+	ProposedBy string `json:"proposed_by"`
+
+	// Text Markdown
+	Text        string `json:"text"`
+	Ticket      string `json:"ticket"`
+	TicketTitle string `json:"ticket_title"`
+}
+
+// SpecApprove defines model for SpecApprove.
+type SpecApprove struct {
+	// Spec The id of the spec that the user saw. If the agent has proposed another one since, it is a conflict
+	Spec string `json:"spec"`
+
+	// Text The spec as the user changed it. Left out, it is taken as it was proposed
+	Text *string `json:"text,omitempty"`
+}
+
+// SpecReject defines model for SpecReject.
+type SpecReject struct {
+	// Feedback What should be different. Up to 10,000 characters
+	Feedback string `json:"feedback"`
+
+	// Spec The id of the spec that the user saw
+	Spec string `json:"spec"`
 }
 
 // Ticket defines model for Ticket.
@@ -807,6 +925,14 @@ type TicketUpdatedData struct {
 
 // Timestamp UTC, with milliseconds
 type Timestamp = string
+
+// Waiting defines model for Waiting.
+type Waiting struct {
+	Questions []Question `json:"questions"`
+
+	// Specs Those that wait for the user's approval, at most one for a ticket
+	Specs []Spec `json:"specs"`
+}
 
 // Webhook defines model for Webhook.
 type Webhook struct {
@@ -1031,6 +1157,18 @@ type DeleteColumnParams struct {
 	MoveTo *string `form:"move_to,omitempty" json:"move_to,omitempty"`
 }
 
+// ListQuestionsParams defines parameters for ListQuestions.
+type ListQuestionsParams struct {
+	// Project Only for tickets of this project, given by key or id
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// Ticket Only for this ticket
+	Ticket *string `form:"ticket,omitempty" json:"ticket,omitempty"`
+
+	// All Also the questions that are answered
+	All *bool `form:"all,omitempty" json:"all,omitempty"`
+}
+
 // ListTicketsParams defines parameters for ListTickets.
 type ListTicketsParams struct {
 	// Project Project key or id
@@ -1097,8 +1235,17 @@ type CreateTicketJSONRequestBody = TicketCreate
 // UpdateTicketJSONRequestBody defines body for UpdateTicket for application/json ContentType.
 type UpdateTicketJSONRequestBody = TicketUpdate
 
+// AnswerQuestionsJSONRequestBody defines body for AnswerQuestions for application/json ContentType.
+type AnswerQuestionsJSONRequestBody = Answers
+
 // MoveTicketJSONRequestBody defines body for MoveTicket for application/json ContentType.
 type MoveTicketJSONRequestBody = TicketMove
+
+// ApproveSpecJSONRequestBody defines body for ApproveSpec for application/json ContentType.
+type ApproveSpecJSONRequestBody = SpecApprove
+
+// RejectSpecJSONRequestBody defines body for RejectSpec for application/json ContentType.
+type RejectSpecJSONRequestBody = SpecReject
 
 // CreateWebhookJSONRequestBody defines body for CreateWebhook for application/json ContentType.
 type CreateWebhookJSONRequestBody = WebhookCreate
@@ -1366,6 +1513,32 @@ func (t *Event_Data) MergeAgentEventData(v AgentEventData) error {
 	return err
 }
 
+// AsQuestionEventData returns the union data inside the Event_Data as a QuestionEventData
+func (t Event_Data) AsQuestionEventData() (QuestionEventData, error) {
+	var body QuestionEventData
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromQuestionEventData overwrites any union data inside the Event_Data as the provided QuestionEventData
+func (t *Event_Data) FromQuestionEventData(v QuestionEventData) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeQuestionEventData performs a merge with any union data inside the Event_Data, using the provided QuestionEventData
+func (t *Event_Data) MergeQuestionEventData(v QuestionEventData) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t Event_Data) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -1477,6 +1650,9 @@ type ServerInterface interface {
 	// Change the given fields of a source
 	// (PATCH /api/v1/projects/{project}/sources/{source})
 	UpdateSource(w http.ResponseWriter, r *http.Request, project ProjectRef, source SourceSlug)
+	// List what agents wait for
+	// (GET /api/v1/questions)
+	ListQuestions(w http.ResponseWriter, r *http.Request, params ListQuestionsParams)
 	// Run a Lua script once
 	// (POST /api/v1/scripts/run)
 	RunScript(w http.ResponseWriter, r *http.Request)
@@ -1501,9 +1677,18 @@ type ServerInterface interface {
 	// Update a ticket
 	// (PATCH /api/v1/tickets/{id})
 	UpdateTicket(w http.ResponseWriter, r *http.Request, id TicketID)
+	// Answer questions about a ticket
+	// (POST /api/v1/tickets/{id}/answers)
+	AnswerQuestions(w http.ResponseWriter, r *http.Request, id TicketID)
 	// Move a ticket within or between columns
 	// (POST /api/v1/tickets/{id}/move)
 	MoveTicket(w http.ResponseWriter, r *http.Request, id TicketID)
+	// Approve the spec that an agent proposed
+	// (POST /api/v1/tickets/{id}/spec/approve)
+	ApproveSpec(w http.ResponseWriter, r *http.Request, id TicketID)
+	// Say what is wrong with the spec that an agent proposed
+	// (POST /api/v1/tickets/{id}/spec/reject)
+	RejectSpec(w http.ResponseWriter, r *http.Request, id TicketID)
 	// List webhooks
 	// (GET /api/v1/webhooks)
 	ListWebhooks(w http.ResponseWriter, r *http.Request)
@@ -2443,6 +2628,49 @@ func (siw *ServerInterfaceWrapper) UpdateSource(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListQuestions operation middleware
+func (siw *ServerInterfaceWrapper) ListQuestions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListQuestionsParams
+
+	// ------------- Optional query parameter "project" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "project", r.URL.Query(), &params.Project)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "ticket" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "ticket", r.URL.Query(), &params.Ticket)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticket", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "all" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "all", r.URL.Query(), &params.All)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "all", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListQuestions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RunScript operation middleware
 func (siw *ServerInterfaceWrapper) RunScript(w http.ResponseWriter, r *http.Request) {
 
@@ -2625,6 +2853,31 @@ func (siw *ServerInterfaceWrapper) UpdateTicket(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// AnswerQuestions operation middleware
+func (siw *ServerInterfaceWrapper) AnswerQuestions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id TicketID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerQuestions(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MoveTicket operation middleware
 func (siw *ServerInterfaceWrapper) MoveTicket(w http.ResponseWriter, r *http.Request) {
 
@@ -2641,6 +2894,56 @@ func (siw *ServerInterfaceWrapper) MoveTicket(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MoveTicket(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveSpec operation middleware
+func (siw *ServerInterfaceWrapper) ApproveSpec(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id TicketID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveSpec(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RejectSpec operation middleware
+func (siw *ServerInterfaceWrapper) RejectSpec(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id TicketID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RejectSpec(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3045,6 +3348,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/projects/{project}/sources", wrapper.CreateSource)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/projects/{project}/sources/{source}", wrapper.DeleteSource)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/projects/{project}/sources/{source}", wrapper.UpdateSource)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/questions", wrapper.ListQuestions)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/scripts/run", wrapper.RunScript)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/settings", wrapper.GetSettings)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/settings", wrapper.UpdateSettings)
@@ -3053,7 +3357,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/tickets/{id}", wrapper.DeleteTicket)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/tickets/{id}", wrapper.GetTicket)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/tickets/{id}", wrapper.UpdateTicket)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/tickets/{id}/answers", wrapper.AnswerQuestions)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/tickets/{id}/move", wrapper.MoveTicket)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/tickets/{id}/spec/approve", wrapper.ApproveSpec)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/tickets/{id}/spec/reject", wrapper.RejectSpec)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/webhooks", wrapper.ListWebhooks)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/webhooks", wrapper.CreateWebhook)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/webhooks/{id}", wrapper.DeleteWebhook)

@@ -38,6 +38,20 @@ func (a *agentRequests) Request(_ context.Context, c agents.Cause, r agents.Requ
 	return &api.AgentRun{Id: "9", Ticket: r.Ticket, Folder: "/secret"}, nil
 }
 
+// Resume knows an agent on WEB-001 only.
+func (a *agentRequests) Resume(_ context.Context, c agents.Cause, ticket string) (*api.AgentRun, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.fail != nil {
+		return nil, a.fail
+	}
+	if ticket != "WEB-001" {
+		return nil, nil
+	}
+	a.list = append(a.list, fmt.Sprintf("%s event=%s resume %s", c.Origin, c.Event, ticket))
+	return &api.AgentRun{Id: "9", Ticket: ticket, Folder: "/secret"}, nil
+}
+
 func (a *agentRequests) taken() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -68,6 +82,10 @@ func TestStartAgent(t *testing.T) {
 		} {
 			assert.Contains(t, f.run("c", start, src).Error, want, src)
 		}
+		f.running("r", start, `ticketer.note(ticketer.agent.resume("WEB-001"), ticketer.agent.resume("WEB-002"))`)
+		assert.Equal(t, []string{"plugin:r event= resume WEB-001"}, f.agents.taken())
+		assert.Equal(t, []any{map[string]any{"id": "9", "ticket": "WEB-001"}, false}, f.taken())
+
 		f.agents.fail = service.NewError(service.CodeNotFound, "Ticket not found: W", nil)
 		f.running("d", start, `local _, err = ticketer.agent.start{ ticket = "W" }  ticketer.note(err)`)
 		assert.Equal(t, []any{"Ticket not found: W"}, f.taken())
@@ -144,6 +162,28 @@ func TestStartAgentPlugin(t *testing.T) {
 		got = to(me, "WEB-002", "todo")
 		require.Len(t, got, 1)
 		assert.Contains(t, got[0], "Model: Effort: PermissionMode:auto Worktree:false}")
+
+		// An agent that asked something goes on after the answers.
+		questions := service.NewQuestionService(f.store)
+		answer := func(id string) []string {
+			asked, err := questions.Ask(events.WithOrigin(me, events.OriginMCP, 0), id, []service.Question{{Question: "Which?"}, {Question: "When?"}})
+			require.NoError(t, err)
+			_, err = questions.Answer(me, id, []api.Answer{{Question: asked[1].Id, Answer: "Now"}})
+			require.NoError(t, err)
+			synctest.Wait()
+			require.Empty(t, f.agents.taken(), "one is still open")
+			_, err = questions.Answer(me, id, []api.Answer{{Question: asked[0].Id, Answer: "That"}})
+			require.NoError(t, err)
+			synctest.Wait()
+			return f.agents.taken()
+		}
+		got = answer("WEB-001")
+		require.Len(t, got, 1)
+		assert.Contains(t, got[0], "plugin:start-agent event=")
+		assert.Empty(t, answer("WEB-002"), "nobody started one on it")
+		to(me, "WEB-001", "backlog")
+		assert.Empty(t, answer("WEB-001"), "it is in another column by now")
+		assert.Empty(t, f.status("start-agent").Error)
 
 		// While it is off, its events wait for it. Nobody wants those agents later.
 		to(me, "WEB-001", "backlog")

@@ -18,12 +18,16 @@ import (
 	"github.com/MartinSimango/ticketer/internal/handler"
 	"github.com/MartinSimango/ticketer/internal/safehttp"
 	"github.com/MartinSimango/ticketer/internal/service"
+	"github.com/MartinSimango/ticketer/internal/storage"
 	"github.com/MartinSimango/ticketer/internal/testsupport"
 	"github.com/MartinSimango/ticketer/internal/webhooks"
 )
 
 func routes(t *testing.T, pluginTimeout time.Duration) (http.Handler, *testsupport.Plugins) {
-	s := testsupport.NewStore(t)
+	return routesOn(t, testsupport.NewStore(t), pluginTimeout)
+}
+
+func routesOn(t *testing.T, s *storage.Store, pluginTimeout time.Duration) (http.Handler, *testsupport.Plugins) {
 	cfg, err := config.Config{DataDir: t.TempDir()}.Reload()
 	require.NoError(t, err)
 	client := safehttp.New(safehttp.Options{OwnPort: cfg.Port})
@@ -33,6 +37,7 @@ func routes(t *testing.T, pluginTimeout time.Duration) (http.Handler, *testsuppo
 		Projects:    service.NewProjectService(s),
 		Columns:     service.NewColumnService(s),
 		Sources:     service.NewSourceService(s),
+		Questions:   service.NewQuestionService(s),
 		Agents:      service.NewAgentService(s),
 		Tickets:     service.NewTicketService(s),
 		Settings:    service.NewSettingsService(cfg),
@@ -47,7 +52,9 @@ func routes(t *testing.T, pluginTimeout time.Duration) (http.Handler, *testsuppo
 // TestEndpoints walks through every endpoint in order on one database. want
 // is the expected JSON body with only the fields that matter.
 func TestEndpoints(t *testing.T) {
-	h, plugins := routes(t, 20*time.Second)
+	store := testsupport.NewStore(t)
+	h, plugins := routesOn(t, store, 20*time.Second)
+	questions := service.NewQuestionService(store)
 	plugins.Write(t, "a", `
 		ticketer.plugin{ permissions = { "tickets:read" } }
 		ticketer.action.register("a.title", function(ticket, config) return { title = ticket.title, add = config.add } end)
@@ -59,7 +66,7 @@ func TestEndpoints(t *testing.T) {
 		ticketer.automation{ name = "two", on = "ticket.moved", when = { to = "done" }, run = "a.title" }`)
 	const P, C, T = "/api/v1/projects", "/api/v1/projects/WEB/columns", "/api/v1/tickets"
 	const S, O = "/api/v1/settings", "/api/v1/projects/WEB/sources"
-	const E = "/api/v1/events"
+	const E, Q = "/api/v1/events", "/api/v1/questions"
 	const W = "/api/v1/webhooks"
 	const L, A, R = "/api/v1/plugins", "/api/v1/actions", "/api/v1/scripts/run"
 	const M, H = "/api/v1/automations", "/api/v1/automation-runs"
@@ -114,6 +121,25 @@ func TestEndpoints(t *testing.T) {
 
 		{"POST", T, `{"project":"WEB","title":"One","status":"blocked","labels":["a"]}`, 201, `{"id":"WEB-001","status":"blocked","labels":["a"],"type":"task","priority":"medium"}`},
 		{"POST", T, `{"project":"WEB","title":"Two"}`, 201, `{"id":"WEB-002","status":"backlog","labels":[]}`},
+		{"GET", Q, "", 200, `{"questions":[],"specs":[]}`},
+		{"GET", Q + "?project=NOPE", "", 404, `{"code":"not_found"}`},
+		{"GET", Q + "?ticket=WEB-009", "", 404, `{"code":"not_found"}`},
+		{"POST", "ask", "", 0, ``},
+		{"GET", Q + "?project=web", "", 200, `{"questions":[{"id":"1","ticket":"WEB-002","ticket_title":"Two","question":"Which?","choices":["a"],"suggestion":"a","answer":"","asked_by":"api"}],"specs":[{"id":"1","ticket":"WEB-002","text":"Do it"}]}`},
+		{"POST", T + "/WEB-002/answers", `{}`, 400, `{"fields":[{"field":"answers"}]}`},
+		{"POST", T + "/WEB-002/answers", `{"answers":[{"question":"9","answer":"a"}]}`, 409, `{"code":"conflict"}`},
+		{"POST", T + "/WEB-009/answers", `{"answers":[{"question":"1","answer":"a"}]}`, 404, `{"code":"not_found"}`},
+		{"POST", T + "/web-002/answers", `{"answers":[{"question":"1","answer":"b"}]}`, 200, `{"questions":[{"id":"1","answer":"b"}],"specs":[{"id":"1"}]}`},
+		{"GET", Q + "?ticket=WEB-002", "", 200, `{"questions":[]}`},
+		{"GET", Q + "?ticket=WEB-002&all=true", "", 200, `{"questions":[{"id":"1"}]}`},
+		{"GET", Q + "?all=x", "", 400, `{"code":"bad_request"}`},
+		{"POST", T + "/WEB-002/spec/reject", `{"spec":"1"}`, 400, `{"fields":[{"field":"feedback"}]}`},
+		{"POST", T + "/WEB-002/spec/reject", `{"spec":"1","feedback":"no"}`, 200, `{"questions":[{"answer":"b"},{"answer":"no"}],"specs":[]}`},
+		{"POST", T + "/WEB-002/spec/approve", `{"spec":"1"}`, 409, `{"code":"conflict"}`},
+		{"POST", "ask", "", 0, ``},
+		{"POST", T + "/WEB-002/spec/approve", `{"spec":"2","text":""}`, 400, `{"fields":[{"field":"text"}]}`},
+		{"POST", T + "/WEB-002/spec/approve", `{"spec":"2"}`, 200, `{"id":"WEB-002","description":"Do it"}`},
+		{"PATCH", T + "/WEB-002", `{"status":"backlog","description":""}`, 200, `{"status":"backlog"}`},
 		{"POST", T, `{"project":"WEB","title":""}`, 400, `{"fields":[{"field":"title"}]}`},
 		{"POST", T, `{"project":"NOPE","title":"x"}`, 404, `{"code":"not_found"}`},
 		{"GET", T, "", 200, `[{"id":"WEB-002"},{"id":"WEB-001"}]`},
@@ -231,6 +257,13 @@ func TestEndpoints(t *testing.T) {
 		{"POST", M + "/f/disable", "", 200, `{"name":"f","state":"disabled","rules":[]}`},
 		{"POST", M + "/nope/disable", "", 404, `{"code":"not_found"}`},
 	} {
+		if tc.path == "ask" { // only agents do, over MCP
+			_, err := questions.Ask(t.Context(), "WEB-002", []service.Question{{Question: "Which?", Choices: []string{"a"}, Suggestion: "a"}})
+			require.NoError(t, err)
+			_, err = questions.Propose(t.Context(), "WEB-002", "Do it")
+			require.NoError(t, err)
+			continue
+		}
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))

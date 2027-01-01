@@ -11,6 +11,7 @@ import { ProjectLayout } from "@/components/project-layout";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HomePage } from "@/pages/home";
 import { ProjectsPage } from "@/pages/projects";
+import { QuestionsPage } from "@/pages/questions";
 import { SearchPage } from "@/pages/search";
 import { SettingsPage } from "@/pages/settings";
 
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
         ],
       },
       { path: "/search", element: <SearchPage /> },
+      { path: "/questions", element: <QuestionsPage /> },
       { path: "/settings", element: <SettingsPage /> },
     ],
   },

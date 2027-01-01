@@ -52,8 +52,12 @@ Claude works in the background, in a session with the ticket's id as its name.
 | `claude stop <id>` | End one |
 
 It reads the ticket, follows the `AGENTS.md` or `CLAUDE.md` of your repository, writes what it did
-at the end of the description, and moves the ticket to Under Review. If it has a question, it puts
-that in the description and leaves the ticket where it is.
+at the end of the description, and moves the ticket to Under Review.
+
+**If it has a question**, it asks, leaves the ticket where it is, and stops. The question waits for
+you under [Questions](questions.md). Once you have answered all of them, the same session goes on, if
+the ticket is still in the column. If you removed the session meanwhile, a new one starts, and reads
+your answers.
 
 If Claude wants to do something that your settings don't allow, it waits for you to attach and
 answer. Allow what it needs often in Claude's own settings, or pick a `permission_mode`.

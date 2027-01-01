@@ -209,6 +209,9 @@ type ClientInterface interface {
 
 	UpdateSource(ctx context.Context, project ProjectRef, source SourceSlug, body UpdateSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListQuestions request
+	ListQuestions(ctx context.Context, params *ListQuestionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RunScriptWithBody request with any body
 	RunScriptWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -241,10 +244,25 @@ type ClientInterface interface {
 
 	UpdateTicket(ctx context.Context, id TicketID, body UpdateTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AnswerQuestionsWithBody request with any body
+	AnswerQuestionsWithBody(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	AnswerQuestions(ctx context.Context, id TicketID, body AnswerQuestionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MoveTicketWithBody request with any body
 	MoveTicketWithBody(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	MoveTicket(ctx context.Context, id TicketID, body MoveTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveSpecWithBody request with any body
+	ApproveSpecWithBody(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ApproveSpec(ctx context.Context, id TicketID, body ApproveSpecJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RejectSpecWithBody request with any body
+	RejectSpecWithBody(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	RejectSpec(ctx context.Context, id TicketID, body RejectSpecJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListWebhooks request
 	ListWebhooks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -794,6 +812,18 @@ func (c *Client) UpdateSource(ctx context.Context, project ProjectRef, source So
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListQuestions(ctx context.Context, params *ListQuestionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListQuestionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) RunScriptWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRunScriptRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -938,6 +968,30 @@ func (c *Client) UpdateTicket(ctx context.Context, id TicketID, body UpdateTicke
 	return c.Client.Do(req)
 }
 
+func (c *Client) AnswerQuestionsWithBody(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerQuestionsRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) AnswerQuestions(ctx context.Context, id TicketID, body AnswerQuestionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerQuestionsRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) MoveTicketWithBody(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewMoveTicketRequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
@@ -952,6 +1006,54 @@ func (c *Client) MoveTicketWithBody(ctx context.Context, id TicketID, contentTyp
 
 func (c *Client) MoveTicket(ctx context.Context, id TicketID, body MoveTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewMoveTicketRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApproveSpecWithBody(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveSpecRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApproveSpec(ctx context.Context, id TicketID, body ApproveSpecJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveSpecRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RejectSpecWithBody(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectSpecRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RejectSpec(ctx context.Context, id TicketID, body RejectSpecJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectSpecRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2581,6 +2683,87 @@ func NewUpdateSourceRequestWithBody(server string, project ProjectRef, source So
 	return req, nil
 }
 
+// NewListQuestionsRequest generates requests for ListQuestions
+func NewListQuestionsRequest(server string, params *ListQuestionsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/questions")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "project", runtime.ParamLocationQuery, *params.Project); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Ticket != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "ticket", runtime.ParamLocationQuery, *params.Ticket); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.All != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "all", runtime.ParamLocationQuery, *params.All); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRunScriptRequest calls the generic RunScript builder with application/json body
 func NewRunScriptRequest(server string, body RunScriptJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2940,6 +3123,53 @@ func NewUpdateTicketRequestWithBody(server string, id TicketID, contentType stri
 	return req, nil
 }
 
+// NewAnswerQuestionsRequest calls the generic AnswerQuestions builder with application/json body
+func NewAnswerQuestionsRequest(server string, id TicketID, body AnswerQuestionsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerQuestionsRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewAnswerQuestionsRequestWithBody generates requests for AnswerQuestions with any type of body
+func NewAnswerQuestionsRequestWithBody(server string, id TicketID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/tickets/%s/answers", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewMoveTicketRequest calls the generic MoveTicket builder with application/json body
 func NewMoveTicketRequest(server string, id TicketID, body MoveTicketJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2968,6 +3198,100 @@ func NewMoveTicketRequestWithBody(server string, id TicketID, contentType string
 	}
 
 	operationPath := fmt.Sprintf("/api/v1/tickets/%s/move", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewApproveSpecRequest calls the generic ApproveSpec builder with application/json body
+func NewApproveSpecRequest(server string, id TicketID, body ApproveSpecJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApproveSpecRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewApproveSpecRequestWithBody generates requests for ApproveSpec with any type of body
+func NewApproveSpecRequestWithBody(server string, id TicketID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/tickets/%s/spec/approve", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRejectSpecRequest calls the generic RejectSpec builder with application/json body
+func NewRejectSpecRequest(server string, id TicketID, body RejectSpecJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRejectSpecRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewRejectSpecRequestWithBody generates requests for RejectSpec with any type of body
+func NewRejectSpecRequestWithBody(server string, id TicketID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/tickets/%s/spec/reject", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -3521,6 +3845,9 @@ type ClientWithResponsesInterface interface {
 
 	UpdateSourceWithResponse(ctx context.Context, project ProjectRef, source SourceSlug, body UpdateSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSourceResponse, error)
 
+	// ListQuestionsWithResponse request
+	ListQuestionsWithResponse(ctx context.Context, params *ListQuestionsParams, reqEditors ...RequestEditorFn) (*ListQuestionsResponse, error)
+
 	// RunScriptWithBodyWithResponse request with any body
 	RunScriptWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunScriptResponse, error)
 
@@ -3553,10 +3880,25 @@ type ClientWithResponsesInterface interface {
 
 	UpdateTicketWithResponse(ctx context.Context, id TicketID, body UpdateTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTicketResponse, error)
 
+	// AnswerQuestionsWithBodyWithResponse request with any body
+	AnswerQuestionsWithBodyWithResponse(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerQuestionsResponse, error)
+
+	AnswerQuestionsWithResponse(ctx context.Context, id TicketID, body AnswerQuestionsJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerQuestionsResponse, error)
+
 	// MoveTicketWithBodyWithResponse request with any body
 	MoveTicketWithBodyWithResponse(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveTicketResponse, error)
 
 	MoveTicketWithResponse(ctx context.Context, id TicketID, body MoveTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveTicketResponse, error)
+
+	// ApproveSpecWithBodyWithResponse request with any body
+	ApproveSpecWithBodyWithResponse(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveSpecResponse, error)
+
+	ApproveSpecWithResponse(ctx context.Context, id TicketID, body ApproveSpecJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveSpecResponse, error)
+
+	// RejectSpecWithBodyWithResponse request with any body
+	RejectSpecWithBodyWithResponse(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RejectSpecResponse, error)
+
+	RejectSpecWithResponse(ctx context.Context, id TicketID, body RejectSpecJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectSpecResponse, error)
 
 	// ListWebhooksWithResponse request
 	ListWebhooksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWebhooksResponse, error)
@@ -4400,6 +4742,30 @@ func (r UpdateSourceResponse) StatusCode() int {
 	return 0
 }
 
+type ListQuestionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *Waiting
+	JSON404      *NotFound
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListQuestionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListQuestionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type RunScriptResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4595,6 +4961,32 @@ func (r UpdateTicketResponse) StatusCode() int {
 	return 0
 }
 
+type AnswerQuestionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *Waiting
+	JSON400      *BadRequest
+	JSON404      *NotFound
+	JSON409      *Conflict
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerQuestionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerQuestionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type MoveTicketResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4614,6 +5006,58 @@ func (r MoveTicketResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r MoveTicketResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ApproveSpecResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *Ticket
+	JSON400      *BadRequest
+	JSON404      *NotFound
+	JSON409      *Conflict
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ApproveSpecResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApproveSpecResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RejectSpecResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *Waiting
+	JSON400      *BadRequest
+	JSON404      *NotFound
+	JSON409      *Conflict
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r RejectSpecResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RejectSpecResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -5213,6 +5657,15 @@ func (c *ClientWithResponses) UpdateSourceWithResponse(ctx context.Context, proj
 	return ParseUpdateSourceResponse(rsp)
 }
 
+// ListQuestionsWithResponse request returning *ListQuestionsResponse
+func (c *ClientWithResponses) ListQuestionsWithResponse(ctx context.Context, params *ListQuestionsParams, reqEditors ...RequestEditorFn) (*ListQuestionsResponse, error) {
+	rsp, err := c.ListQuestions(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListQuestionsResponse(rsp)
+}
+
 // RunScriptWithBodyWithResponse request with arbitrary body returning *RunScriptResponse
 func (c *ClientWithResponses) RunScriptWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunScriptResponse, error) {
 	rsp, err := c.RunScriptWithBody(ctx, contentType, body, reqEditors...)
@@ -5317,6 +5770,23 @@ func (c *ClientWithResponses) UpdateTicketWithResponse(ctx context.Context, id T
 	return ParseUpdateTicketResponse(rsp)
 }
 
+// AnswerQuestionsWithBodyWithResponse request with arbitrary body returning *AnswerQuestionsResponse
+func (c *ClientWithResponses) AnswerQuestionsWithBodyWithResponse(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerQuestionsResponse, error) {
+	rsp, err := c.AnswerQuestionsWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerQuestionsResponse(rsp)
+}
+
+func (c *ClientWithResponses) AnswerQuestionsWithResponse(ctx context.Context, id TicketID, body AnswerQuestionsJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerQuestionsResponse, error) {
+	rsp, err := c.AnswerQuestions(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerQuestionsResponse(rsp)
+}
+
 // MoveTicketWithBodyWithResponse request with arbitrary body returning *MoveTicketResponse
 func (c *ClientWithResponses) MoveTicketWithBodyWithResponse(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveTicketResponse, error) {
 	rsp, err := c.MoveTicketWithBody(ctx, id, contentType, body, reqEditors...)
@@ -5332,6 +5802,40 @@ func (c *ClientWithResponses) MoveTicketWithResponse(ctx context.Context, id Tic
 		return nil, err
 	}
 	return ParseMoveTicketResponse(rsp)
+}
+
+// ApproveSpecWithBodyWithResponse request with arbitrary body returning *ApproveSpecResponse
+func (c *ClientWithResponses) ApproveSpecWithBodyWithResponse(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveSpecResponse, error) {
+	rsp, err := c.ApproveSpecWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveSpecResponse(rsp)
+}
+
+func (c *ClientWithResponses) ApproveSpecWithResponse(ctx context.Context, id TicketID, body ApproveSpecJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveSpecResponse, error) {
+	rsp, err := c.ApproveSpec(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveSpecResponse(rsp)
+}
+
+// RejectSpecWithBodyWithResponse request with arbitrary body returning *RejectSpecResponse
+func (c *ClientWithResponses) RejectSpecWithBodyWithResponse(ctx context.Context, id TicketID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RejectSpecResponse, error) {
+	rsp, err := c.RejectSpecWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectSpecResponse(rsp)
+}
+
+func (c *ClientWithResponses) RejectSpecWithResponse(ctx context.Context, id TicketID, body RejectSpecJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectSpecResponse, error) {
+	rsp, err := c.RejectSpec(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectSpecResponse(rsp)
 }
 
 // ListWebhooksWithResponse request returning *ListWebhooksResponse
@@ -6877,6 +7381,46 @@ func ParseUpdateSourceResponse(rsp *http.Response) (*UpdateSourceResponse, error
 	return response, nil
 }
 
+// ParseListQuestionsResponse parses an HTTP response from a ListQuestionsWithResponse call
+func ParseListQuestionsResponse(rsp *http.Response) (*ListQuestionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListQuestionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Waiting
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseRunScriptResponse parses an HTTP response from a RunScriptWithResponse call
 func ParseRunScriptResponse(rsp *http.Response) (*RunScriptResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -7218,6 +7762,60 @@ func ParseUpdateTicketResponse(rsp *http.Response) (*UpdateTicketResponse, error
 	return response, nil
 }
 
+// ParseAnswerQuestionsResponse parses an HTTP response from a AnswerQuestionsWithResponse call
+func ParseAnswerQuestionsResponse(rsp *http.Response) (*AnswerQuestionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerQuestionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Waiting
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseMoveTicketResponse parses an HTTP response from a MoveTicketWithResponse call
 func ParseMoveTicketResponse(rsp *http.Response) (*MoveTicketResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -7252,6 +7850,114 @@ func ParseMoveTicketResponse(rsp *http.Response) (*MoveTicketResponse, error) {
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApproveSpecResponse parses an HTTP response from a ApproveSpecWithResponse call
+func ParseApproveSpecResponse(rsp *http.Response) (*ApproveSpecResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApproveSpecResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ticket
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRejectSpecResponse parses an HTTP response from a RejectSpecWithResponse call
+func ParseRejectSpecResponse(rsp *http.Response) (*RejectSpecResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RejectSpecResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Waiting
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

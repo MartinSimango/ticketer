@@ -90,7 +90,7 @@ echo "  claude attach ab12   open in this terminal"
 	assert.Equal(t, []string{"WEB-001", "plugin:start-agent", "haiku", "ab12", code}, []string{run.Ticket, run.StartedBy, run.Model, run.Session, run.Folder})
 	b, err := os.ReadFile(called)
 	require.NoError(t, err)
-	assert.Contains(t, string(b), code+" --bg --name WEB-001 --worktree WEB-001 --model haiku Work on the ticket WEB-001")
+	assert.Contains(t, string(b), code+" --bg --name WEB-001 --worktree WEB-001 --model haiku -- Work on the ticket WEB-001")
 
 	move("todo")
 	move("in_progress")

@@ -24,6 +24,7 @@ var Types = []api.EventType{
 	api.ProjectCreated, api.ProjectUpdated, api.ProjectDeleted,
 	api.ColumnCreated, api.ColumnUpdated, api.ColumnReordered, api.ColumnDeleted,
 	api.AgentStarted, api.AgentFailed,
+	api.QuestionsAsked, api.QuestionsAnswered, api.SpecProposed, api.SpecApproved,
 }
 
 // MaxDepth is how long a chain of reactions to a change can get: a reaction to
@@ -102,6 +103,9 @@ func WithOrigin(ctx context.Context, origin string, depth int) context.Context {
 func Reacting(ctx context.Context, origin string) context.Context {
 	return WithOrigin(ctx, origin, causeFrom(ctx).depth+1)
 }
+
+// Origin is who events recorded with ctx say caused them.
+func Origin(ctx context.Context) string { return causeFrom(ctx).origin }
 
 func causeFrom(ctx context.Context) cause {
 	if c, ok := ctx.Value(causeKey{}).(cause); ok {

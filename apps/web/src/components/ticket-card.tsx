@@ -8,6 +8,7 @@ import {
   EffortBadge,
   PriorityIcon,
   TypeIcon,
+  WaitingIcon,
 } from "@/components/ticket-badges";
 import { Button } from "@/components/ui/button";
 import {
@@ -101,6 +102,7 @@ export function TicketCard({
         <span className="tabular-nums">{ticket.id}</span>
         <PriorityIcon priority={ticket.priority} />
         <EffortBadge effort={ticket.effort} />
+        <WaitingIcon ticket={ticket.id} />
         {ticket.assignee && (
           <Assignee name={ticket.assignee} className="ml-auto" />
         )}

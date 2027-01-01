@@ -29,6 +29,8 @@ tags:
     description: Where a project's code is
   - name: agents
     description: AI agents that were started on tickets
+  - name: questions
+    description: What agents wait for the user to answer or approve
   - name: tickets
     description: Tickets and their labels
   - name: settings
@@ -390,6 +392,143 @@ paths:
           description: Deleted
         "404":
           $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/questions:
+    get:
+      operationId: list-questions
+      tags: [questions]
+      summary: List what agents wait for
+      description: >
+        The questions that agents asked, and the specs that they proposed.
+        Agents ask and propose over MCP.
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: Only for tickets of this project, given by key or id
+          schema:
+            type: string
+        - name: ticket
+          in: query
+          required: false
+          description: Only for this ticket
+          schema:
+            type: string
+        - name: all
+          in: query
+          required: false
+          description: Also the questions that are answered
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: The questions and specs, oldest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Waiting"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/tickets/{id}/answers:
+    parameters:
+      - $ref: "#/components/parameters/TicketID"
+    post:
+      operationId: answer-questions
+      tags: [questions]
+      summary: Answer questions about a ticket
+      description: >
+        Some or all of those that are open; either all given answers are saved
+        or none. The agent goes on when none is open any more, which is the
+        event questions.answered. An answer can't be changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Answers"
+      responses:
+        "200":
+          description: What is open now, and all that was answered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Waiting"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/tickets/{id}/spec/approve:
+    parameters:
+      - $ref: "#/components/parameters/TicketID"
+    post:
+      operationId: approve-spec
+      tags: [questions]
+      summary: Approve the spec that an agent proposed
+      description: >
+        Adds it to the end of the ticket's description, and moves the ticket to
+        the end of the column todo if it is in a column before that.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpecApprove"
+      responses:
+        "200":
+          description: The ticket, with the spec
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/tickets/{id}/spec/reject:
+    parameters:
+      - $ref: "#/components/parameters/TicketID"
+    post:
+      operationId: reject-spec
+      tags: [questions]
+      summary: Say what is wrong with the spec that an agent proposed
+      description: >
+        The agent gets it as an answer, and goes on: see the event
+        questions.answered. The ticket stays as it is.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpecReject"
+      responses:
+        "200":
+          description: What is open now, and all that was answered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Waiting"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         default:
           $ref: "#/components/responses/Error"
 
@@ -1763,6 +1902,134 @@ components:
           type: string
           description: Empty for none
 
+    Waiting:
+      type: object
+      required: [questions, specs]
+      properties:
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Question"
+        specs:
+          type: array
+          description: Those that wait for the user's approval, at most one for a ticket
+          items:
+            $ref: "#/components/schemas/Spec"
+
+    Question:
+      type: object
+      required: [id, ticket, ticket_title, question, choices, suggestion, answer, asked_by, asked_at]
+      properties:
+        id:
+          type: string
+          example: "12"
+        ticket:
+          type: string
+          example: WEB-001
+        ticket_title:
+          type: string
+        question:
+          type: string
+          example: Should old orders be exported too?
+        choices:
+          type: array
+          description: Answers to choose from. The user can also write another one
+          items:
+            type: string
+        suggestion:
+          type: string
+          description: What the agent would pick, or empty
+        answer:
+          type: string
+          description: Empty until it is answered
+        asked_by:
+          type: string
+          description: Who asked, as the origin in events
+          example: mcp
+        asked_at:
+          $ref: "#/components/schemas/Timestamp"
+        answered_at:
+          $ref: "#/components/schemas/Timestamp"
+
+    Answers:
+      type: object
+      required: [answers]
+      properties:
+        answers:
+          type: array
+          items:
+            $ref: "#/components/schemas/Answer"
+
+    Answer:
+      type: object
+      required: [question, answer]
+      properties:
+        question:
+          type: string
+          description: The question's id
+          example: "12"
+        answer:
+          type: string
+          description: Up to 10,000 characters
+
+    Spec:
+      type: object
+      required: [id, ticket, ticket_title, text, proposed_by, proposed_at]
+      properties:
+        id:
+          type: string
+          example: "4"
+        ticket:
+          type: string
+          example: WEB-001
+        ticket_title:
+          type: string
+        text:
+          type: string
+          description: Markdown
+        proposed_by:
+          type: string
+          description: Who proposed it, as the origin in events
+          example: mcp
+        proposed_at:
+          $ref: "#/components/schemas/Timestamp"
+
+    SpecApprove:
+      type: object
+      required: [spec]
+      properties:
+        spec:
+          type: string
+          description: The id of the spec that the user saw. If the agent has proposed another one since, it is a conflict
+        text:
+          type: string
+          description: The spec as the user changed it. Left out, it is taken as it was proposed
+
+    SpecReject:
+      type: object
+      required: [spec, feedback]
+      properties:
+        spec:
+          type: string
+          description: The id of the spec that the user saw
+        feedback:
+          type: string
+          description: What should be different. Up to 10,000 characters
+
+    QuestionEventData:
+      type: object
+      description: >
+        Data of questions.asked, questions.answered, spec.proposed and
+        spec.approved. The texts are in the list of questions only
+      required: [ticket, asked_by]
+      properties:
+        ticket:
+          type: string
+          description: The ticket's id
+        asked_by:
+          type: string
+          description: Who asked or proposed, as the origin in events
+
     AgentRun:
       type: object
       required: [id, ticket, started_by, status, model, effort, folder, session, error, created_at]
@@ -2032,6 +2299,16 @@ components:
         - `agent.started`: a plugin had an agent started on a ticket
 
         - `agent.failed`: it couldn't be started
+
+        - `questions.asked`: an agent asked something about a ticket
+
+        - `questions.answered`: the user answered the last open question of a
+          ticket, or said what is wrong with a spec while none was open
+
+        - `spec.proposed`: an agent proposed a spec for a ticket
+
+        - `spec.approved`: comes after the ticket.updated and ticket.moved for
+          what that changed
       enum:
         - ticket.created
         - ticket.updated
@@ -2046,6 +2323,10 @@ components:
         - column.deleted
         - agent.started
         - agent.failed
+        - questions.asked
+        - questions.answered
+        - spec.proposed
+        - spec.approved
 
     Event:
       type: object
@@ -2094,8 +2375,9 @@ components:
             ticket.deleted, TicketUpdatedData, TicketMovedData,
             ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData,
             ColumnEventData for column.created and column.deleted,
-            ColumnUpdatedData, ColumnsReorderedData, or AgentEventData for
-            agent.started and agent.failed. Everything is as it was
+            ColumnUpdatedData, ColumnsReorderedData, AgentEventData for
+            agent.started and agent.failed, or QuestionEventData for
+            questions.* and spec.*. Everything is as it was
             right after the change, or right before it for deletions.
           anyOf:
             - $ref: "#/components/schemas/TicketEventData"
@@ -2108,6 +2390,7 @@ components:
             - $ref: "#/components/schemas/ColumnUpdatedData"
             - $ref: "#/components/schemas/ColumnsReorderedData"
             - $ref: "#/components/schemas/AgentEventData"
+            - $ref: "#/components/schemas/QuestionEventData"
 
     TicketEventData:
       type: object

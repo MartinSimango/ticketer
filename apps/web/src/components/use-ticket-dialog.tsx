@@ -1,5 +1,6 @@
 import * as React from "react";
 import { TicketDialog, type TicketFields } from "@/components/ticket-dialog";
+import { aboutTicket, useQuestions } from "@/components/use-waiting";
 import type { Ticket } from "@/lib/types";
 import { useProject } from "./project-layout";
 
@@ -12,6 +13,7 @@ export function useTicketDialog() {
     emptyTicket("")
   );
   const id = "id" in initial ? initial.id : undefined;
+  const waiting = aboutTicket(useQuestions(), id ?? "");
 
   function openWith(ticket: TicketFields | Ticket) {
     setInitial(ticket);
@@ -29,6 +31,7 @@ export function useTicketDialog() {
       columns={columns}
       sources={sources}
       agentRun={agentRuns.find((r) => r.ticket === id)}
+      waiting={waiting}
       onClose={() => setOpen(false)}
       onCreate={(fields) => store.createTicket(fields)}
       onUpdate={(id, changes) => store.updateTicket(id, changes)}

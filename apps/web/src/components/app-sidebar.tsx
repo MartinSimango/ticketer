@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import {
   Inbox,
   LayoutGrid,
+  MessageCircleQuestion,
   Plus,
   Search,
   Settings as SettingsIcon,
@@ -31,6 +32,7 @@ import {
   SidebarMenuSub,
 } from "@/components/ui/sidebar";
 import { useSidebar } from "@/components/ui/sidebar-context";
+import { countWaiting, useQuestions } from "@/components/use-waiting";
 import type { Project } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { projectsStore } from "@/store/projects";
@@ -72,6 +74,7 @@ export function AppSidebar({ projects }: { projects: Project[] }) {
 
   // On a narrow window it covers the page, so it goes once it has been used.
   const sidebar = useSidebar();
+  const waiting = countWaiting(useQuestions());
   const closeSheet = () => {
     if (sidebar?.isMobile) sidebar.setOpen(false);
   };
@@ -209,6 +212,14 @@ export function AppSidebar({ projects }: { projects: Project[] }) {
         <div className="border-sidebar-border border-t p-2">
           <ConnectionStatus />
           <SidebarMenu>
+            <PageLink
+              to="/questions"
+              icon={MessageCircleQuestion}
+              onClick={closeSheet}
+              count={waiting}
+            >
+              Questions
+            </PageLink>
             <PageLink to="/settings" icon={SettingsIcon} onClick={closeSheet}>
               Settings
             </PageLink>
@@ -291,11 +302,14 @@ function PageLink({
   to,
   icon: Icon,
   onClick,
+  count = 0,
   children,
 }: {
   to: string;
   icon: LucideIcon;
   onClick: () => void;
+  /** How much waits there for the user. */
+  count?: number;
   children: string;
 }) {
   const active = useLocation().pathname === to;
@@ -313,6 +327,12 @@ function PageLink({
       >
         <Icon aria-hidden />
         <span>{children}</span>
+        {count > 0 && (
+          <span className="ml-auto rounded-full bg-primary px-1.5 font-medium text-primary-foreground text-xs tabular-nums">
+            {count}
+            <span className="sr-only"> waiting</span>
+          </span>
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

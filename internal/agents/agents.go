@@ -47,6 +47,10 @@ var (
 	// settling is how long a new session counts as at work, whatever Claude says:
 	// it may not be in its list at once.
 	settling = 15 * time.Second
+	// Before a session can go on, its turn has to be over. It is asked about again
+	// and again until then, but not forever: it may be waiting for the user.
+	resumeEvery = 10 * time.Second
+	resumeWait  = 10 * time.Minute
 
 	validModel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,99}$`)
 )
@@ -112,6 +116,9 @@ type job struct {
 	ctx context.Context // only for who caused it
 	run db.AgentRun
 	Request
+	// session goes on, if it isn't empty and still exists.
+	session string
+	until   time.Time // when to stop waiting for it to finish
 }
 
 // NewStarter builds a Starter. Nothing is started before Start.
@@ -182,17 +189,52 @@ func (s *Starter) Request(ctx context.Context, cause Cause, r Request) (*api.Age
 		return nil, err
 	}
 	r.Ticket = ticket.Id
+	return s.request(ctx, cause, r, "")
+}
+
+// Resume lets the last agent that this origin started on a ticket go on, since
+// the user answered its questions. It returns as Request does, or nil if there
+// was no such agent. A session that is gone is replaced by a new one, started in
+// the same way.
+func (s *Starter) Resume(ctx context.Context, cause Cause, ticket string) (*api.AgentRun, error) {
+	if err := events.CheckDepth(ctx); err != nil {
+		return nil, err
+	}
+	t, err := s.opts.Tickets.Get(ctx, ticket)
+	if err != nil {
+		return nil, err
+	}
+	var last db.AgentRun
+	err = s.store.ReadTx(ctx, func(q *storage.Queries) (err error) {
+		last, err = q.FindStartedAgentRun(ctx, db.FindStartedAgentRunParams{TicketID: t.Id, StartedBy: cause.Origin})
+		return err
+	})
+	if storage.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.request(ctx, cause, Request{
+		Ticket: t.Id, Model: last.Model, Effort: last.Effort, PermissionMode: last.PermissionMode, Worktree: last.Worktree != 0,
+	}, last.Session)
+}
+
+// request records a start, and puts it in the queue. session is the one to go on
+// with, or empty.
+func (s *Starter) request(ctx context.Context, cause Cause, r Request, session string) (_ *api.AgentRun, err error) {
 	var run db.AgentRun
 	known := false
 	if err := s.store.Tx(ctx, func(q *storage.Queries) error {
 		if cause.Event != "" {
-			run, err = q.FindAgentRun(ctx, db.FindAgentRunParams{TicketID: ticket.Id, StartedBy: cause.Origin, EventID: cause.Event})
+			run, err = q.FindAgentRun(ctx, db.FindAgentRunParams{TicketID: r.Ticket, StartedBy: cause.Origin, EventID: cause.Event})
 			if known = err == nil; known || !storage.IsNotFound(err) {
 				return err
 			}
 		}
 		run, err = q.CreateAgentRun(ctx, db.CreateAgentRunParams{
-			TicketID: ticket.Id, StartedBy: cause.Origin, EventID: cause.Event, Model: r.Model, Effort: r.Effort, CreatedAt: storage.Now(),
+			TicketID: r.Ticket, StartedBy: cause.Origin, EventID: cause.Event, Model: r.Model, Effort: r.Effort,
+			PermissionMode: r.PermissionMode, Worktree: toInt(r.Worktree), CreatedAt: storage.Now(),
 		})
 		return err
 	}); err != nil {
@@ -201,7 +243,7 @@ func (s *Starter) Request(ctx context.Context, cause Cause, r Request) (*api.Age
 	if !known {
 		ctx := context.WithoutCancel(ctx)
 		select {
-		case s.queue <- job{ctx, run, r}:
+		case s.queue <- job{ctx, run, r, session, time.Now().Add(resumeWait)}:
 		default:
 			s.finish(ctx, run, "", "", tell("too many other agents are waiting to be started"))
 			run.Status = string(api.AgentRunFailed)
@@ -214,6 +256,15 @@ func (s *Starter) do(j job) {
 	ctx, cancel := context.WithTimeout(j.ctx, time.Minute)
 	defer cancel()
 	folder, session, err := s.start(ctx, j)
+	if errors.Is(err, errStillAtWork) && j.session != "" && time.Now().Before(j.until) {
+		time.AfterFunc(resumeEvery, func() { // it is still writing its last words
+			select {
+			case s.queue <- j:
+			case <-s.stopping: // the next daemon says that it was cut off
+			}
+		})
+		return
+	}
 	if err == nil {
 		s.began[session] = time.Now()
 	}
@@ -236,8 +287,16 @@ func (s *Starter) start(ctx context.Context, j job) (folder, session string, err
 	if err != nil {
 		return folder, "", err
 	}
-	if err := s.mayStart(ctx, claude, ticket.Id); err != nil {
+	if err := s.mayStart(ctx, claude, ticket.Id, j.session); err != nil {
 		return folder, "", err
+	}
+	if j.session != "" {
+		switch session, err = claude.resume(ctx, j.session, resumePrompt(ticket.Id)); {
+		case err == nil:
+			return folder, session, nil
+		case !errors.Is(err, errGone):
+			return folder, "", err
+		}
 	}
 	columns, err := s.opts.Columns.List(ctx, ticket.ProjectId)
 	if err != nil {
@@ -269,8 +328,10 @@ func (s *Starter) folder(ctx context.Context, ticket api.Ticket) (string, error)
 }
 
 // mayStart keeps two agents from working on one ticket, and too many from
-// working at all. If it can't be sure, it says no.
-func (s *Starter) mayStart(ctx context.Context, claude claude, ticket string) error {
+// working at all. If it can't be sure, it says no. resume is the session that is
+// to go on, or empty. Its turn has to be over, but it needn't have finished: to
+// Claude, one that waits for the user's answers can look unfinished for good.
+func (s *Starter) mayStart(ctx context.Context, claude claude, ticket, resume string) error {
 	var started []db.AgentRun
 	if err := s.store.ReadTx(ctx, func(q *storage.Queries) (err error) {
 		started, err = q.ListStartedAgentRuns(ctx)
@@ -278,34 +339,47 @@ func (s *Starter) mayStart(ctx context.Context, claude claude, ticket string) er
 	}); err != nil {
 		return err
 	}
-	atWork, err := claude.atWork(ctx)
+	unfinished, err := claude.unfinished(ctx)
 	if err != nil {
 		return tell("can't find out what other agents are doing, so none was started: %w", err)
 	}
 	// A start that failed or was cut off may have started one all the same.
-	for id, name := range atWork {
-		if name == ticket {
+	isIdle := func(id string) bool { return unfinished[id].Status == "idle" && time.Since(s.began[id]) > settling }
+	for id, session := range unfinished {
+		if session.Name == ticket && (id != resume || !isIdle(id)) {
 			return stillAtWork(id)
 		}
 	}
-	active := 0
+	active := map[string]bool{} // by session, as one that went on has several runs
 	for _, run := range started {
-		if _, ok := atWork[run.Session]; !ok && time.Since(s.began[run.Session]) > settling {
+		if _, ok := unfinished[run.Session]; !ok && time.Since(s.began[run.Session]) > settling {
 			continue
 		}
-		if run.TicketID == ticket {
+		idle := isIdle(run.Session)
+		if run.TicketID == ticket && (run.Session != resume || !idle) {
 			return stillAtWork(run.Session)
 		}
-		active++
+		if !idle { // it waits for the user, and does nothing until then
+			active[run.Session] = true
+		}
 	}
-	if active >= maxActive {
-		return tell("%d agents that Ticketer started are still at work, and that is the most. See `claude agents`", active)
+	if len(active) >= maxActive {
+		return tell("%d agents that Ticketer started are still at work, and that is the most. See `claude agents`", len(active))
 	}
 	return nil
 }
 
+func toInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+var errStillAtWork = errors.New("Claude is still at work on this ticket")
+
 func stillAtWork(session string) error {
-	return tell("Claude is still at work on this ticket. To see it: `claude attach %s`", session)
+	return tell("%w. To see it: `claude attach %s`", errStillAtWork, session)
 }
 
 // finish saves how a start went, and tells others. The event has no folder and

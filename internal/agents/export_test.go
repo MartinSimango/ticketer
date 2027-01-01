@@ -9,9 +9,16 @@ import (
 
 // Settle makes sessions settle at once, for a test.
 func Settle(t *testing.T) {
-	old := settling
-	settling = -time.Second
-	t.Cleanup(func() { settling = old })
+	old, every := settling, resumeEvery
+	settling, resumeEvery = -time.Second, 5*time.Millisecond
+	t.Cleanup(func() { settling, resumeEvery = old, every })
+}
+
+// DontWait makes Resume give up at once on a session that hasn't finished.
+func DontWait(t *testing.T) {
+	old := resumeWait
+	resumeWait = 0
+	t.Cleanup(func() { resumeWait = old })
 }
 
 // Find is findClaude.

@@ -48,3 +48,17 @@ ticketer.on("ticket.moved", function(event)
     worktree = config.worktree ~= false,
   })
 end)
+
+-- The user answered what an agent asked. If it was one of ours, it goes on.
+ticketer.on("questions.answered", function(event)
+  if not projects[event.project] then
+    return
+  end
+  local ticket = ticketer.ticket.get(event.entity_id)
+  if ticket and ticket.status == column then
+    local started, err = ticketer.agent.resume(ticket.id) -- false if we started none
+    if started == nil then
+      error(err)
+    end
+  end
+end)

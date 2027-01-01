@@ -206,6 +206,95 @@ export interface paths {
         patch: operations["update-source"];
         trace?: never;
     };
+    "/api/v1/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what agents wait for
+         * @description The questions that agents asked, and the specs that they proposed. Agents ask and propose over MCP.
+         */
+        get: operations["list-questions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket id, in any case */
+                id: components["parameters"]["TicketID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer questions about a ticket
+         * @description Some or all of those that are open; either all given answers are saved or none. The agent goes on when none is open any more, which is the event questions.answered. An answer can't be changed.
+         */
+        post: operations["answer-questions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/spec/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket id, in any case */
+                id: components["parameters"]["TicketID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the spec that an agent proposed
+         * @description Adds it to the end of the ticket's description, and moves the ticket to the end of the column todo if it is in a column before that.
+         */
+        post: operations["approve-spec"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/spec/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket id, in any case */
+                id: components["parameters"]["TicketID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what is wrong with the spec that an agent proposed
+         * @description The agent gets it as an answer, and goes on: see the event questions.answered. The ticket stays as it is.
+         */
+        post: operations["reject-spec"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-runs": {
         parameters: {
             query?: never;
@@ -1002,6 +1091,79 @@ export interface components {
             /** @description Empty for none */
             git_url?: string;
         };
+        Waiting: {
+            questions: components["schemas"]["Question"][];
+            /** @description Those that wait for the user's approval, at most one for a ticket */
+            specs: components["schemas"]["Spec"][];
+        };
+        Question: {
+            /** @example 12 */
+            id: string;
+            /** @example WEB-001 */
+            ticket: string;
+            ticket_title: string;
+            /** @example Should old orders be exported too? */
+            question: string;
+            /** @description Answers to choose from. The user can also write another one */
+            choices: string[];
+            /** @description What the agent would pick, or empty */
+            suggestion: string;
+            /** @description Empty until it is answered */
+            answer: string;
+            /**
+             * @description Who asked, as the origin in events
+             * @example mcp
+             */
+            asked_by: string;
+            asked_at: components["schemas"]["Timestamp"];
+            answered_at?: components["schemas"]["Timestamp"];
+        };
+        Answers: {
+            answers: components["schemas"]["Answer"][];
+        };
+        Answer: {
+            /**
+             * @description The question's id
+             * @example 12
+             */
+            question: string;
+            /** @description Up to 10,000 characters */
+            answer: string;
+        };
+        Spec: {
+            /** @example 4 */
+            id: string;
+            /** @example WEB-001 */
+            ticket: string;
+            ticket_title: string;
+            /** @description Markdown */
+            text: string;
+            /**
+             * @description Who proposed it, as the origin in events
+             * @example mcp
+             */
+            proposed_by: string;
+            proposed_at: components["schemas"]["Timestamp"];
+        };
+        SpecApprove: {
+            /** @description The id of the spec that the user saw. If the agent has proposed another one since, it is a conflict */
+            spec: string;
+            /** @description The spec as the user changed it. Left out, it is taken as it was proposed */
+            text?: string;
+        };
+        SpecReject: {
+            /** @description The id of the spec that the user saw */
+            spec: string;
+            /** @description What should be different. Up to 10,000 characters */
+            feedback: string;
+        };
+        /** @description Data of questions.asked, questions.answered, spec.proposed and spec.approved. The texts are in the list of questions only */
+        QuestionEventData: {
+            /** @description The ticket's id */
+            ticket: string;
+            /** @description Who asked or proposed, as the origin in events */
+            asked_by: string;
+        };
         AgentRun: {
             /** @example 3 */
             id: string;
@@ -1175,9 +1337,16 @@ export interface components {
          *
          *     - `agent.started`: a plugin had an agent started on a ticket
          *     - `agent.failed`: it couldn't be started
+         *     - `questions.asked`: an agent asked something about a ticket
+         *     - `questions.answered`: the user answered the last open question of a
+         *       ticket, or said what is wrong with a spec while none was open
+         *
+         *     - `spec.proposed`: an agent proposed a spec for a ticket
+         *     - `spec.approved`: comes after the ticket.updated and ticket.moved for
+         *       what that changed
          * @enum {string}
          */
-        EventType: "ticket.created" | "ticket.updated" | "ticket.moved" | "ticket.deleted" | "project.created" | "project.updated" | "project.deleted" | "column.created" | "column.updated" | "column.reordered" | "column.deleted" | "agent.started" | "agent.failed";
+        EventType: "ticket.created" | "ticket.updated" | "ticket.moved" | "ticket.deleted" | "project.created" | "project.updated" | "project.deleted" | "column.created" | "column.updated" | "column.reordered" | "column.deleted" | "agent.started" | "agent.failed" | "questions.asked" | "questions.answered" | "spec.proposed" | "spec.approved";
         /** @description Something that changed. Events may be delivered more than once, so consumers should skip ids they have seen. */
         Event: {
             /**
@@ -1212,8 +1381,8 @@ export interface components {
              * @example 0
              */
             depth: number;
-            /** @description Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, or AgentEventData for agent.started and agent.failed. Everything is as it was right after the change, or right before it for deletions. */
-            data: components["schemas"]["TicketEventData"] | components["schemas"]["TicketUpdatedData"] | components["schemas"]["TicketMovedData"] | components["schemas"]["ProjectCreatedData"] | components["schemas"]["ProjectUpdatedData"] | components["schemas"]["ProjectDeletedData"] | components["schemas"]["ColumnEventData"] | components["schemas"]["ColumnUpdatedData"] | components["schemas"]["ColumnsReorderedData"] | components["schemas"]["AgentEventData"];
+            /** @description Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, AgentEventData for agent.started and agent.failed, or QuestionEventData for questions.* and spec.*. Everything is as it was right after the change, or right before it for deletions. */
+            data: components["schemas"]["TicketEventData"] | components["schemas"]["TicketUpdatedData"] | components["schemas"]["TicketMovedData"] | components["schemas"]["ProjectCreatedData"] | components["schemas"]["ProjectUpdatedData"] | components["schemas"]["ProjectDeletedData"] | components["schemas"]["ColumnEventData"] | components["schemas"]["ColumnUpdatedData"] | components["schemas"]["ColumnsReorderedData"] | components["schemas"]["AgentEventData"] | components["schemas"]["QuestionEventData"];
         };
         /** @description Data of ticket.created and ticket.deleted */
         TicketEventData: {
@@ -2133,6 +2302,128 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "list-questions": {
+        parameters: {
+            query?: {
+                /** @description Only for tickets of this project, given by key or id */
+                project?: string;
+                /** @description Only for this ticket */
+                ticket?: string;
+                /** @description Also the questions that are answered */
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The questions and specs, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Waiting"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "answer-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket id, in any case */
+                id: components["parameters"]["TicketID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Answers"];
+            };
+        };
+        responses: {
+            /** @description What is open now, and all that was answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Waiting"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "approve-spec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket id, in any case */
+                id: components["parameters"]["TicketID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpecApprove"];
+            };
+        };
+        responses: {
+            /** @description The ticket, with the spec */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ticket"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "reject-spec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket id, in any case */
+                id: components["parameters"]["TicketID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpecReject"];
+            };
+        };
+        responses: {
+            /** @description What is open now, and all that was answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Waiting"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["Error"];
         };
     };

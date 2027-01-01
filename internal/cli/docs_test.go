@@ -68,6 +68,7 @@ func commandReference(t *testing.T, root *cobra.Command) string {
 	}{
 		{"Board", "", []string{"open", "tui"}},
 		{"Tickets", "", []string{"ticket", "label"}},
+		{"Questions", "See [Questions](questions.md). `ticketer ticket answer` answers them.", []string{"questions"}},
 		{"Projects", "", []string{"project"}},
 		{"Columns", "", []string{"column"}},
 		{"Sources", "See [Sources](sources.md).", []string{"source"}},

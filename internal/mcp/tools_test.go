@@ -227,8 +227,8 @@ func TestTools_TellWhatTheyDo(t *testing.T) {
 			repeatable = append(repeatable, tool.Name)
 		}
 	}
-	assert.Len(t, list.Tools, 18)
-	assert.ElementsMatch(t, []string{"list_projects", "list_tickets", "get_ticket", "search_tickets", "list_labels", "list_columns", "list_sources", "list_events", "list_actions"}, readOnly)
+	assert.Len(t, list.Tools, 21)
+	assert.ElementsMatch(t, []string{"list_projects", "list_tickets", "get_ticket", "search_tickets", "list_labels", "list_columns", "list_sources", "list_events", "list_actions", "list_questions"}, readOnly)
 	changes := []string{"delete_project", "delete_ticket", "update_ticket", "move_ticket", "update_column"}
 	assert.ElementsMatch(t, append([]string{"run_action"}, changes...), destructive)
 	assert.ElementsMatch(t, append(readOnly, changes...), repeatable, "an action may do something each time")
@@ -249,17 +249,55 @@ func TestTools_CantChangeWhatPluginsMayDo(t *testing.T) {
 	assert.ElementsMatch(t, []string{
 		"list_projects", "create_project", "delete_project", "list_tickets", "search_tickets", "get_ticket", "create_ticket",
 		"update_ticket", "delete_ticket", "list_labels", "move_ticket", "list_columns", "list_sources", "create_column", "update_column",
-		"list_events", "list_actions", "run_action",
+		"list_events", "list_actions", "run_action", "ask_questions", "list_questions", "propose_spec",
 	}, names)
 
 	// What the tools are built on can't do it either.
 	services := reflect.TypeFor[mcp.Services]()
 	for i := range services.NumField() {
-		assert.NotContains(t, []reflect.Type{reflect.TypeFor[*service.PluginService](), reflect.TypeFor[*scripting.Manager]()}, services.Field(i).Type)
+		assert.NotContains(t, []reflect.Type{reflect.TypeFor[*service.PluginService](), reflect.TypeFor[*service.QuestionService](), reflect.TypeFor[*scripting.Manager]()}, services.Field(i).Type)
 	}
-	for _, name := range []string{"enable_plugin", "reload_plugins", "run_script"} {
+	for _, name := range []string{"enable_plugin", "reload_plugins", "run_script", "answer_questions", "approve_spec"} {
 		assert.NotNil(t, c.request("tools/call", args{"name": name, "arguments": args{}}).Error, name)
 	}
+}
+
+// Agents ask and propose, and read the answers. Only the user answers.
+func TestQuestions(t *testing.T) {
+	store := testsupport.NewStore(t)
+	c := startBridge(t, at(newServer(t, servicesOn(store)).URL))
+	c.initialize()
+	c.call("create_project", args{"key": "WEB", "name": "Web"}).text(t)
+	c.call("create_ticket", args{"project": "WEB", "title": "One"}).text(t)
+	assert.Equal(t, "[]", c.call("list_questions", args{"id": "WEB-001"}).text(t))
+	asked := `[
+  {
+    "id": "1",
+    "ticket": "WEB-001",
+    "question": "Which?",
+    "choices": [
+      "a",
+      "b"
+    ],
+    "suggestion": "a",
+    "answer": "%s"
+  }
+]`
+	assert.Equal(t, fmt.Sprintf(asked, ""), c.call("ask_questions", args{"id": "WEB-001", "questions": []any{
+		args{"question": "Which?", "choices": []string{"a", "b"}, "suggestion": "a"},
+	}}).text(t))
+	_, err := service.NewQuestionService(store).Answer(t.Context(), "WEB-001", []api.Answer{{Question: "1", Answer: "b"}})
+	require.NoError(t, err)
+	assert.Equal(t, fmt.Sprintf(asked, "b"), c.call("list_questions", args{"id": "WEB-001"}).text(t))
+
+	for _, wrong := range []any{"x", []any{"x"}, []any{nil}, []any{args{"question": 1}}} {
+		assert.Contains(t, c.call("ask_questions", args{"id": "WEB-001", "questions": wrong}).Content[0].Text, "questions must be an array of objects")
+	}
+	assert.Contains(t, c.call("ask_questions", args{"id": "WEB-001", "questions": []any{}}).Content[0].Text, "questions can't be empty")
+	assert.Contains(t, c.call("list_questions", args{"id": "WEB-009"}).Content[0].Text, "not found")
+
+	assert.JSONEq(t, `{"id": "1", "ticket": "WEB-001", "text": "Do it"}`, c.call("propose_spec", args{"id": "WEB-001", "text": "Do it"}).text(t))
+	assert.NotContains(t, c.call("get_ticket", args{"id": "WEB-001"}).text(t), "Do it")
 }
 
 func TestActions(t *testing.T) {

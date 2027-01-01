@@ -110,6 +110,27 @@ func toActionResult(r api.ActionResult) actionResult {
 	return actionResult{Action: r.Action, Plugin: r.Plugin, Ticket: r.Ticket, Result: r.Result}
 }
 
+type question struct {
+	ID         string   `json:"id"`
+	Ticket     string   `json:"ticket"`
+	Question   string   `json:"question"`
+	Choices    []string `json:"choices"`
+	Suggestion string   `json:"suggestion"`
+	Answer     string   `json:"answer"`
+}
+
+func toQuestion(q api.Question) question {
+	return question{ID: q.Id, Ticket: q.Ticket, Question: q.Question, Choices: q.Choices, Suggestion: q.Suggestion, Answer: q.Answer}
+}
+
+type spec struct {
+	ID     string `json:"id"`
+	Ticket string `json:"ticket"`
+	Text   string `json:"text"`
+}
+
+func toSpec(s api.Spec) spec { return spec{ID: s.Id, Ticket: s.Ticket, Text: s.Text} }
+
 type deletion struct {
 	Deleted bool   `json:"deleted"`
 	ID      string `json:"id"`

@@ -1,0 +1,17 @@
+meta {
+  name: Approve Spec
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tickets/DEMO-001/spec/approve
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "spec": "1"
+  }
+}

@@ -45,6 +45,7 @@ type Services struct {
 	// Agents starts agents. Only New needs it.
 	Agents interface {
 		Request(ctx context.Context, cause agents.Cause, r agents.Request) (*api.AgentRun, error)
+		Resume(ctx context.Context, cause agents.Cause, ticket string) (*api.AgentRun, error)
 	}
 	// HTTP sends requests, with HTTPTimeout.
 	HTTP *safehttp.Client
@@ -70,6 +71,7 @@ func New(svc Services) scripting.API {
 			a.lasting("action.register", a.register),
 			a.function("webhook.post", "", a.post),
 			a.function("agent.start", scripting.AgentsStart, a.startAgent),
+			a.function("agent.resume", scripting.AgentsStart, a.resumeAgent),
 		}
 	}
 }

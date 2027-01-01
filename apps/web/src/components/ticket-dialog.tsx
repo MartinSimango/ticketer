@@ -3,6 +3,8 @@ import { Trash2, X } from "lucide-react";
 import { AgentStatus } from "@/components/agent-status";
 import { FormDialog } from "@/components/form-dialog";
 import { SelectField } from "@/components/select-field";
+import { TicketQuestions } from "@/components/ticket-questions";
+import { useDrafts } from "@/components/use-waiting";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -20,6 +22,7 @@ import {
   type Column,
   type Source,
   type Ticket,
+  type Waiting,
 } from "@/lib/types";
 
 const FIELDS = [
@@ -60,6 +63,7 @@ export function TicketDialog({
   columns,
   sources,
   agentRun,
+  waiting,
   onClose,
   onCreate,
   onUpdate,
@@ -74,6 +78,8 @@ export function TicketDialog({
   sources: Source[];
   /** The last agent that was started on the ticket, if any. */
   agentRun?: AgentRun;
+  /** What agents asked and proposed about it. */
+  waiting: Waiting;
   onClose: () => void;
   onCreate: (fields: TicketFields) => Promise<unknown>;
   onUpdate: (id: string, changes: Partial<TicketFields>) => Promise<unknown>;
@@ -87,6 +93,7 @@ export function TicketDialog({
   const [labelInput, setLabelInput] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
+  const { drafts, setDrafts, unsent } = useDrafts(waiting);
 
   const draft = { ...pick(saved, FIELDS), ...edits } as TicketFields;
   const edited = FIELDS.filter((f) => f in edits);
@@ -139,6 +146,12 @@ export function TicketDialog({
       setError("Title is required");
       return;
     }
+    if (unsent && !isDeleted) {
+      setError(
+        "What you wrote to the agent isn’t sent yet. Send it first, or empty it."
+      );
+      return;
+    }
     void run(save);
   }
 
@@ -184,6 +197,14 @@ export function TicketDialog({
       }
     >
       {agentRun && !isDeleted && <AgentStatus run={agentRun} />}
+      {!isDeleted && (
+        <TicketQuestions
+          waiting={waiting}
+          drafts={drafts}
+          onDrafts={setDrafts}
+          withAnswered
+        />
+      )}
 
       <Field>
         <FieldLabel>Title</FieldLabel>

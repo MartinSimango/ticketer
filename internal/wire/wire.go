@@ -57,6 +57,7 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 		Instance: instance,
 	}
 	svc.Agents = service.NewAgentService(store)
+	svc.Questions = service.NewQuestionService(store)
 	starter := agents.NewStarter(store, agents.Options{Tickets: svc.Tickets, Sources: svc.Sources, Columns: svc.Columns, Program: cfg.Claude})
 	actions := &scripting.Actions{}
 	lua := luaapi.New(luaapi.Services{
@@ -77,9 +78,9 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 	svc.Automations = service.NewAutomationService(store, automations, runner, actions, plugins)
 	routes := handler.NewHandler(svc, store).Routes()
 	// Not svc.Plugins or svc.Automations: agents must not be able to give themselves permissions.
-	// Of svc.Sources, they only get List.
+	// Of svc.Sources, they only get List, and of svc.Questions nothing that answers or approves.
 	tools := mcp.NewHandler(mcp.Services{
-		Projects: svc.Projects, Columns: svc.Columns, Sources: svc.Sources, Tickets: svc.Tickets, Events: svc.Events, Actions: svc.Actions,
+		Projects: svc.Projects, Columns: svc.Columns, Sources: svc.Sources, Tickets: svc.Tickets, Questions: svc.Questions, Events: svc.Events, Actions: svc.Actions,
 	}, instance.Version)
 	return &App{
 		Server:      server.New(route(routes, tools, ui.New(web.Files(), web.SecurityHeaders)), cfg),

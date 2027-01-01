@@ -1,0 +1,19 @@
+meta {
+  name: Answer Questions
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tickets/DEMO-001/answers
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "answers": [
+      { "question": "1", "answer": "Yes, those too" }
+    ]
+  }
+}

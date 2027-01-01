@@ -6,9 +6,12 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/MartinSimango/ticketer/internal/service"
 )
 
 // tool is an MCP tool.
@@ -58,7 +61,15 @@ var (
 	integer = kind{map[string]any{"type": "integer", "minimum": 0}, "a whole number"}
 	boolean = kind{map[string]any{"type": "boolean"}, "true or false"}
 	object  = kind{map[string]any{"type": "object"}, "an object"}
-	texts   = kind{map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "an array of strings"}
+	asked   = kind{map[string]any{"type": "array", "minItems": 1, "maxItems": service.MaxOpenQuestions, "items": map[string]any{
+		"type": "object", "required": []string{"question"}, "additionalProperties": false,
+		"properties": map[string]any{
+			"question":   map[string]any{"type": "string", "description": "One question, which makes sense to someone who reads it weeks later without this conversation"},
+			"choices":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Answers to choose from, if there are a few; the user can also write another one"},
+			"suggestion": map[string]any{"type": "string", "description": "What you would pick, and why in a few words"},
+		},
+	}}, "an array of objects with question, and optionally choices and suggestion"}
+	texts = kind{map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "an array of strings"}
 )
 
 // define builds a tool whose arguments are decoded into an A.
@@ -143,6 +154,9 @@ func (k kind) accepts(v jsontext.Value) bool {
 		return v.Kind() == jsontext.KindTrue || v.Kind() == jsontext.KindFalse
 	case object.name:
 		return v.Kind() == jsontext.KindBeginObject
+	case asked.name:
+		var list []*service.Question
+		return json.Unmarshal(v, &list) == nil && !slices.Contains(list, nil)
 	case integer.name:
 		var n int
 		return json.Unmarshal(v, &n) == nil && n >= 0

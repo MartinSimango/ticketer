@@ -112,6 +112,10 @@ Move a ticket to a column, or within its column.
 ticketer ticket move WEB-001 in_progress --position 0
 ```
 
+### `ticketer ticket answer <ticket>`
+
+Answer what agents asked about a ticket, one question after the other, and approve the spec that they proposed or say what is wrong with it. Each answer is saved at once, and Ctrl+D stops. This needs a terminal.
+
 ### `ticketer ticket delete <ticket>`
 
 Delete a ticket.
@@ -127,6 +131,24 @@ List the labels in use with their ticket counts.
 | Flag | Description |
 |------|-------------|
 | `--project <project>` | Only this project. |
+
+## Questions
+
+See [Questions](questions.md). `ticketer ticket answer` answers them.
+
+### `ticketer questions`
+
+List what agents wait for you to answer or approve: their questions about tickets, and the specs that they propose. "ticketer ticket answer" answers them.
+
+| Flag | Description |
+|------|-------------|
+| `--project <project>` | Only this project. |
+| `--json` | Print JSON, as the API gives it, also for errors. |
+| `--server <address>` | Use the server at this address (default: `$TICKETER_SERVER`, or the local daemon). |
+
+```bash
+ticketer questions --project WEB
+```
 
 ## Projects
 

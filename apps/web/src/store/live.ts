@@ -1,6 +1,7 @@
 import type { components } from "@/api/schema.gen";
 import { refreshShownProjects } from "./project";
 import { projectsStore } from "./projects";
+import { questionsStore } from "./questions";
 
 type Event = components["schemas"]["Event"];
 
@@ -100,9 +101,14 @@ function receive(message: Message) {
   setConnected(message.type !== "disconnected");
   if (message.type === "connected") {
     void projectsStore.refresh();
+    void questionsStore.refresh();
     refreshShownProjects();
   } else if (message.type === "changed") {
     if (message.change.startsWith("project.")) void projectsStore.refresh();
+    // Questions go with their ticket, and show its title.
+    if (/^(questions|spec)\.|^(ticket|project)\.(updated|deleted)$/.test(message.change)) {
+      void questionsStore.refresh();
+    }
     refreshShownProjects(message.project);
   }
 }

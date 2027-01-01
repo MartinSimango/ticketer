@@ -28,6 +28,7 @@ export const groups: { title?: string; pages: Page[] }[] = [
       { file: "agents", title: "Connect an Agent", description: "Let Claude Code, opencode, Codex, Copilot and others work on your tickets." },
       { file: "sources", title: "Sources", description: "Say where a project’s code is, so that agents know where to work." },
       { file: "start-agent", title: "Start Claude from a Ticket", description: "Move a ticket to In Progress, and Claude Code works on it." },
+      { file: "questions", title: "Questions", description: "Answer what agents ask about tickets, and approve the specs they propose." },
       { file: "mcp-tools", title: "MCP Tools", description: "The tools that agents get, with their arguments." },
     ],
   },

@@ -217,6 +217,30 @@ func (c *Client) ListAgentRuns(ctx context.Context, params api.ListAgentRunsPara
 	return decode[[]api.AgentRun](c, res, err)
 }
 
+// ListQuestions returns what agents wait for the user to answer or approve.
+func (c *Client) ListQuestions(ctx context.Context, params api.ListQuestionsParams) (api.Waiting, error) {
+	res, err := c.gen.ListQuestions(ctx, &params)
+	return decode[api.Waiting](c, res, err)
+}
+
+// AnswerQuestions answers open questions about a ticket.
+func (c *Client) AnswerQuestions(ctx context.Context, ticket string, answers ...api.Answer) (api.Waiting, error) {
+	res, err := c.gen.AnswerQuestions(ctx, ticket, api.Answers{Answers: answers})
+	return decode[api.Waiting](c, res, err)
+}
+
+// ApproveSpec adds the spec that an agent proposed to a ticket.
+func (c *Client) ApproveSpec(ctx context.Context, ticket string, in api.SpecApprove) (api.Ticket, error) {
+	res, err := c.gen.ApproveSpec(ctx, ticket, in)
+	return decode[api.Ticket](c, res, err)
+}
+
+// RejectSpec says what is wrong with the spec that an agent proposed.
+func (c *Client) RejectSpec(ctx context.Context, ticket string, in api.SpecReject) (api.Waiting, error) {
+	res, err := c.gen.RejectSpec(ctx, ticket, in)
+	return decode[api.Waiting](c, res, err)
+}
+
 // CreateTicket creates a ticket at the end of its column.
 func (c *Client) CreateTicket(ctx context.Context, in api.TicketCreate) (api.Ticket, error) {
 	res, err := c.gen.CreateTicket(ctx, in)

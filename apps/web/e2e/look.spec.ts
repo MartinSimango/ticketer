@@ -94,6 +94,13 @@ const screens: [name: string, open: (p: Page, project: TestProject) => unknown][
     ["a ticket", (p) => card(p, "Urgent one").click()],
     ["a ticket with an agent", (p) => withAgent(p, { status: "started", session: "ab12cd34" })],
     ["a ticket without the agent it should have", (p) => withAgent(p, { status: "failed", error: "No folder" })],
+    ["a ticket with questions", async (p) => {
+      await p.getByRole("link", { name: "Backlog" }).click();
+      await p.getByRole("button", { name: "Urgent later" }).click();
+      await p.getByRole("button", { name: "Ask for changes" }).click();
+      await p.getByText(/^Answered questions/).click();
+    }],
+    ["questions", (p) => p.getByRole("link", { name: /^Questions/ }).click()],
     ["columns", async (p) => {
       await p.getByRole("button", { name: "Manage columns" }).click();
       await p.getByRole("button", { name: "Delete Todo" }).click();
@@ -124,7 +131,17 @@ for (const colorScheme of ["light", "dark"] as const) {
       assignee: "Ada",
       labels: ["web"],
     });
-    await project.ticket({ title: "Urgent later", priority: "low" });
+    const { id } = await project.ticket({ title: "Urgent later", priority: "low" });
+    await project.callTool("ask_questions", { id, questions: [{ question: "Earlier?" }] });
+    const { questions } = await project.send("get", `/questions?ticket=${id}`);
+    await project.send("post", `/tickets/${id}/answers`, {
+      answers: [{ question: questions[0].id, answer: "Yes" }],
+    });
+    await project.callTool("ask_questions", {
+      id,
+      questions: [{ question: "Which?", choices: ["A", "B"], suggestion: "A" }],
+    });
+    await project.callTool("propose_spec", { id, text: "Do it" });
     await project.send("post", `/projects/${project.key}/sources`, {
       path: tmpdir(),
       git_url: "git@github.com:ada/shop.git",

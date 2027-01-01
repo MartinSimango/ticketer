@@ -20,6 +20,7 @@ plugins.
 | [`ticketer.action.register(name, callback)`](#actions) | `tickets:read` |
 | [`ticketer.webhook.post(url, payload)`](#http) | `network:<host>` |
 | [`ticketer.agent.start(options)`](#agents) | `agents:start` |
+| [`ticketer.agent.resume(ticket)`](#agents) | `agents:start` |
 
 They do what the HTTP API does, by the same rules. Tickets, projects, columns and
 events are plain tables with the API's fields, which `/openapi.yaml` describes.
@@ -68,6 +69,7 @@ end)
 | `column.updated` | `column`, `previous` |
 | `column.reordered` | `columns` |
 | `agent.started`, `agent.failed` | `ticket` (only its id), `started_by`, `model`, `effort` |
+| `questions.asked`, `questions.answered`, `spec.proposed`, `spec.approved` | `ticket` (only its id), `asked_by` |
 
 Besides `data`, an event has `id`, `type`, `timestamp`, `project` (its key),
 `entity_id`, `version`, and:
@@ -331,6 +333,21 @@ end)
 - One event starts one agent for a ticket, also if it is delivered again.
 - Check `event.origin`, as above. Otherwise an agent that moves a ticket starts the
   next one.
+
+An agent that [asked something](questions.md) has stopped.
+`ticketer.agent.resume(ticket)` lets it go on once you have answered:
+
+```lua
+ticketer.plugin{ permissions = { "tickets:read", "agents:start" } }
+
+ticketer.on("questions.answered", function(event)
+  assert(ticketer.agent.resume(event.entity_id) ~= nil)
+end)
+```
+
+It is for the last agent that your plugin started on the ticket, and returns what
+`start` does, or `false` if there was none. If Claude doesn't have that session any
+more, a new agent is started in the same way.
 
 ## The language
 

@@ -5,11 +5,13 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { followEvents } from "@/store/live";
 import { projectsStore } from "@/store/projects";
+import { questionsStore } from "@/store/questions";
 import { useStore } from "@/store/server-store";
 
 export function AppLayout() {
   const projects = useStore(projectsStore);
   React.useEffect(() => void projectsStore.refresh(), []);
+  React.useEffect(() => void questionsStore.refresh(), []);
   React.useEffect(followEvents, []);
 
   return (

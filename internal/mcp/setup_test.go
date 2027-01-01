@@ -24,11 +24,12 @@ func newServices(t testing.TB) mcp.Services { return servicesOn(testsupport.NewS
 // servicesOn builds the services, without actions.
 func servicesOn(store *storage.Store) mcp.Services {
 	return mcp.Services{
-		Projects: service.NewProjectService(store),
-		Columns:  service.NewColumnService(store),
-		Sources:  service.NewSourceService(store),
-		Tickets:  service.NewTicketService(store),
-		Events:   service.NewEventService(store),
+		Projects:  service.NewProjectService(store),
+		Columns:   service.NewColumnService(store),
+		Sources:   service.NewSourceService(store),
+		Questions: service.NewQuestionService(store),
+		Tickets:   service.NewTicketService(store),
+		Events:    service.NewEventService(store),
 	}
 }
 

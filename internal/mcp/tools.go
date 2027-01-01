@@ -144,7 +144,7 @@ var tools = []tool{
 		params: append([]param{
 			projectRef(true, "The project it belongs to"),
 			{name: "title", kind: text, required: true, description: "A short title"},
-			status(false, "The column it goes in, by default backlog"),
+			status(false, "The column it goes in, by default backlog. Use todo only if the ticket is ready to be worked on: it says what has to be true when it is finished, and nothing is left to ask the user"),
 			{name: "labels", kind: texts, description: "Labels, e.g. [\"backend\", \"bug\"]"},
 		}, fieldParams...),
 	}, func(ctx context.Context, svc Services, in api.TicketCreate) (output, error) {
@@ -288,6 +288,54 @@ var tools = []tool{
 			out.note = fmt.Sprintf("There may be more. Call again with after %q for the next ones.", found[limit-1].Id)
 		}
 		return out, nil
+	}),
+
+	define(tool{
+		name: "ask_questions",
+		description: "Ask the user something about a ticket when they aren't there to answer: they answer later, in Ticketer. " +
+			"Only ask what you can't find out yourself and what changes the result, and give a suggestion. " +
+			"Ask all at once. Then don't guess and don't wait: end your work on what depends on it. list_questions has the answers later.",
+		effect: adds,
+		params: []param{
+			ticketID("The ticket it is about"),
+			{name: "questions", kind: asked, required: true, description: fmt.Sprintf("The questions. At most %d of a ticket can be open", service.MaxOpenQuestions)},
+		},
+	}, func(ctx context.Context, svc Services, in struct {
+		idArg
+		Questions []service.Question `json:"questions"`
+	}) (output, error) {
+		out, err := svc.Questions.Ask(ctx, in.ID, in.Questions)
+		return output{data: convert(out, toQuestion)}, err
+	}),
+
+	define(tool{
+		name: "list_questions",
+		description: "List what was asked about a ticket, with the user's answers. An answer is empty until the user gave it. " +
+			"Read this before you work on a ticket: the answers say what was decided.",
+		effect: reads,
+		params: []param{ticketID("The ticket")},
+	}, func(ctx context.Context, svc Services, in idArg) (output, error) {
+		out, err := svc.Questions.List(ctx, "", in.ID, true)
+		if err != nil {
+			return output{}, err
+		}
+		return output{data: convert(out.Questions, toQuestion)}, nil
+	}),
+
+	define(tool{
+		name: "propose_spec",
+		description: "Propose what to add to a ticket's description so that it is ready to be worked on. The user reads it, and approves it or says what is wrong; " +
+			"only then it is added, below what the user wrote. It takes the place of a proposal that isn't approved yet.",
+		effect: adds,
+		params: []param{
+			ticketID("The ticket it is for"),
+			{name: "text", kind: text, required: true, description: "The spec, in Markdown: what to do and where, what has to be true when it is finished, and what was decided. Without a heading for the whole"},
+		},
+	}, func(ctx context.Context, svc Services, in struct {
+		idArg
+		Text string `json:"text"`
+	}) (output, error) {
+		return one(toSpec)(svc.Questions.Propose(ctx, in.ID, in.Text))
 	}),
 
 	define(tool{

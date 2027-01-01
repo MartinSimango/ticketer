@@ -5,17 +5,19 @@
 package db
 
 type AgentRun struct {
-	ID        int64
-	TicketID  string
-	StartedBy string
-	EventID   string
-	Status    string
-	Model     string
-	Effort    string
-	Folder    string
-	Session   string
-	Error     string
-	CreatedAt string
+	ID             int64
+	TicketID       string
+	StartedBy      string
+	EventID        string
+	Status         string
+	Model          string
+	Effort         string
+	Folder         string
+	Session        string
+	Error          string
+	CreatedAt      string
+	PermissionMode string
+	Worktree       int64
 }
 
 type AutomationRun struct {
@@ -82,6 +84,18 @@ type Project struct {
 	CreatedAt        string
 }
 
+type Question struct {
+	ID         int64
+	TicketID   string
+	AskedBy    string
+	Question   string
+	Choices    string
+	Suggestion string
+	Answer     string
+	AskedAt    string
+	AnsweredAt string
+}
+
 type Source struct {
 	ID        int64
 	ProjectID string
@@ -89,6 +103,15 @@ type Source struct {
 	Name      string
 	Path      string
 	GitUrl    string
+}
+
+type Spec struct {
+	ID         int64
+	TicketID   string
+	ProposedBy string
+	Text       string
+	Status     string
+	ProposedAt string
 }
 
 type Ticket struct {

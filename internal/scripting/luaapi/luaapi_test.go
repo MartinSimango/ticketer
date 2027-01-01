@@ -494,7 +494,7 @@ func TestEventPermissions(t *testing.T) {
 	bubble(t, func(t *testing.T, f *fixture) {
 		for _, typ := range events.Types {
 			kind, _, _ := strings.Cut(string(typ), ".")
-			permission := map[string]string{"ticket": "tickets:read", "project": "projects:read", "column": "projects:read", "agent": "tickets:read"}[kind]
+			permission := map[string]string{"ticket": "tickets:read", "project": "projects:read", "column": "projects:read", "agent": "tickets:read", "questions": "tickets:read", "spec": "tickets:read"}[kind]
 			require.NotEmpty(t, permission, "decide what %s needs", typ)
 			on := fmt.Sprintf(`ticketer.on(%q, function(e) ticketer.note(e.type) end)`, typ)
 			s := f.run("without", without(permission), on)

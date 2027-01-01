@@ -31,12 +31,14 @@ if [ "$1" = agents ]; then
   cat "$d/agents.json"
   exit
 fi
+[ "$1" = stop ] && { echo "$2" >> "$d/stops"; exit; }
 n=$(( $(cat "$d/count" 2>/dev/null || echo 0) + 1 ))
 echo $n > "$d/count"
 { pwd -P; for a in "$@"; do printf '%s\n' "$a"; done; } > "$d/call$n"
 [ -f "$d/wait" ] && while [ -f "$d/wait" ]; do sleep 0.02; done
 [ -f "$d/fail" ] && { cat "$d/fail" >&2; exit 1; }
 [ -f "$d/odd" ] && { echo "All right"; exit; }
+[ "$2" = --resume ] && n=1
 echo "backgrounded · s$n · x"
 echo "  claude attach s$n    open in this terminal"
 `
@@ -148,7 +150,7 @@ func TestStarter(t *testing.T) {
 	require.NoError(t, err)
 	head, prompt, _ := strings.Cut(string(b), "Work on ")
 	assert.Equal(t, []string{
-		f.code, "--bg", "--name", "WEB-001", "--worktree", "WEB-001", "--model", "opus", "--effort", "high", "--permission-mode", "acceptEdits", "",
+		f.code, "--bg", "--name", "WEB-001", "--worktree", "WEB-001", "--model", "opus", "--effort", "high", "--permission-mode", "acceptEdits", "--", "",
 	}, strings.Split(head, "\n"))
 	assert.Contains(t, prompt, "ticketer ticket show WEB-001")
 	assert.Contains(t, prompt, "main copy of the code is "+f.code)
@@ -215,6 +217,19 @@ func TestStarter_NewSessionCountsAtOnce(t *testing.T) {
 	f := setup(t)
 	require.Equal(t, api.AgentRunStarted, f.try(agents.Request{Ticket: "WEB-001"}).Status)
 	assert.Contains(t, f.try(agents.Request{Ticket: "WEB-001"}).Error, "still at work", "though it isn't in the list yet")
+}
+
+// One that waits for the user's answers does nothing, so it takes no place.
+func TestStarter_WaitingTakesNoPlace(t *testing.T) {
+	agents.Settle(t)
+	f := setup(t)
+	var sessions []map[string]any
+	for i := 1; i <= 4; i++ {
+		ticket := fmt.Sprintf("WEB-%03d", i)
+		require.Equal(t, api.AgentRunStarted, f.try(agents.Request{Ticket: ticket}).Status, ticket)
+		sessions = append(sessions, map[string]any{"id": fmt.Sprintf("s%d", i), "name": ticket, "state": "working", "status": "idle"})
+		f.listed(sessions...)
+	}
 }
 
 func TestStarter_ThreeAtMost(t *testing.T) {
@@ -371,4 +386,75 @@ func TestFind(t *testing.T) {
 		_, err = agents.Find(bad)
 		assert.ErrorContains(t, err, "TICKETER_CLAUDE must be the full path")
 	}
+}
+
+// After the user's answers the same session goes on, with what it was started with.
+func TestStarter_Resume(t *testing.T) {
+	agents.Settle(t)
+	f := setup(t)
+	resume := func(event, ticket string) *api.AgentRun {
+		run, err := f.starter.Resume(events.WithOrigin(t.Context(), "plugin:x", 1), agents.Cause{Origin: "plugin:x", Event: event}, ticket)
+		require.NoError(t, err)
+		return run
+	}
+	call := func(n int) []string {
+		b, err := os.ReadFile(filepath.Join(f.bin, fmt.Sprintf("call%d", n)))
+		require.NoError(t, err)
+		return strings.Split(string(b), "\n")
+	}
+	assert.Nil(t, resume("1", "WEB-001"), "no agent was started on it")
+	f.try(agents.Request{Ticket: "WEB-001", Model: "opus", Effort: "high", PermissionMode: "plan", Worktree: true})
+	other, err := f.starter.Resume(t.Context(), agents.Cause{Origin: "plugin:y"}, "WEB-001")
+	require.NoError(t, err)
+	assert.Nil(t, other, "another plugin's agent")
+	_, err = f.starter.Resume(t.Context(), agents.Cause{Origin: "plugin:x"}, "WEB-999")
+	assert.ErrorContains(t, err, "not found")
+
+	worktree, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	listed := map[string]any{"id": "s1", "sessionId": "s1-long", "name": "WEB-001", "state": "working", "cwd": worktree}
+	f.listed(listed)
+	run := resume("2", "WEB-001")
+	time.Sleep(50 * time.Millisecond)
+	assert.Equal(t, 1, f.calls(), "its turn isn't over")
+	listed["status"] = "idle" // Claude may go on calling it working
+	f.listed(listed)
+	last := f.last("WEB-001")
+	assert.Equal(t, []string{run.Id, "s1", "opus", "high", string(api.AgentRunStarted)}, []string{last.Id, last.Session, last.Model, last.Effort, string(last.Status)}, last.Error)
+	got := call(2)
+	assert.Equal(t, []string{worktree, "--bg", "--resume", "s1-long", "--"}, got[:5], "options would start a copy")
+	assert.Contains(t, got[5], "list_questions")
+	stops, err := os.ReadFile(filepath.Join(f.bin, "stops"))
+	require.NoError(t, err)
+	assert.Equal(t, "s1\n", string(stops))
+	assert.Equal(t, run.Id, resume("2", "WEB-001").Id, "the event comes again")
+	assert.Equal(t, 2, f.calls())
+	f.try(agents.Request{Ticket: "WEB-001"})
+	assert.Contains(t, f.last("WEB-001").Error, "still at work", "another one is never started beside it")
+	assert.Equal(t, 2, f.calls())
+
+	// Without its folder, or removed, a new one starts like the first.
+	require.NoError(t, os.Remove(worktree))
+	listed["state"] = "done"
+	f.listed(listed)
+	resume("3", "WEB-001")
+	require.Equal(t, api.AgentRunStarted, f.last("WEB-001").Status)
+	f.listed()
+	resume("4", "WEB-001")
+	require.Equal(t, api.AgentRunStarted, f.last("WEB-001").Status)
+	for _, n := range []int{3, 4} {
+		assert.Equal(t, call(1), call(n))
+	}
+}
+
+// It may be waiting for the user, who doesn't come.
+func TestStarter_ResumeGivesUp(t *testing.T) {
+	agents.Settle(t)
+	f := setup(t)
+	f.try(agents.Request{Ticket: "WEB-001"})
+	f.listed(map[string]any{"id": "s1", "sessionId": "s1", "name": "WEB-001", "state": "blocked", "cwd": f.code})
+	agents.DontWait(t)
+	_, err := f.starter.Resume(t.Context(), agents.Cause{Origin: "plugin:x"}, "WEB-001")
+	require.NoError(t, err)
+	assert.Contains(t, f.last("WEB-001").Error, "still at work on this ticket. To see it: `claude attach s1`")
 }

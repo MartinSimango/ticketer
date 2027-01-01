@@ -25,7 +25,9 @@ const Path = "/mcp"
 const instructions = `Ticketer is a local Kanban board. A project (key like WEB) has columns and tickets (ids like WEB-001). ` +
 	`A ticket's status is the slug of the column it is in; a new project has backlog, todo, in_progress, under_review and done. ` +
 	`Use summary and limit when listing the tickets of a big project, then get_ticket for the full text of one. ` +
-	`list_sources says in which folders a project's code is.`
+	`list_sources says in which folders a project's code is. ` +
+	`A new ticket goes in the backlog, unless it is ready to be worked on: it says what has to be true when it is finished, and nothing is left to ask the user. Then put it in todo. ` +
+	`If you need a decision from the user who isn't there to ask, use ask_questions instead of guessing.`
 
 // Services are what the tools call.
 type Services struct {
@@ -36,6 +38,12 @@ type Services struct {
 		List(ctx context.Context, project string) ([]api.Source, error)
 	}
 	Tickets *service.TicketService
+	// Only the user answers questions, and approves specs.
+	Questions interface {
+		List(ctx context.Context, project, ticket string, all bool) (*api.Waiting, error)
+		Ask(ctx context.Context, ticket string, in []service.Question) ([]api.Question, error)
+		Propose(ctx context.Context, ticket, text string) (*api.Spec, error)
+	}
 	Events  *service.EventService
 	Actions *service.ActionService
 }

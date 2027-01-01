@@ -10,17 +10,19 @@ import (
 )
 
 const createAgentRun = `-- name: CreateAgentRun :one
-INSERT INTO agent_runs (ticket_id, started_by, event_id, status, model, effort, created_at)
-VALUES (?, ?, ?, 'starting', ?, ?, ?) RETURNING id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at
+INSERT INTO agent_runs (ticket_id, started_by, event_id, status, model, effort, permission_mode, worktree, created_at)
+VALUES (?, ?, ?, 'starting', ?, ?, ?, ?, ?) RETURNING id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree
 `
 
 type CreateAgentRunParams struct {
-	TicketID  string
-	StartedBy string
-	EventID   string
-	Model     string
-	Effort    string
-	CreatedAt string
+	TicketID       string
+	StartedBy      string
+	EventID        string
+	Model          string
+	Effort         string
+	PermissionMode string
+	Worktree       int64
+	CreatedAt      string
 }
 
 func (q *Queries) CreateAgentRun(ctx context.Context, arg CreateAgentRunParams) (AgentRun, error) {
@@ -30,6 +32,8 @@ func (q *Queries) CreateAgentRun(ctx context.Context, arg CreateAgentRunParams) 
 		arg.EventID,
 		arg.Model,
 		arg.Effort,
+		arg.PermissionMode,
+		arg.Worktree,
 		arg.CreatedAt,
 	)
 	var i AgentRun
@@ -45,12 +49,14 @@ func (q *Queries) CreateAgentRun(ctx context.Context, arg CreateAgentRunParams) 
 		&i.Session,
 		&i.Error,
 		&i.CreatedAt,
+		&i.PermissionMode,
+		&i.Worktree,
 	)
 	return i, err
 }
 
 const findAgentRun = `-- name: FindAgentRun :one
-SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at FROM agent_runs WHERE ticket_id = ? AND started_by = ? AND event_id = ? ORDER BY id LIMIT 1
+SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree FROM agent_runs WHERE ticket_id = ? AND started_by = ? AND event_id = ? ORDER BY id LIMIT 1
 `
 
 type FindAgentRunParams struct {
@@ -74,6 +80,38 @@ func (q *Queries) FindAgentRun(ctx context.Context, arg FindAgentRunParams) (Age
 		&i.Session,
 		&i.Error,
 		&i.CreatedAt,
+		&i.PermissionMode,
+		&i.Worktree,
+	)
+	return i, err
+}
+
+const findStartedAgentRun = `-- name: FindStartedAgentRun :one
+SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree FROM agent_runs WHERE ticket_id = ? AND started_by = ? AND status = 'started' ORDER BY id DESC LIMIT 1
+`
+
+type FindStartedAgentRunParams struct {
+	TicketID  string
+	StartedBy string
+}
+
+func (q *Queries) FindStartedAgentRun(ctx context.Context, arg FindStartedAgentRunParams) (AgentRun, error) {
+	row := q.db.QueryRowContext(ctx, findStartedAgentRun, arg.TicketID, arg.StartedBy)
+	var i AgentRun
+	err := row.Scan(
+		&i.ID,
+		&i.TicketID,
+		&i.StartedBy,
+		&i.EventID,
+		&i.Status,
+		&i.Model,
+		&i.Effort,
+		&i.Folder,
+		&i.Session,
+		&i.Error,
+		&i.CreatedAt,
+		&i.PermissionMode,
+		&i.Worktree,
 	)
 	return i, err
 }
@@ -105,7 +143,7 @@ func (q *Queries) FinishAgentRun(ctx context.Context, arg FinishAgentRunParams) 
 }
 
 const listLastAgentRuns = `-- name: ListLastAgentRuns :many
-SELECT r.id, r.ticket_id, r.started_by, r.event_id, r.status, r.model, r.effort, r.folder, r.session, r.error, r.created_at FROM agent_runs r
+SELECT r.id, r.ticket_id, r.started_by, r.event_id, r.status, r.model, r.effort, r.folder, r.session, r.error, r.created_at, r.permission_mode, r.worktree FROM agent_runs r
 JOIN tickets t ON t.id = r.ticket_id
 WHERE r.id = (SELECT MAX(l.id) FROM agent_runs l WHERE l.ticket_id = r.ticket_id)
   AND (?1 IS NULL OR t.project_id = ?1)
@@ -139,6 +177,8 @@ func (q *Queries) ListLastAgentRuns(ctx context.Context, arg ListLastAgentRunsPa
 			&i.Session,
 			&i.Error,
 			&i.CreatedAt,
+			&i.PermissionMode,
+			&i.Worktree,
 		); err != nil {
 			return nil, err
 		}
@@ -154,7 +194,7 @@ func (q *Queries) ListLastAgentRuns(ctx context.Context, arg ListLastAgentRunsPa
 }
 
 const listStartedAgentRuns = `-- name: ListStartedAgentRuns :many
-SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at FROM agent_runs WHERE status = 'started' ORDER BY id DESC LIMIT 500
+SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree FROM agent_runs WHERE status = 'started' ORDER BY id DESC LIMIT 500
 `
 
 func (q *Queries) ListStartedAgentRuns(ctx context.Context) ([]AgentRun, error) {
@@ -178,6 +218,8 @@ func (q *Queries) ListStartedAgentRuns(ctx context.Context) ([]AgentRun, error) 
 			&i.Session,
 			&i.Error,
 			&i.CreatedAt,
+			&i.PermissionMode,
+			&i.Worktree,
 		); err != nil {
 			return nil, err
 		}
@@ -193,7 +235,7 @@ func (q *Queries) ListStartedAgentRuns(ctx context.Context) ([]AgentRun, error) 
 }
 
 const listUnfinishedAgentRuns = `-- name: ListUnfinishedAgentRuns :many
-SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at FROM agent_runs WHERE status = 'starting' ORDER BY id
+SELECT id, ticket_id, started_by, event_id, status, model, effort, folder, session, error, created_at, permission_mode, worktree FROM agent_runs WHERE status = 'starting' ORDER BY id
 `
 
 func (q *Queries) ListUnfinishedAgentRuns(ctx context.Context) ([]AgentRun, error) {
@@ -217,6 +259,8 @@ func (q *Queries) ListUnfinishedAgentRuns(ctx context.Context) ([]AgentRun, erro
 			&i.Session,
 			&i.Error,
 			&i.CreatedAt,
+			&i.PermissionMode,
+			&i.Worktree,
 		); err != nil {
 			return nil, err
 		}

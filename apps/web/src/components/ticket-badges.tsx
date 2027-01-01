@@ -5,10 +5,12 @@ import {
   CircleAlert,
   Gauge,
   Layers,
+  MessageCircleQuestion,
   SquareCheck,
   type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { aboutTicket, countWaiting, useQuestions } from "@/components/use-waiting";
 import {
   EFFORT_LABELS,
   PRIORITY_LABELS,
@@ -65,6 +67,16 @@ export function EffortBadge({ effort }: { effort: Effort }) {
         <Gauge className="size-3.5" />
         {EFFORT_LABELS[effort]}
       </span>
+    </Named>
+  );
+}
+
+/** Says that an agent waits for the user. Nothing if none does. */
+export function WaitingIcon({ ticket }: { ticket: string }) {
+  if (countWaiting(aboutTicket(useQuestions(), ticket)) === 0) return null;
+  return (
+    <Named name="Waiting for you">
+      <MessageCircleQuestion aria-hidden className="size-3.5 text-info-foreground" />
     </Named>
   );
 }

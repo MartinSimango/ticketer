@@ -4,6 +4,7 @@ import {
   EffortBadge,
   PriorityIcon,
   TypeIcon,
+  WaitingIcon,
 } from "@/components/ticket-badges";
 import type { Ticket } from "@/lib/types";
 
@@ -36,6 +37,7 @@ export function TicketSummary({
         </span>
         <PriorityIcon priority={t.priority} />
         <EffortBadge effort={t.effort} />
+        <WaitingIcon ticket={t.id} />
         {t.assignee && <Assignee name={t.assignee} />}
       </span>
     </>

@@ -151,6 +151,15 @@ Every change writes its event in the same transaction, so there is never one wit
 - `luavm` changes the syntax tree to avoid mistakes of the engine; `compile.go` says which. After an update of gopher-lua, check that they are still needed.
 - Tests set `TICKETER_CONFIG_DIR` or `Options.Dir` to a temporary directory. Never use the user's `~/.ticketer` or `~/.config/ticketer`.
 
+## Questions
+
+`docs/questions.md` says what users get; keep it true. `service.QuestionService` has the rules.
+
+- **Only a person answers, approves and rejects.** `mcp.Services.Questions` has only `List`, `Ask` and `Propose`; never give it more.
+- `questions.answered` means that an agent can go on: it comes once, when nothing is open any more. A rejected spec is stored as an answered question, so the agent finds the reason where it looks anyway.
+- The events hold no texts, since webhooks send them on.
+- The user decides about the spec they saw: requests name its id, and another one is a conflict.
+
 ## Starting agents
 
 `docs/start-agent.md` says what users get; keep it true. `agents.Starter` does the work, `service.AgentService` only tells about it, and the plugin `start-agent` in `internal/scripting/builtin` decides when.
@@ -158,6 +167,7 @@ Every change writes its event in the same transaction, so there is never one wit
 - **It must never become a way to run commands.** It starts only `claude --bg`, only in a source of the ticket's project, and a script can't choose the folder or the prompt. `bypassPermissions` stays out, and so does a request to start one: neither the API nor MCP has it, and `agents:start` is for plugins, not rules.
 - **Never two agents on a ticket.** `agent_runs` has a row before anything runs. A row that is still `starting` when the daemon starts was cut off: it fails, and isn't repeated. `claude agents --json` says who is at work; a state that isn't known counts as at work, and no answer means no start.
 - **The prompt has the ticket's id, not its text:** other users of the computer can see a program's arguments.
+- **Resume without options.** `claude --bg --resume` keeps what a session was started with; with any option it starts a copy. For an id it doesn't know it starts an empty session, so `resume` looks for it first. Tried with 2.1.358.
 - Why a start failed is for the user, and can name folders: it goes in the run, never in an event, the log, or what the plugin gets.
 - What `claude` prints goes to files, not pipes: its background service inherits them and would hold a pipe open.
 - Tests use a stand-in for `claude` (`standIn`). Never start the real one in a test: it costs the user money.

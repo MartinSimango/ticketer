@@ -1,0 +1,18 @@
+meta {
+  name: Reject Spec
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tickets/DEMO-001/spec/reject
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "spec": "1",
+    "feedback": "Leave the old orders out"
+  }
+}

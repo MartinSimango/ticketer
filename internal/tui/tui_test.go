@@ -47,11 +47,12 @@ func newUI(t *testing.T) *ui {
 	t.Helper()
 	s := testsupport.NewStore(t)
 	routes := handler.NewHandler(handler.Services{
-		Projects: service.NewProjectService(s),
-		Columns:  service.NewColumnService(s),
-		Sources:  service.NewSourceService(s),
-		Tickets:  service.NewTicketService(s),
-		Events:   service.NewEventService(s),
+		Projects:  service.NewProjectService(s),
+		Columns:   service.NewColumnService(s),
+		Sources:   service.NewSourceService(s),
+		Questions: service.NewQuestionService(s),
+		Tickets:   service.NewTicketService(s),
+		Events:    service.NewEventService(s),
 	}, s).Routes()
 	u := &ui{t: t}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

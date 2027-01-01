@@ -24,6 +24,8 @@ const maxOutput = 4 << 20
 // tellableError is a failure of claude. Its text is for the user.
 type tellableError struct{ error }
 
+func (e tellableError) Unwrap() error { return e.error }
+
 func tell(format string, args ...any) error { return tellableError{fmt.Errorf(format, args...)} }
 
 // claude is the path of the program.
@@ -127,10 +129,15 @@ func (c claude) start(ctx context.Context, folder string, r Request, prompt stri
 			args = append(args, option[0], option[1])
 		}
 	}
-	stdout, stderr, err := c.run(ctx, folder, append(args, prompt)...)
+	stdout, stderr, err := c.run(ctx, folder, append(args, "--", prompt)...)
 	if err != nil {
 		return "", failed(ctx, stderr, err)
 	}
+	return started(stdout)
+}
+
+// started finds the session in what claude says after it started one.
+func started(stdout string) (string, error) {
 	m := sessionID.FindStringSubmatch(stdout)
 	if m == nil {
 		return "", tell("claude didn't say which session it started. Look in `claude agents`, and update Claude Code")
@@ -138,24 +145,65 @@ func (c claude) start(ctx context.Context, folder string, r Request, prompt stri
 	return m[1], nil
 }
 
-// atWork returns the sessions that haven't finished: their names, by id. What it
-// doesn't understand counts as at work.
-func (c claude) atWork(ctx context.Context) (map[string]string, error) {
+// errGone means that there is no such session any more.
+var errGone = errors.New("the session is gone")
+
+// resume lets a session whose turn is over go on with a prompt. It keeps all that it
+// was started with: with options of its own, claude would start a copy. An id it
+// doesn't know would give an empty new session, so look for it first.
+func (c claude) resume(ctx context.Context, id, prompt string) (string, error) {
+	all, err := c.sessions(ctx, "--all")
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(all, func(s session) bool { return s.ID == id && s.SessionID != "" })
+	if i < 0 {
+		return "", errGone
+	}
+	if info, err := os.Stat(all[i].Cwd); err != nil || !info.IsDir() { // its worktree was removed
+		return "", errGone
+	}
+	// While it is open, though idle, claude would start a copy too. An error
+	// is fine: it may be stopped already.
+	_, _, _ = c.run(ctx, all[i].Cwd, "stop", id)
+	stdout, stderr, err := c.run(ctx, all[i].Cwd, "--bg", "--resume", all[i].SessionID, "--", prompt)
+	if err != nil {
+		return "", failed(ctx, stderr, err)
+	}
+	return started(stdout)
+}
+
+// unfinished returns the sessions that haven't finished, by id. Those with a
+// state that it doesn't know are among them.
+func (c claude) unfinished(ctx context.Context) (map[string]session, error) {
+	list, err := c.sessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]session{}
+	for _, s := range list {
+		if s.ID != "" && !slices.Contains([]string{"done", "failed", "stopped"}, s.State) {
+			out[s.ID] = s
+		}
+	}
+	return out, nil
+}
+
+type session struct {
+	ID, Name, State, Status, Cwd string
+	SessionID                    string `json:"sessionId"`
+}
+
+// sessions is claude's own list of them.
+func (c claude) sessions(ctx context.Context, options ...string) (out []session, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	stdout, stderr, err := c.run(ctx, "", "agents", "--json")
+	stdout, stderr, err := c.run(ctx, "", append([]string{"agents", "--json"}, options...)...)
 	if err != nil {
 		return nil, failed(ctx, stderr, err)
 	}
-	var sessions []struct{ ID, Name, State string }
-	if err := json.Unmarshal([]byte(stdout), &sessions); err != nil {
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
 		return nil, tell("claude's list of agents can't be read. Update Claude Code, or Ticketer")
-	}
-	out := map[string]string{}
-	for _, s := range sessions {
-		if s.ID != "" && !slices.Contains([]string{"done", "failed", "stopped"}, s.State) {
-			out[s.ID] = s.Name
-		}
 	}
 	return out, nil
 }
@@ -167,7 +215,8 @@ func prompt(ticket, folder string, worktree bool, columns []api.Column) string {
 	fmt.Fprintf(&b, "Work on the ticket %[1]s in Ticketer. Read it first, with the tool get_ticket of the MCP server ticketer, or else with the command: ticketer ticket show %[1]s\n\n", ticket)
 	b.WriteString("Follow the instructions of this repository, such as its AGENTS.md or CLAUDE.md. ")
 	b.WriteString("Ticketer started you because the user moved the ticket, and nobody is watching. ")
-	b.WriteString("If you can't go on without an answer, add your question at the end of the ticket's description, keep what is there, leave the ticket where it is, and stop.\n\n")
+	b.WriteString("Then read what was asked and decided about it, with list_questions. ")
+	b.WriteString("If you can't go on without an answer, ask with ask_questions, leave the ticket where it is, commit nothing unfinished, and stop: you are started again when the user has answered.\n\n")
 	if worktree {
 		fmt.Fprintf(&b, "You are in a Git worktree of your own. The main copy of the code is %s. Files that Git ignores are only there: you may read them, but change nothing in it. "+
 			"Commit your work on the branch of your worktree. Don't push or merge it, whatever the repository's instructions say: the user does that.\n\n", folder)
@@ -179,4 +228,9 @@ func prompt(ticket, folder string, worktree bool, columns []api.Column) string {
 	}
 	b.WriteString("Add to the end of its description what you did, how you checked it, and what the user should look at.")
 	return b.String()
+}
+
+// resumePrompt is what an agent is told after the user answered its questions.
+func resumePrompt(ticket string) string {
+	return fmt.Sprintf("The user answered your questions about %s. Read the answers with list_questions, and the ticket again with get_ticket, since it may have changed. Then go on. If you can't without another answer, ask again in the same way, and stop.", ticket)
 }

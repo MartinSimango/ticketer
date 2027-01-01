@@ -101,7 +101,7 @@ func (a *app) ticketCommand() *cobra.Command {
 			ValidArgsFunction: completeArgs(a.completeTicket),
 			RunE:              a.showTicket,
 		},
-		create, update, move, remove,
+		create, update, move, a.answerCommand(), remove,
 	)
 	return ticket
 }
@@ -206,6 +206,7 @@ func (a *app) showTicket(cmd *cobra.Command, args []string) error {
 	// Before the ticket, whose answer --json prints. A daemon from before 0.10.0
 	// that still runs doesn't know agents, and a ticket is worth seeing without.
 	runs, _ := c.ListAgentRuns(cmd.Context(), api.ListAgentRunsParams{Ticket: &args[0]})
+	waiting, _ := c.ListQuestions(cmd.Context(), api.ListQuestionsParams{Ticket: &args[0]})
 	t, err := c.GetTicket(cmd.Context(), args[0])
 	if err != nil {
 		return err
@@ -217,7 +218,7 @@ func (a *app) showTicket(cmd *cobra.Command, args []string) error {
 	return a.details(t.Description,
 		[2]string{"ID", t.Id}, [2]string{"Title", t.Title}, [2]string{"Status", t.Status},
 		[2]string{"Priority", string(t.Priority)}, [2]string{"Effort", effort}, [2]string{"Type", string(t.Type)},
-		[2]string{"Source", t.Source}, [2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")}, [2]string{"Agent", agentText(runs)},
+		[2]string{"Source", t.Source}, [2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")}, [2]string{"Agent", agentText(runs)}, [2]string{"Waiting", waitingText(t.Id, waiting)},
 		[2]string{"Created", localTime(t.CreatedAt)}, [2]string{"Updated", localTime(t.UpdatedAt)})
 }
 
