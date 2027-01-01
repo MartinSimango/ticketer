@@ -2,7 +2,7 @@
 --
 -- It comes with Ticketer, and does nothing until you enable it:
 --   ticketer plugin enable start-agent
--- Its settings are in config.lua. https://martinsimango.github.io/ticketer/start-agent/
+-- Its settings are in config.lua. https://martinsimango.github.io/ticketer/start-agent
 -- describes them. To change what it does, copy it to plugins/start-agent.lua.
 ticketer.plugin{
   name = "start-agent",

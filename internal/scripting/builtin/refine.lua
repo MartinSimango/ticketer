@@ -4,7 +4,7 @@
 -- It comes with Ticketer, and does nothing until you enable it:
 --   ticketer plugin enable refine
 -- Then `ticketer ticket refine WEB-001` starts it, or a rule that runs the action
--- refine.start. https://martinsimango.github.io/ticketer/refine/ describes both,
+-- refine.start. https://martinsimango.github.io/ticketer/refine describes both,
 -- and the settings in config.lua.
 ticketer.plugin{
   name = "refine",
