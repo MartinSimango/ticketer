@@ -25,3 +25,13 @@ func (h *Handler) StopAgentRun(w http.ResponseWriter, r *http.Request, id string
 	}
 	h.write(w, http.StatusOK, out)
 }
+
+// GetProjectUsage handles GET /api/v1/projects/{project}/usage.
+func (h *Handler) GetProjectUsage(w http.ResponseWriter, r *http.Request, project api.ProjectRef) {
+	out, err := h.svc.Agents.Usage(r.Context(), project)
+	if err != nil {
+		h.fail(r.Context(), w, err)
+		return
+	}
+	h.write(w, http.StatusOK, out)
+}

@@ -6,6 +6,7 @@ export type Project = Schemas["Project"];
 export type Column = Schemas["Column"];
 export type Source = Schemas["Source"];
 export type AgentRun = Schemas["AgentRun"];
+export type Tokens = Schemas["Tokens"];
 export type Question = Schemas["Question"];
 export type Spec = Schemas["Spec"];
 export type Waiting = Schemas["Waiting"];

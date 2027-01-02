@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { isOpen, type Drafts } from "@/components/use-waiting";
+import { hasTokens, tokensText } from "@/lib/agents";
 import type { Question, Spec, Waiting } from "@/lib/types";
 import { questionsStore } from "@/store/questions";
 
@@ -185,6 +186,7 @@ function ProposedSpec({
         <FieldDescription>
           An agent wrote this. Approving adds it to the description, and moves
           the ticket to Todo if it isn’t that far yet. You can change it first.
+          {hasTokens(spec.tokens) && ` Refining this took ${tokensText(spec.tokens)}.`}
         </FieldDescription>
       </Field>
       {isReplaced && (

@@ -1,5 +1,5 @@
 import type { components } from "@/api/schema.gen";
-import { refreshShownProjects } from "./project";
+import { refreshShownProjects, refreshWorkingProjects } from "./project";
 import { projectsStore } from "./projects";
 import { questionsStore } from "./questions";
 
@@ -13,6 +13,8 @@ type Message =
 
 const name = "ticketer-events";
 const retryDelay = 1000;
+/** How often the tokens of agents at work are read, as those give no events. */
+const recountEvery = 10_000;
 
 /**
  * Keeps the stores up to date with what others change, until the returned
@@ -35,7 +37,11 @@ export function followEvents(): () => void {
   }
   document.addEventListener("visibilitychange", update);
   update();
+  const recount = setInterval(() => {
+    if (leave && connected) refreshWorkingProjects();
+  }, recountEvery);
   return () => {
+    clearInterval(recount);
     document.removeEventListener("visibilitychange", update);
     leave?.();
   };

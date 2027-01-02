@@ -157,6 +157,9 @@ func (a *app) answerEach(cmd *cobra.Command, c *client.Client, waiting api.Waiti
 	}
 	for _, s := range waiting.Specs {
 		fmt.Fprintf(a.errOut, "%s %s, the proposed spec\n\n%s\n\n", s.Ticket, cleanLine(s.TicketTitle), cleanText(s.Text))
+		if s.Tokens.Input+s.Tokens.Output > 0 {
+			fmt.Fprintf(a.errOut, "Tokens used to refine it: %s\n\n", client.TokensText(s.Tokens))
+		}
 		answer, err := ask("Add it to the ticket? [y/N]")
 		if err != nil {
 			return err

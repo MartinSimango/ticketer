@@ -14,7 +14,7 @@ import (
 func TestAgents(t *testing.T) {
 	const (
 		failed  = `{"id":"9","ticket":"WEB-001","agent":"gemini","purpose":"work","status":"failed","state":"failed","error":"Codex is still at work","created_at":"2026-01-02T03:04:05.000Z"}`
-		working = `{"id":"7","ticket":"WEB-001","agent":"codex","purpose":"refine","status":"started","state":"working","session":"th1","command":"echo opened","created_at":"2026-01-02T03:04:05.000Z"}`
+		working = `{"id":"7","ticket":"WEB-001","agent":"codex","purpose":"refine","status":"started","state":"working","session":"th1","command":"echo opened","tokens":{"input":16389,"cached":97834,"output":802,"counted":true},"created_at":"2026-01-02T03:04:05.000Z"}`
 		asks    = `{"id":"5","ticket":"WEB-002","agent":"codex","purpose":"refine","status":"started","state":"waiting","ended_at":"2026-01-02T03:04:05.000Z","command":"echo opened","created_at":"2026-01-02T03:04:05.000Z"}`
 	)
 	runs := "[" + failed + "," + working + "]"
@@ -43,7 +43,10 @@ func TestAgents(t *testing.T) {
 	r = onTerminal("", "agent", "list", "--project", "WEB")
 	assert.Equal(t, []string{"GET /api/v1/agent-runs?active=true&project=WEB"}, asked)
 	assert.Regexp(t, `WEB-002 +Codex +refine +waiting for you`, r.out)
+	assert.Contains(t, r.out, "not counted", "it said nothing")
 	assert.Equal(t, "opened\n", onTerminal("", "agent", "attach", "WEB-002").out, "its turn is over")
+	runs = "[" + working + "]"
+	assert.Regexp(t, `WEB-001 +Codex +refine +working +17,191 `, onTerminal("", "agent", "list").out)
 	asked = nil
 	onTerminal("", "agent", "list", "--all")
 	assert.Equal(t, []string{"GET /api/v1/agent-runs"}, asked)

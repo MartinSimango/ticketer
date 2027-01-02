@@ -16,9 +16,9 @@ func Settle(t *testing.T) {
 
 // FollowOften makes changes of agents show at once.
 func FollowOften(t *testing.T) {
-	every, ofClaude := followEvery, claudeEvery
-	followEvery, claudeEvery = 5*time.Millisecond, 0
-	t.Cleanup(func() { followEvery, claudeEvery = every, ofClaude })
+	every, ofClaude, ofOpencode := followEvery, claudeEvery, opencodeEvery
+	followEvery, claudeEvery, opencodeEvery = 5*time.Millisecond, 0, 0
+	t.Cleanup(func() { followEvery, claudeEvery, opencodeEvery = every, ofClaude, ofOpencode })
 }
 
 // StopGrace shortens how long an agent that is stopped has to end by itself.

@@ -55,6 +55,7 @@ stop each other over MCP.
 
 - **Only Claude can be joined while it works.** The others would get two programs writing to one
   session, so `attach` waits for you to stop them or for their end.
+- The ticket also shows how many [tokens](tokens.md) its agents used.
 - Ticketer looks every few seconds, and every 15 seconds for Claude.
 - "Finished" means that the agent's turn is over, not that the work is good.
 - If an agent ends while Ticketer isn't running, you see that it ended, but not how.

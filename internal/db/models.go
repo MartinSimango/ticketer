@@ -26,6 +26,10 @@ type AgentRun struct {
 	ProcessStart   string
 	State          string
 	EndedAt        string
+	Input          int64
+	Cached         int64
+	Output         int64
+	Counted        int64
 }
 
 type AutomationRun struct {
@@ -143,6 +147,17 @@ type TicketLabel struct {
 	TicketID string
 	Label    string
 	Position int64
+}
+
+type TokenUsage struct {
+	RunID     int64
+	At        string
+	ProjectID string
+	TicketID  string
+	Agent     string
+	Input     int64
+	Cached    int64
+	Output    int64
 }
 
 type Webhook struct {

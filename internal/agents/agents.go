@@ -190,6 +190,9 @@ type Starter struct {
 	exitsMu  sync.Mutex
 	own      map[int64]bool  // the runs whose process this daemon waits for
 	exits    map[int64]error // how processes ended, by run
+	metersMu sync.Mutex
+	meters   map[int64]meter // of the runs that are at work; nil for one that can't be counted
+	cleaned  time.Time       // when old usage was last deleted; only the loop of Start uses it
 
 	stopping chan struct{}
 	stopped  chan struct{}
@@ -222,7 +225,7 @@ func check(ctx context.Context) error {
 
 // NewStarter builds a Starter. Nothing is started before Start.
 func NewStarter(store *storage.Store, opts Options) *Starter {
-	return &Starter{store: store, opts: opts, queue: make(chan job, maxWaiting), began: map[string]time.Time{}, own: map[int64]bool{}, exits: map[int64]error{}, stopping: make(chan struct{}), stopped: make(chan struct{})}
+	return &Starter{store: store, opts: opts, queue: make(chan job, maxWaiting), began: map[string]time.Time{}, own: map[int64]bool{}, exits: map[int64]error{}, meters: map[int64]meter{}, stopping: make(chan struct{}), stopped: make(chan struct{})}
 }
 
 // Start begins to work until Stop. First it gives up what the last daemon didn't
@@ -362,7 +365,16 @@ func (s *Starter) request(ctx context.Context, cause Cause, r Request, session, 
 			run.Status = string(api.AgentRunFailed)
 		}
 	}
-	return new(service.ToAgentRun(run, false)), nil
+	return s.show(ctx, run)
+}
+
+// show is a run as the API shows it.
+func (s *Starter) show(ctx context.Context, run db.AgentRun) (out *api.AgentRun, err error) {
+	err = s.store.ReadTx(ctx, func(q *storage.Queries) error {
+		out, err = service.ShowAgentRun(ctx, q, run)
+		return err
+	})
+	return out, err
 }
 
 func (s *Starter) do(j job) {

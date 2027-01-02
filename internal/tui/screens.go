@@ -282,7 +282,7 @@ func (m *model) pageLines() []string {
 	}
 	for _, f := range [][2]string{
 		{"Status", m.column(slug).Name}, {"Type", string(t.Type)}, {"Priority", string(t.Priority)}, {"Effort", effort}, {"Source", m.source(t.Source)}, {"Assignee", t.Assignee},
-		{"Labels", strings.Join(t.Labels, ", ")}, {"Refined", refined}, {"Agent", m.agentText(t.Id)}, {"Created", localTime(t.CreatedAt)}, {"Updated", localTime(t.UpdatedAt)},
+		{"Labels", strings.Join(t.Labels, ", ")}, {"Refined", refined}, {"Agent", m.agentText(t.Id)}, {"Tokens", m.tokensText(t.Id)}, {"Created", localTime(t.CreatedAt)}, {"Updated", localTime(t.UpdatedAt)},
 	} {
 		if f[1] != "" {
 			add(plain, fmt.Sprintf("%-9s %s", f[0], strings.Join(strings.Fields(f[1]), " ")))

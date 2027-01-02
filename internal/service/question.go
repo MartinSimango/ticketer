@@ -90,8 +90,12 @@ func waiting(ctx context.Context, q *storage.Queries, projectID, ticketID any, a
 		out.Questions = append(out.Questions, question)
 	}
 	specs, err := q.ListProposedSpecs(ctx, db.ListProposedSpecsParams{ProjectID: projectID, TicketID: ticketID})
+	if err != nil {
+		return nil, err
+	}
+	used, err := ticketTokens(ctx, q, projectID, ticketID, string(api.AgentRefine))
 	for _, r := range specs {
-		out.Specs = append(out.Specs, toSpec(r.Spec, r.Title))
+		out.Specs = append(out.Specs, toSpec(r.Spec, r.Title, used(r.Spec.TicketID)))
 	}
 	return out, err
 }
@@ -250,7 +254,11 @@ func (s *QuestionService) Propose(ctx context.Context, ticket, text string) (*ap
 		if err != nil {
 			return err
 		}
-		out = toSpec(row, t.Title)
+		used, err := ticketTokens(ctx, q, nil, t.Id, string(api.AgentRefine))
+		if err != nil {
+			return err
+		}
+		out = toSpec(row, t.Title, used(t.Id))
 		return events.Record(ctx, q, api.SpecProposed, p.Key, t.Id, api.QuestionEventData{Ticket: t.Id, AskedBy: row.ProposedBy})
 	})
 	if err != nil {
@@ -390,6 +398,6 @@ func toQuestion(r db.Question, title string) (api.Question, error) {
 	}, nil
 }
 
-func toSpec(r db.Spec, title string) api.Spec {
-	return api.Spec{Id: strconv.FormatInt(r.ID, 10), Ticket: r.TicketID, TicketTitle: title, Text: r.Text, ProposedBy: r.ProposedBy, ProposedAt: r.ProposedAt}
+func toSpec(r db.Spec, title string, used api.Tokens) api.Spec {
+	return api.Spec{Id: strconv.FormatInt(r.ID, 10), Ticket: r.TicketID, TicketTitle: title, Text: r.Text, ProposedBy: r.ProposedBy, ProposedAt: r.ProposedAt, Tokens: used}
 }

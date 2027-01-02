@@ -58,6 +58,10 @@ type fixture struct {
 
 func setup(t *testing.T) *fixture {
 	store := testsupport.NewStore(t)
+	// Never the logs of the user's own sessions.
+	home := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
+	t.Setenv("CODEX_HOME", filepath.Join(home, "codex"))
 	f := &fixture{
 		T: t, store: store, tickets: service.NewTicketService(store), sources: service.NewSourceService(store),
 		runs: service.NewAgentService(store), bin: t.TempDir(),
@@ -148,6 +152,7 @@ func TestStarter(t *testing.T) {
 	run := f.try(agents.Request{Ticket: "web-001", Model: "opus", Effort: "high", PermissionMode: "acceptEdits", Worktree: true})
 	assert.NotEmpty(t, run.CreatedAt)
 	run.CreatedAt = ""
+	run.TicketTokens = api.Tokens{} // usage_test.go
 	assert.Equal(t, api.AgentRun{
 		Id: "1", Agent: api.AgentClaude, Command: "claude attach s1", Ticket: "WEB-001", StartedBy: "plugin:x", Purpose: api.AgentWork, Status: api.AgentRunStarted, State: api.AgentWorking, Model: "opus", Effort: "high", Folder: f.code, Session: "s1",
 	}, run)

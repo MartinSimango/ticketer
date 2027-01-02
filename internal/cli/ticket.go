@@ -224,8 +224,16 @@ func (a *app) showTicket(cmd *cobra.Command, args []string) error {
 	return a.details(t.Description,
 		[2]string{"ID", t.Id}, [2]string{"Title", t.Title}, [2]string{"Status", t.Status},
 		[2]string{"Priority", string(t.Priority)}, [2]string{"Effort", effort}, [2]string{"Type", string(t.Type)},
-		[2]string{"Source", t.Source}, [2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")}, [2]string{"Refined", refined}, [2]string{"Agent", agentText(runs)}, [2]string{"Waiting", waitingText(t.Id, waiting)},
+		[2]string{"Source", t.Source}, [2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")}, [2]string{"Refined", refined}, [2]string{"Agent", agentText(runs)}, [2]string{"Tokens", ticketTokens(runs)}, [2]string{"Waiting", waitingText(t.Id, waiting)},
 		[2]string{"Created", localTime(t.CreatedAt)}, [2]string{"Updated", localTime(t.UpdatedAt)})
+}
+
+// ticketTokens says what all agents of a ticket used.
+func ticketTokens(runs []api.AgentRun) string {
+	for _, r := range client.CurrentRuns(runs) { // they are all of one ticket
+		return client.TicketTokensText(r)
+	}
+	return ""
 }
 
 // agentText says which agent was started on a ticket, and how to see it.

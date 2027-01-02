@@ -78,9 +78,20 @@ func (a *app) listAgents(cmd *cobra.Command, _ []string) error {
 	}
 	rows := make([][]string, len(runs))
 	for i, r := range runs {
-		rows[i] = []string{r.Ticket, agentkind.Title(string(r.Agent)), string(r.Purpose), agentState(r), localTime(r.CreatedAt), r.Error}
+		rows[i] = []string{r.Ticket, agentkind.Title(string(r.Agent)), string(r.Purpose), agentState(r), tokensCell(r), localTime(r.CreatedAt), r.Error}
 	}
-	return a.table("agents", []string{"TICKET", "AGENT", "TO", "STATE", "STARTED", "ERROR"}, rows)
+	return a.table("agents", []string{"TICKET", "AGENT", "TO", "STATE", "TOKENS", "STARTED", "ERROR"}, rows)
+}
+
+// tokensCell is what a run used, without what came from a cache.
+func tokensCell(r api.AgentRun) string {
+	switch total := client.Thousands(r.Tokens.Input + r.Tokens.Output); {
+	case r.Tokens.Counted:
+		return total
+	case r.Status == api.AgentRunStarted && !client.AtWork(r):
+		return "not counted"
+	}
+	return ""
 }
 
 // agentState is what an agent does, for people.

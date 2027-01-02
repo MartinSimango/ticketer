@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -118,6 +119,8 @@ type (
 
 	// changed says that something changed in a project, or in any if it is "".
 	changed struct{ project string }
+	// recount says that some time has passed. What an agent uses gives no event.
+	recount struct{}
 	// connection says that changes arrive from now on, or why they don't.
 	connection struct{ err error }
 )
@@ -159,6 +162,10 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 		return m.answered(msg)
 	case changed:
 		if msg.project == "" || msg.project == m.project.Key {
+			return m.reload()
+		}
+	case recount:
+		if m.offline == "" && slices.ContainsFunc(slices.Collect(maps.Values(m.agents)), client.AtWork) {
 			return m.reload()
 		}
 	case connection:

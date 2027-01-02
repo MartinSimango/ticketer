@@ -1,5 +1,6 @@
 import { request, errorMessage } from "@/api/client";
 import type { components } from "@/api/schema.gen";
+import { isAtWork } from "@/lib/agents";
 import { inColumn, placeTicket } from "@/lib/tickets";
 import type { AgentRun, Column, Project, Source, Ticket } from "@/lib/types";
 import { ServerStore } from "./server-store";
@@ -259,6 +260,16 @@ export function forgetProjectStore(key: string) {
 export function refreshShownProjects(key?: string) {
   for (const [ref, store] of stores) {
     if (store.inUse && (!key || ref === key || store.key === key)) {
+      void store.refresh();
+    }
+  }
+}
+
+/** Refreshes the projects that a page shows and where an agent is at work. */
+export function refreshWorkingProjects() {
+  for (const store of stores.values()) {
+    const state = store.getSnapshot();
+    if (store.inUse && state.status === "ready" && state.data.agentRuns.some(isAtWork)) {
       void store.refresh();
     }
   }

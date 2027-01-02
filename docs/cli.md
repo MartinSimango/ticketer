@@ -184,6 +184,19 @@ Stop the agent that is at work on a ticket. What it changed stays, and so do its
 
 Open the session of a ticket's agent in this terminal, to see what it does or to talk to it. Claude can be joined while it is at work. The others can't: wait until they have ended, or stop them first.
 
+### `ticketer usage <project>`
+
+Show how many tokens the agents of a project used this day and month, and for which tickets. TOTAL is new input and output, without what came from a cache. Only agents that Ticketer started are counted. Gemini, Copilot and Cursor don't tell what they use.
+
+| Flag | Description |
+|------|-------------|
+| `--json` | Print JSON, as the API gives it, also for errors. |
+| `--server <address>` | Use the server at this address (default: `$TICKETER_SERVER`, or the local daemon). |
+
+```bash
+ticketer usage WEB
+```
+
 ## Projects
 
 ### `ticketer project list`

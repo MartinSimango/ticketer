@@ -29,6 +29,7 @@ export const groups: { title?: string; pages: Page[] }[] = [
       { file: "sources", title: "Sources", description: "Say where a project’s code is, so that agents know where to work." },
       { file: "refine", title: "Refine Tickets", description: "Let an agent read the code, ask what is unclear and propose a spec." },
       { file: "start-agent", title: "Start an Agent from a Ticket", description: "Move a ticket to In Progress, and a coding agent works on it." },
+      { file: "tokens", title: "Tokens", description: "See how many tokens your agents use, by ticket and project." },
       { file: "questions", title: "Questions", description: "Answer what agents ask about tickets, and approve the specs they propose." },
       { file: "mcp-tools", title: "MCP Tools", description: "The tools that agents get, with their arguments." },
     ],

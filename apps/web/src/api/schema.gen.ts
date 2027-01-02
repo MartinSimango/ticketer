@@ -295,6 +295,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (in any case) or id */
+                project: components["parameters"]["ProjectRef"];
+            };
+            cookie?: never;
+        };
+        /** Show how many tokens the agents of a project used */
+        get: operations["get-project-usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-runs": {
         parameters: {
             query?: never;
@@ -1164,6 +1184,8 @@ export interface components {
              */
             proposed_by: string;
             proposed_at: components["schemas"]["Timestamp"];
+            /** @description What the agents used that were started to refine the ticket */
+            tokens: components["schemas"]["Tokens"];
         };
         SpecApprove: {
             /** @description The id of the spec that the user saw. If the agent has proposed another one since, it is a conflict */
@@ -1234,12 +1256,62 @@ export interface components {
             command: string;
             /** @description Why it wasn't started or ended with an error, or empty */
             error: string;
+            /** @description What this start used so far. A change gives no event, so ask again while the agent is at work */
+            tokens: components["schemas"]["Tokens"];
+            /** @description What all agents that were started on the ticket used */
+            ticket_tokens: components["schemas"]["Tokens"];
             created_at: components["schemas"]["Timestamp"];
             /**
              * @description When it was seen that the agent had ended or couldn't be started, as a timestamp, or empty
              * @example
              */
             ended_at: string;
+        };
+        /** @description What agents used, as they tell it themselves after each step. Only agents that Ticketer started are counted. */
+        Tokens: {
+            /**
+             * Format: int64
+             * @description New input, without what came from a cache
+             * @example 16389
+             */
+            input: number;
+            /**
+             * Format: int64
+             * @description Input that came from a cache. Agents send the whole conversation again with every step
+             * @example 97834
+             */
+            cached: number;
+            /**
+             * Format: int64
+             * @description Output, with what the model thought
+             * @example 802
+             */
+            output: number;
+            /** @description Whether all of it is known. If not, more was used than this says. Some agents don't tell, and none does before its first step is over */
+            counted: boolean;
+        };
+        UsageWindow: {
+            /**
+             * @description This day or month, by the calendar of the daemon's computer
+             * @enum {string}
+             */
+            window: "day" | "month";
+            since: components["schemas"]["Timestamp"];
+            tokens: components["schemas"]["Tokens"];
+        };
+        TicketUsage: {
+            /**
+             * @description The ticket's id. It may have been deleted since
+             * @example WEB-001
+             */
+            ticket: string;
+            agent: components["schemas"]["AgentKind"];
+            tokens: components["schemas"]["Tokens"];
+        };
+        ProjectUsage: {
+            windows: components["schemas"]["UsageWindow"][];
+            /** @description What each ticket used this month, by agent, the most first */
+            tickets: components["schemas"]["TicketUsage"][];
         };
         /**
          * @description What an agent does, as far as Ticketer can tell. It is looked at every few seconds.
@@ -2500,6 +2572,31 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "get-project-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (in any case) or id */
+                project: components["parameters"]["ProjectRef"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tokens this day and month, and by ticket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectUsage"];
+                };
+            };
+            404: components["responses"]["NotFound"];
             default: components["responses"]["Error"];
         };
     };

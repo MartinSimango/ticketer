@@ -39,8 +39,12 @@ func (s *AgentService) List(ctx context.Context, project, ticket string, active 
 			ticket = t.Id
 		}
 		rows, err := q.ListLastAgentRuns(ctx, db.ListLastAgentRunsParams{ProjectID: projectID, TicketID: optional(ticket)})
+		if err != nil {
+			return err
+		}
+		used, err := ticketTokens(ctx, q, projectID, optional(ticket), nil)
 		for _, row := range rows {
-			run := ToAgentRun(row.AgentRun, row.Asks)
+			run := toAgentRun(row.AgentRun, row.Asks, used(row.AgentRun.TicketID))
 			if !active || slices.Contains([]api.AgentState{api.AgentStarting, api.AgentWorking, api.AgentWaiting}, run.State) {
 				out = append(out, run)
 			}
@@ -50,10 +54,20 @@ func (s *AgentService) List(ctx context.Context, project, ticket string, active 
 	return out, err
 }
 
-// ToAgentRun is a stored run as the API shows it. asks says that there is
+// ShowAgentRun is a stored run as the API shows it, without what waits for the
+// user.
+func ShowAgentRun(ctx context.Context, q *storage.Queries, r db.AgentRun) (*api.AgentRun, error) {
+	used, err := ticketTokens(ctx, q, nil, r.TicketID, nil)
+	if err != nil {
+		return nil, err
+	}
+	return new(toAgentRun(r, false, used(r.TicketID))), nil
+}
+
+// toAgentRun is a stored run as the API shows it. asks says that there is
 // something about the ticket that waits for the user since the run started. An
 // agent that asks ends its turn, so that isn't known from the agent itself.
-func ToAgentRun(r db.AgentRun, asks bool) api.AgentRun {
+func toAgentRun(r db.AgentRun, asks bool, ofTicket api.Tokens) api.AgentRun {
 	state := api.AgentState(r.State)
 	if asks && r.EndedAt != "" && (state == api.AgentFinished || state == api.AgentUnknown) {
 		state = api.AgentWaiting
@@ -61,6 +75,7 @@ func ToAgentRun(r db.AgentRun, asks bool) api.AgentRun {
 	return api.AgentRun{
 		Id: strconv.FormatInt(r.ID, 10), Ticket: r.TicketID, Agent: api.AgentKind(r.Agent), Command: openCommand(r), StartedBy: r.StartedBy, Purpose: api.AgentPurpose(r.Purpose), Status: api.AgentRunStatus(r.Status), State: state, EndedAt: r.EndedAt,
 		Model: r.Model, Effort: r.Effort, Folder: r.Folder, Session: r.Session, Error: r.Error, CreatedAt: r.CreatedAt,
+		Tokens: api.Tokens{Input: r.Input, Cached: r.Cached, Output: r.Output, Counted: r.Counted != 0}, TicketTokens: ofTicket,
 	}
 }
 

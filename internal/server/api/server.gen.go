@@ -125,6 +125,12 @@ const (
 	Task  TicketType = "task"
 )
 
+// Defines values for UsageWindowWindow.
+const (
+	UsageDay   UsageWindowWindow = "day"
+	UsageMonth UsageWindowWindow = "month"
+)
+
 // Defines values for WebhookDeliveryReason.
 const (
 	DeliveryForEvent WebhookDeliveryReason = "event"
@@ -245,6 +251,12 @@ type AgentRun struct {
 	// Status Whether it could be started. What the agent does after that is its state
 	Status AgentRunStatus `json:"status"`
 	Ticket string         `json:"ticket"`
+
+	// TicketTokens What all agents that were started on the ticket used
+	TicketTokens Tokens `json:"ticket_tokens"`
+
+	// Tokens What this start used so far. A change gives no event, so ask again while the agent is at work
+	Tokens Tokens `json:"tokens"`
 }
 
 // AgentRunStatus Whether it could be started. What the agent does after that is its state
@@ -738,6 +750,13 @@ type ProjectUpdatedData struct {
 	Project  Project         `json:"project"`
 }
 
+// ProjectUsage defines model for ProjectUsage.
+type ProjectUsage struct {
+	// Tickets What each ticket used this month, by agent, the most first
+	Tickets []TicketUsage `json:"tickets"`
+	Windows []UsageWindow `json:"windows"`
+}
+
 // Question defines model for Question.
 type Question struct {
 	// Answer Empty until it is answered
@@ -885,6 +904,9 @@ type Spec struct {
 	Text        string `json:"text"`
 	Ticket      string `json:"ticket"`
 	TicketTitle string `json:"ticket_title"`
+
+	// Tokens What the agents used that were started to refine the ticket
+	Tokens Tokens `json:"tokens"`
 }
 
 // SpecApprove defines model for SpecApprove.
@@ -1041,8 +1063,50 @@ type TicketUpdatedData struct {
 	Ticket   Ticket         `json:"ticket"`
 }
 
+// TicketUsage defines model for TicketUsage.
+type TicketUsage struct {
+	// Agent The coding agent
+	Agent AgentKind `json:"agent"`
+
+	// Ticket The ticket's id. It may have been deleted since
+	Ticket string `json:"ticket"`
+
+	// Tokens What agents used, as they tell it themselves after each step. Only agents that Ticketer started are counted.
+	Tokens Tokens `json:"tokens"`
+}
+
 // Timestamp UTC, with milliseconds
 type Timestamp = string
+
+// Tokens What agents used, as they tell it themselves after each step. Only agents that Ticketer started are counted.
+type Tokens struct {
+	// Cached Input that came from a cache. Agents send the whole conversation again with every step
+	Cached int64 `json:"cached"`
+
+	// Counted Whether all of it is known. If not, more was used than this says. Some agents don't tell, and none does before its first step is over
+	Counted bool `json:"counted"`
+
+	// Input New input, without what came from a cache
+	Input int64 `json:"input"`
+
+	// Output Output, with what the model thought
+	Output int64 `json:"output"`
+}
+
+// UsageWindow defines model for UsageWindow.
+type UsageWindow struct {
+	// Since UTC, with milliseconds
+	Since Timestamp `json:"since"`
+
+	// Tokens What agents used, as they tell it themselves after each step. Only agents that Ticketer started are counted.
+	Tokens Tokens `json:"tokens"`
+
+	// Window This day or month, by the calendar of the daemon's computer
+	Window UsageWindowWindow `json:"window"`
+}
+
+// UsageWindowWindow This day or month, by the calendar of the daemon's computer
+type UsageWindowWindow string
 
 // Waiting defines model for Waiting.
 type Waiting struct {
@@ -1774,6 +1838,9 @@ type ServerInterface interface {
 	// Change the given fields of a source
 	// (PATCH /api/v1/projects/{project}/sources/{source})
 	UpdateSource(w http.ResponseWriter, r *http.Request, project ProjectRef, source SourceSlug)
+	// Show how many tokens the agents of a project used
+	// (GET /api/v1/projects/{project}/usage)
+	GetProjectUsage(w http.ResponseWriter, r *http.Request, project ProjectRef)
 	// List what agents wait for
 	// (GET /api/v1/questions)
 	ListQuestions(w http.ResponseWriter, r *http.Request, params ListQuestionsParams)
@@ -2785,6 +2852,31 @@ func (siw *ServerInterfaceWrapper) UpdateSource(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetProjectUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectUsage(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListQuestions operation middleware
 func (siw *ServerInterfaceWrapper) ListQuestions(w http.ResponseWriter, r *http.Request) {
 
@@ -3506,6 +3598,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/projects/{project}/sources", wrapper.CreateSource)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/projects/{project}/sources/{source}", wrapper.DeleteSource)
 	m.HandleFunc("PATCH "+options.BaseURL+"/api/v1/projects/{project}/sources/{source}", wrapper.UpdateSource)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/projects/{project}/usage", wrapper.GetProjectUsage)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/questions", wrapper.ListQuestions)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/scripts/run", wrapper.RunScript)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/settings", wrapper.GetSettings)

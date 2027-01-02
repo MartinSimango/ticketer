@@ -3,6 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { card, expect, test, type TestProject } from "./support/fixtures";
 
+const tokens = { input: 16389, cached: 97834, output: 802, counted: true };
+
 const isDark = (page: Page) =>
   page.evaluate(() => document.documentElement.classList.contains("dark"));
 
@@ -76,7 +78,7 @@ async function withAgent(page: Page, run: object) {
     const { id } = (await (await page.request.get("/api/v1/tickets?q=urgent+one")).json())
       .find((t: { id: string }) => page.url().endsWith(`/${t.id.replace(/-\d+$/, "")}`));
     await route.fulfill({
-      json: [{ ticket: id, agent: "claude", model: "opus", effort: "high", created_at: "2026-05-01T10:00:00.000Z", ended_at: "", ...run }],
+      json: [{ ticket: id, agent: "claude", model: "opus", effort: "high", created_at: "2026-05-01T10:00:00.000Z", ended_at: "", tokens, ticket_tokens: tokens, ...run }],
     });
   });
   await page.reload();

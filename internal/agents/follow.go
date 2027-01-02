@@ -70,8 +70,16 @@ func (s *Starter) follow(ctx context.Context) {
 		slog.Error("can't look at the agents", "error", err)
 		return
 	}
+	if time.Since(s.cleaned) > 24*time.Hour {
+		s.cleaned = time.Now()
+		if err := s.deleteOldUsage(ctx); err != nil {
+			slog.Error("can't delete old token counts", "error", err)
+		}
+	}
+	s.forgetMeters(runs)
 	var ofClaude []db.AgentRun
 	for _, run := range runs {
+		s.measure(ctx, run, false)
 		if run.Agent == agentkind.Claude {
 			ofClaude = append(ofClaude, run)
 		} else if err := s.look(ctx, run); err != nil {
@@ -205,6 +213,7 @@ func (s *Starter) change(ctx context.Context, run db.AgentRun, state api.AgentSt
 func (s *Starter) save(ctx context.Context, run db.AgentRun, state api.AgentState, ended bool, message string) error {
 	typ, at := api.AgentChanged, ""
 	if ended {
+		s.measure(ctx, run, true) // nobody looks at it again
 		typ, at = api.AgentEnded, storage.Now()
 	}
 	return s.store.Tx(ctx, func(q *storage.Queries) error {
@@ -270,7 +279,7 @@ func (s *Starter) StopAgent(ctx context.Context, id string) (*api.AgentRun, erro
 	if run, err = get(); err != nil {
 		return nil, err
 	}
-	return new(service.ToAgentRun(run, false)), nil
+	return s.show(ctx, run)
 }
 
 func (s *Starter) stopClaude(ctx context.Context, session string) error {

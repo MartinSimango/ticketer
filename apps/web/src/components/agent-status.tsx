@@ -2,7 +2,7 @@ import * as React from "react";
 import { Bot, Loader } from "lucide-react";
 import { errorMessage } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { isAtWork } from "@/lib/agents";
+import { hasTokens, isAtWork, tokensText } from "@/lib/agents";
 import type { AgentRun } from "@/lib/types";
 
 const titles: Record<AgentRun["agent"], string> = {
@@ -60,6 +60,25 @@ function outcome(run: AgentRun): string {
   }
 }
 
+/** What the agent used, and all agents of the ticket if there were others. */
+function UsedTokens({ run }: { run: AgentRun }) {
+  const own = run.tokens;
+  const all = run.ticket_tokens;
+  const hadOthers =
+    hasTokens(all) && (all.input !== own.input || all.output !== own.output || all.cached !== own.cached);
+  return (
+    <>
+      {hasTokens(own) && <p className="text-muted-foreground">It used {tokensText(own)}.</p>}
+      {run.status === "started" && !own.counted && !isAtWork(run) && (
+        <p className="text-muted-foreground">Its tokens weren’t counted.</p>
+      )}
+      {hadOthers && (
+        <p className="text-muted-foreground">All agents on this ticket used {tokensText(all)}.</p>
+      )}
+    </>
+  );
+}
+
 /** Says which agent was started on a ticket and how to see it, or why none was. */
 export function AgentStatus({
   run,
@@ -107,6 +126,7 @@ export function AgentStatus({
             )
           )}
         </p>
+        <UsedTokens run={run} />
       </div>
     );
   }
@@ -123,6 +143,7 @@ export function AgentStatus({
             {how.length > 0 && ` with ${how.join(", ")}`}, {when}. {outcome(run)}
           </p>
           {run.error && <p className="wrap-anywhere">{run.error}</p>}
+          <UsedTokens run={run} />
           {run.command && (
             <p className="text-muted-foreground wrap-anywhere">
               {/* Only Claude lets somebody join while it works. */}

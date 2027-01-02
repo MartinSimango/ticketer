@@ -218,6 +218,12 @@ func (c *Client) ListAgentRuns(ctx context.Context, params api.ListAgentRunsPara
 	return decode[[]api.AgentRun](c, res, err)
 }
 
+// ProjectUsage returns how many tokens the agents of a project used.
+func (c *Client) ProjectUsage(ctx context.Context, project string) (api.ProjectUsage, error) {
+	res, err := c.gen.GetProjectUsage(ctx, project)
+	return decode[api.ProjectUsage](c, res, err)
+}
+
 // StopAgentRun stops an agent.
 func (c *Client) StopAgentRun(ctx context.Context, id string) (api.AgentRun, error) {
 	res, err := c.gen.StopAgentRun(ctx, id)

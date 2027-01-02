@@ -28,7 +28,7 @@ import (
 const otherAgent = `#!/bin/sh
 d=$(dirname "$0")
 [ "$1" = --version ] && { cat "$d/version" 2>/dev/null || echo "opencode v2.1.0"; exit; }
-[ "$1 $2" = "session export" ] && { [ -f "$d/lost" ] && echo "Session not found" || echo '{}'; exit; }
+[ "$1 $2" = "session export" ] && { [ -f "$d/export-$4" ] && { cat "$d/export-$4"; exit; }; [ -f "$d/lost" ] && echo "Session not found" || echo '{}'; exit; }
 [ "$1" = create-chat ] && { echo chat1; exit; }
 n=$(( $(cat "$d/count" 2>/dev/null || echo 0) + 1 ))
 echo $n > "$d/count"

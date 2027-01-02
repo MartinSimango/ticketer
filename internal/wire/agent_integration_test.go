@@ -31,6 +31,7 @@ func TestStartAgent_InTheDaemon(t *testing.T) {
 	port := l.Addr().(*net.TCPAddr).Port
 	require.NoError(t, l.Close())
 	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "config")) // not the user's own sessions
 	called := filepath.Join(dir, "called")
 	claude := filepath.Join(dir, "claude")
 	require.NoError(t, os.WriteFile(claude, []byte(`#!/bin/sh

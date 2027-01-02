@@ -22,7 +22,10 @@ func Run(ctx context.Context, c *client.Client) error {
 	// Bubble Tea handles SIGINT and SIGTERM itself, but not these.
 	ctx, cancel := signal.NotifyContext(ctx, syscall.SIGHUP, syscall.SIGQUIT)
 	defer cancel()
-	return run(ctx, newModel(ctx, c), func(send func(tea.Msg)) { watch(ctx, c.StreamEvents, send) })
+	return run(ctx, newModel(ctx, c), func(send func(tea.Msg)) {
+		go tick(ctx, send)
+		watch(ctx, c.StreamEvents, send)
+	})
 }
 
 // run runs model, and next to it follow, which sends it messages.

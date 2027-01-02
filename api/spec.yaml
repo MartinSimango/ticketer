@@ -532,6 +532,25 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v1/projects/{project}/usage:
+    parameters:
+      - $ref: "#/components/parameters/ProjectRef"
+    get:
+      operationId: get-project-usage
+      tags: [agents]
+      summary: Show how many tokens the agents of a project used
+      responses:
+        "200":
+          description: The tokens this day and month, and by ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectUsage"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
   /api/v1/agent-runs:
     get:
       operationId: list-agent-runs
@@ -2012,7 +2031,7 @@ components:
 
     Spec:
       type: object
-      required: [id, ticket, ticket_title, text, proposed_by, proposed_at]
+      required: [id, ticket, ticket_title, text, proposed_by, proposed_at, tokens]
       properties:
         id:
           type: string
@@ -2031,6 +2050,10 @@ components:
           example: mcp
         proposed_at:
           $ref: "#/components/schemas/Timestamp"
+        tokens:
+          description: What the agents used that were started to refine the ticket
+          allOf:
+            - $ref: "#/components/schemas/Tokens"
 
     SpecApprove:
       type: object
@@ -2076,7 +2099,7 @@ components:
 
     AgentRun:
       type: object
-      required: [id, ticket, started_by, agent, purpose, status, state, model, effort, folder, session, command, error, created_at, ended_at]
+      required: [id, ticket, started_by, agent, purpose, status, state, model, effort, folder, session, command, error, tokens, ticket_tokens, created_at, ended_at]
       properties:
         id:
           type: string
@@ -2122,12 +2145,87 @@ components:
         error:
           type: string
           description: Why it wasn't started or ended with an error, or empty
+        tokens:
+          description: What this start used so far. A change gives no event, so ask again while the agent is at work
+          allOf:
+            - $ref: "#/components/schemas/Tokens"
+        ticket_tokens:
+          description: What all agents that were started on the ticket used
+          allOf:
+            - $ref: "#/components/schemas/Tokens"
         created_at:
           $ref: "#/components/schemas/Timestamp"
         ended_at:
           type: string
           description: When it was seen that the agent had ended or couldn't be started, as a timestamp, or empty
           example: ""
+
+    Tokens:
+      type: object
+      description: >
+        What agents used, as they tell it themselves after each step. Only agents
+        that Ticketer started are counted.
+      required: [input, cached, output, counted]
+      properties:
+        input:
+          type: integer
+          format: int64
+          description: New input, without what came from a cache
+          example: 16389
+        cached:
+          type: integer
+          format: int64
+          description: Input that came from a cache. Agents send the whole conversation again with every step
+          example: 97834
+        output:
+          type: integer
+          format: int64
+          description: Output, with what the model thought
+          example: 802
+        counted:
+          type: boolean
+          description: Whether all of it is known. If not, more was used than this says. Some agents don't tell, and none does before its first step is over
+
+    UsageWindow:
+      type: object
+      required: [window, since, tokens]
+      properties:
+        window:
+          type: string
+          enum: [day, month]
+          x-enum-varnames: [UsageDay, UsageMonth]
+          description: This day or month, by the calendar of the daemon's computer
+        since:
+          $ref: "#/components/schemas/Timestamp"
+        tokens:
+          $ref: "#/components/schemas/Tokens"
+
+    TicketUsage:
+      type: object
+      required: [ticket, agent, tokens]
+      properties:
+        ticket:
+          type: string
+          description: The ticket's id. It may have been deleted since
+          example: WEB-001
+        agent:
+          $ref: "#/components/schemas/AgentKind"
+        tokens:
+          $ref: "#/components/schemas/Tokens"
+
+    ProjectUsage:
+      type: object
+      required: [windows, tickets]
+      properties:
+        windows:
+          type: array
+          items:
+            $ref: "#/components/schemas/UsageWindow"
+        tickets:
+          type: array
+          description: What each ticket used this month, by agent, the most first
+          items:
+            $ref: "#/components/schemas/TicketUsage"
 
     AgentState:
       type: string

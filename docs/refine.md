@@ -57,6 +57,8 @@ A ticket whose spec you approved is marked as **refined**. To refine it once mor
 so: `ticketer ticket refine` asks first, or takes `--again`. The action `refine.start` refuses it
 without `again = true`.
 
+When the spec comes, you also see how many [tokens](tokens.md) it took.
+
 To talk it through instead, open the agent's session with `ticketer ticket refine WEB-001 --discuss`.
 
 ## Refine new tickets by themselves

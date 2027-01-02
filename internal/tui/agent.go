@@ -51,6 +51,15 @@ func (m *model) agentText(ticket string) string {
 	return did + ", " + string(r.State)
 }
 
+// tokensText is what all agents of the ticket used.
+func (m *model) tokensText(ticket string) string {
+	r, ok := m.agents[ticket]
+	if !ok {
+		return ""
+	}
+	return client.TicketTokensText(r)
+}
+
 // stopAgent asks whether to stop the agent of a ticket.
 func (m *model) stopAgent(t api.Ticket) tea.Cmd {
 	r, ok := m.agents[t.Id]
