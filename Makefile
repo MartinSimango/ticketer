@@ -34,8 +34,8 @@ install: build
 build-go: vet
 	go build -ldflags "-X 'main.Version=$(VERSION)'" -o ticketer ./cmd/ticketer
 
-# The desktop app and its DMG, in src-tauri/target/release/bundle, with
-# ./ticketer inside. Also needs Rust. On Linux it is a .deb and a .rpm.
+# The desktop app, which isn't released for now. It and its DMG go to
+# src-tauri/target/release/bundle, with ./ticketer inside. Also needs Rust. On Linux it is a .deb and a .rpm.
 # To try the app next to an installed one, build it under another name:
 #   make app TAURI_FLAGS="--config tauri.test.conf.json"
 app: build
@@ -66,16 +66,13 @@ lint-spec:
 # that release-plan gives. Here they do the same and publish nothing. The files
 # go to ./dist.
 
-.PHONY: version release-plan release-dry-run release-binaries release-app release-checksums release-check
+.PHONY: version release-plan release-dry-run release-binaries release-checksums release-check
 
-# All that this computer can build; the workflow also checks it. Needs Go, Node, pnpm and Rust with all of the
-# targets in release/licenses.mjs. The app's flags come from TAURI_FLAGS.
-# To keep the DMG's app apart from an installed one, build it as "Ticketer Test":
-#   make release-dry-run TAURI_FLAGS="--config tauri.test.conf.json"
+# Builds and checks all files. Needs Go, Node and pnpm.
 release-dry-run:
 	$(MAKE) release-binaries
-	$(MAKE) release-app
 	$(MAKE) release-checksums
+	$(MAKE) release-check
 
 version:
 	@echo $(VERSION)
@@ -90,16 +87,10 @@ release-plan:
 release-binaries: web
 	release/binaries.sh $(VERSION)
 
-# The app for this kind of computer, with the programs of release-binaries, and
-# the licences. On a Mac one DMG for Apple silicon and Intel.
-release-app:
-	release/app.sh $(VERSION) $(TAURI_FLAGS)
-
 release-checksums:
 	cd dist && rm -f checksums.txt && shasum -a 256 $$(ls | grep -vx notes.md) > checksums.txt
 
-# Needs the apps of every system in ./dist, so only the workflow can run it. Tries
-# what this computer can run, without Go and Node on the PATH.
+# Tries the program that this computer can run, without Go and Node on the PATH.
 release-check:
 	release/check.sh $(VERSION)
 

@@ -42,13 +42,13 @@ with `TICKETER_DB`, use that file for `old`, and its name in `copy`.
 Either download it, or build it. Both set `from`, the new app, and `setup`, the
 program in it, for the next steps.
 
-**Download** the latest release into an empty folder. `shasum` must say
+**Download** version 0.16.0, the last one with an app, into an empty folder. `shasum` must say
 `Ticketer.dmg: OK`. `hdiutil` opens the disk image, without a window. macOS 27 says
 that it is deprecated, but it works:
 
 ```bash
-curl -fLO https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer.dmg
-curl -fLO https://github.com/MartinSimango/ticketer/releases/latest/download/checksums.txt
+curl -fLO https://github.com/MartinSimango/ticketer/releases/download/v0.16.0/Ticketer.dmg
+curl -fLO https://github.com/MartinSimango/ticketer/releases/download/v0.16.0/checksums.txt
 shasum -a 256 --ignore-missing -c checksums.txt
 hdiutil attach -nobrowse Ticketer.dmg
 from=/Volumes/Ticketer/Ticketer.app
@@ -57,7 +57,7 @@ setup="$from/Contents/MacOS/ticketer"
 ```
 
 If you download it with a browser instead, macOS refuses to open the app in step 6.
-[Installation](installation.md#macos) says how to allow it.
+Choose **Done**, then click **Open Anyway** in System Settings → **Privacy & Security**.
 
 **Or build** it, with Go 1.27, Node 24, pnpm and Rust 1.90 or later. Clone into a
 **new** folder:

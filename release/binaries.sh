@@ -6,12 +6,12 @@ set -euo pipefail
 version=$1
 cd "$(dirname "$0")/.."
 
-rm -f dist/*.tar.gz dist/*.zip dist/*.dmg dist/*.exe dist/*.deb dist/*.rpm dist/spec.yaml dist/checksums.txt
+rm -f dist/*.tar.gz dist/*.zip dist/spec.yaml dist/checksums.txt
 mkdir -p dist
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# One for all files, so it also has what is only in the desktop app.
+# One for all platforms.
 node release/licenses.mjs > "$tmp/THIRD_PARTY_LICENSES.txt"
 cp LICENSE "$tmp/LICENSE"
 

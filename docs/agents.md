@@ -113,9 +113,8 @@ Put this in `~/.cursor/mcp.json`:
 
 Claude Desktop and many others take the same JSON as Cursor, in a file of their own.
 
-- **The path** is what `command -v ticketer` prints, or
-  `/Applications/Ticketer.app/Contents/MacOS/ticketer` for the Mac app. On Windows it is
-  `C:\\Users\\you\\AppData\\Local\\Ticketer\\ticketer.exe`, with double backslashes in JSON.
+- **The path** is what `command -v ticketer` prints. On
+  Windows `where.exe ticketer` prints it; write it with double backslashes in JSON.
   Programs with a window often don't know your PATH, so give the whole path.
 - **The name** should be `ticketer`, because it is part of the tools' names.
 - **The daemon** doesn't have to run. `ticketer mcp` speaks MCP over stdio, passes

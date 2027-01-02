@@ -2,78 +2,37 @@
 
 Ticketer runs on macOS, Windows and Linux. It is one program with everything in it, also the web UI.
 
-## macOS
-
-<div class="app">
-  <img src="https://martinsimango.github.io/ticketer/logo.svg" width="56" height="56" alt="">
-  <p><strong>Ticketer for macOS</strong><br>Requires macOS 13 or later</p>
-  <a class="download" href="https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer.dmg">Download</a>
-</div>
-
-macOS blocks the app the first time, because Apple hasn't checked it. Choose **Done**, then
-click **Open Anyway** in System Settings → **Privacy & Security**.
-
-For the `ticketer` command, choose **Ticketer → Install “ticketer” Command in PATH** in the
-app.
-
-## Windows
-
-<div class="app">
-  <img src="https://martinsimango.github.io/ticketer/logo.svg" width="56" height="56" alt="">
-  <p><strong>Ticketer for Windows</strong><br>Requires 64-bit Windows 10 or 11</p>
-  <a class="download" href="https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer-setup.exe">Download</a>
-</div>
-
-Windows warns about the installer, because it isn't signed. Choose **More info → Run anyway**.
-It also installs the `ticketer` command, for new terminals.
-
-## Linux
-
-<div class="app">
-  <img src="https://martinsimango.github.io/ticketer/logo.svg" width="56" height="56" alt="">
-  <p><strong>Ticketer for Linux</strong><br>For Ubuntu, Debian, Fedora and openSUSE</p>
-  <a class="download" href="https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-amd64.deb">.deb</a>
-  <a class="download" href="https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-x86_64.rpm">.rpm</a>
-</div>
-
-The `.deb` is for Ubuntu 22.04, Debian 12 or later, the `.rpm` for Fedora and openSUSE. For
-ARM processors, take this [.deb](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-arm64.deb)
-or [.rpm](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-linux-aarch64.rpm).
-Each also installs the `ticketer` command.
-
-## Linux (CLI only)
+## macOS and Linux
 
 ```bash
 curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
 ```
 
-For a computer without a desktop, or if you don't want the app. You get the `ticketer` command, which has the
-[daemon](daemon.md), the [web UI](web-ui.md) and the [board in the terminal](terminal-ui.md)
-in it. It runs on x86_64 and ARM.
+You get the `ticketer` command, which has the [daemon](daemon.md), the [web UI](web-ui.md) and
+the [board in the terminal](terminal-ui.md) in it. It runs on Apple silicon, Intel and ARM.
 
 The script puts the latest release in `~/.ticketer/bin`, without root, and adds that to your
 PATH. Open a new terminal, and go on with the [Quick Start](quick-start.md).
 
-## macOS (CLI only)
+## Windows
 
-```bash
-curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
+Download [ticketer-windows-amd64.zip](https://github.com/MartinSimango/ticketer/releases/latest/download/ticketer-windows-amd64.zip),
+for 64-bit Windows 10 or 11, and unpack it in a folder where it can stay. Then run this in that folder, and open a new
+terminal:
+
+```powershell
+.\ticketer.exe link
 ```
 
-The same script and the same command, for Apple silicon and Intel.
-
-## The app and the command together
-
-They share one [daemon](daemon.md) and the same tickets, in `~/.ticketer`, whichever you start first.
-If `ticketer daemon status` shows another folder or no daemon while the app is open, your terminal runs
-an older `ticketer`. `which -a ticketer` lists them all: remove the old one, and open a new terminal.
+It adds the folder to your PATH. Windows can warn about the program, because it isn't signed.
 
 ## Upgrade
 
-Run the script again, or install the new app over the old one. Your tickets stay.
+Run the script again. On Windows, run `ticketer daemon stop` and unpack the new zip over the old
+one. Your tickets stay.
 
-The script also restarts [the daemon](daemon.md) if it runs an older version, which takes a moment. The
-app asks you first. To see both versions, or to restart it yourself:
+The script also restarts [the daemon](daemon.md) if it runs an older version, which takes a moment.
+To see both versions, or to restart it yourself:
 
 ```bash
 ticketer version
@@ -90,6 +49,17 @@ rm -r ~/.ticketer/bin
 ```
 
 If Ticketer [starts at login](daemon.md#start-at-login), run `ticketer daemon uninstall`
-first. Remove the app as any other: with the Trash on a Mac, in Settings → **Apps** on
-Windows, or with your package manager on Linux. Your tickets stay in `~/.ticketer`: delete
+first. Your tickets stay in `~/.ticketer`: delete
 that folder to remove them too.
+
+On Windows, run `ticketer daemon stop` and `ticketer link --remove`, and delete the folder that you
+unpacked.
+
+## If you have the desktop app
+
+There are no new versions of it after 0.16.0. Install the command as above, and then remove the app: it
+has an older `ticketer` inside, and offers to restart the daemon with that one. The command uses the
+same tickets, and `ticketer open` shows the same board in your browser.
+
+If Ticketer [starts at login](daemon.md#start-at-login), run `ticketer daemon install` again, and if
+an agent's settings name the `ticketer` inside the app, [connect it](agents.md) again.

@@ -8,7 +8,7 @@ do what you need.
 
 ![A Ticketer board with tickets in four columns](docs/images/board.webp)
 
-- A web UI, an app for macOS, Windows and Linux, a command line and a board in the terminal
+- A web UI, a command line and a board in the terminal
 - An MCP server for AI agents
 - An HTTP API, live events and webhooks
 - One program, and all of its data in `~/.ticketer`
@@ -34,7 +34,7 @@ something else.
 
 ## Install
 
-The command, on macOS and Linux:
+On macOS and Linux:
 
 ```bash
 curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
@@ -43,12 +43,7 @@ curl -fsSL https://martinsimango.github.io/ticketer/install.sh | bash
 Then open a new terminal. [The script](install.sh) checks the download and puts the program
 in `~/.ticketer/bin`. `bash -s -- --help` instead of `bash` shows its options.
 
-**The app**, with the command inside:
-[macOS](https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer.dmg),
-[Windows](https://github.com/MartinSimango/ticketer/releases/latest/download/Ticketer-setup.exe)
-or [Linux](https://martinsimango.github.io/ticketer/installation#linux). macOS and Windows
-warn about it the first time;
-[here is how to open it](https://martinsimango.github.io/ticketer/installation).
+For Windows there is [a zip](https://martinsimango.github.io/ticketer/installation#windows).
 
 ## Start
 
@@ -73,7 +68,7 @@ Copilot, take one command too. Then write
 
 The daemon owns the tickets. Everything else talks to it, on your own computer only.
 
-![The web UI, desktop app, terminal UI, command line and AI agents talk to the daemon, which keeps the database, runs rules and plugins, and calls webhooks](docs/images/architecture.svg)
+![The web UI, terminal UI, command line and AI agents talk to the daemon, which keeps the database, runs rules and plugins, and calls webhooks](docs/images/architecture.svg)
 
 [How It Works](https://martinsimango.github.io/ticketer/architecture) explains it.
 

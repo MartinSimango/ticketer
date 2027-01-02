@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Checks the files in dist before they are released: that all are there and
 # match their checksums, the architectures, and that every version is the one
-# given. Runs the program for this computer, and on a Mac the one in the DMG,
-# without Go, Node or the settings of this shell. check-linux.sh and
-# check-windows.ps1 install the apps for those.
+# given. Runs the program for this computer, without Go, Node or the settings of
+# this shell.
 set -euo pipefail
 version=$1
 cd "$(dirname "$0")/../dist"
@@ -18,18 +17,15 @@ tmp=$(mktemp -d)
 pid=
 cleanup() {
   if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
-  if [ -d "$tmp/dmg" ]; then hdiutil detach -quiet "$tmp/dmg" || true; fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
 
-expected="Ticketer-setup.exe Ticketer.dmg checksums.txt spec.yaml \
-ticketer-linux-aarch64.rpm ticketer-linux-amd64.deb ticketer-linux-amd64.tar.gz \
-ticketer-linux-arm64.deb ticketer-linux-arm64.tar.gz ticketer-linux-x86_64.rpm \
+expected="checksums.txt spec.yaml ticketer-linux-amd64.tar.gz ticketer-linux-arm64.tar.gz \
 ticketer-macos-amd64.tar.gz ticketer-macos-arm64.tar.gz ticketer-windows-amd64.zip"
 found=$(find . -type f ! -name notes.md | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')
 [ "$found" = "$expected " ] || fail "dist has: $found"
-[ "$(wc -l < checksums.txt)" -eq 12 ] || fail "checksums.txt doesn't have 12 lines"
+[ "$(wc -l < checksums.txt)" -eq 6 ] || fail "checksums.txt doesn't have 6 lines"
 shasum -a 256 -c checksums.txt
 
 grep -qxF "  version: \"$version\"" spec.yaml || fail "spec.yaml has another version than $version"
@@ -37,8 +33,7 @@ grep -qxF "  version: \"$version\"" spec.yaml || fail "spec.yaml has another ver
 # licences <file>: whether it is the one of these programs, and whole.
 licences() {
   local part
-  for part in "In the program ticketer" "modernc.org/sqlite v" "In the web UI, which is inside the program" \
-    "react-dom " "In the desktop app" "tauri " "webkit2gtk " "webview2-com " "In the desktop app, from Rust itself"; do
+  for part in "In the program ticketer" "modernc.org/sqlite v" "In the web UI, which is inside the program" "react-dom "; do
     grep -q "^$part" "$1" || fail "$1 lacks: $part"
   done
   cmp "$1" "$tmp/macos-arm64/THIRD_PARTY_LICENSES.txt" || fail "$1 differs from the one for macos-arm64"
@@ -105,28 +100,4 @@ case $(uname -s)-$(uname -m) in
   *) fail "there is no program for this computer" ;;
 esac
 
-if [ "$(uname -s)" = Darwin ]; then
-  mkdir "$tmp/dmg"
-  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/dmg" Ticketer.dmg
-  apps=("$tmp/dmg"/*.app)
-  app=${apps[0]}
-  [ "${#apps[@]}" -eq 1 ] && [ -d "$app" ] || fail "the DMG doesn't hold one app"
-  [ "$(readlink "$tmp/dmg/Applications")" = /Applications ] || fail "the DMG has no link to Applications"
-  for program in ticketer ticketer-desktop; do
-    archs=$(lipo -archs "$app/Contents/MacOS/$program")
-    case $archs in
-      "x86_64 arm64" | "arm64 x86_64") ;;
-      *) fail "$program in the app is only for $archs" ;;
-    esac
-  done
-  for key in CFBundleShortVersionString CFBundleVersion; do
-    [ "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" = "$version" ] || fail "the app's $key isn't $version"
-  done
-  cmp "$app/Contents/Resources/LICENSE" "$licence"
-  licences "$app/Contents/Resources/THIRD_PARTY_LICENSES.txt"
-  codesign --verify --deep --strict "$app"
-  try "$app/Contents/MacOS/ticketer"
-  hdiutil detach -quiet "$tmp/dmg"
-  rmdir "$tmp/dmg"
-fi
 echo "Ticketer $version is ready to release"

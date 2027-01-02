@@ -1,6 +1,6 @@
 # Ticketer Development Guidelines
 
-Ticketer is a local-first, AI-extensible Kanban ticketing system: agents work on it over MCP, and Lua plugins and automation rules extend it. One Go daemon owns the data; the web UI, CLI, MCP server, TUI and desktop app are its clients. The work is tracked in Ticketer itself, project `TKT`; start from the ticket (`get_ticket`), which lists its scope, dependencies and acceptance criteria.
+Ticketer is a local-first, AI-extensible Kanban ticketing system: agents work on it over MCP, and Lua plugins and automation rules extend it. One Go daemon owns the data; the web UI, CLI, MCP server, TUI and desktop app are its clients. The app isn't released for now; see [Desktop app](#desktop-app). The work is tracked in Ticketer itself, project `TKT`; start from the ticket (`get_ticket`), which lists its scope, dependencies and acceptance criteria.
 
 ## Rules
 
@@ -211,6 +211,7 @@ Every change writes its event in the same transaction, so there is never one wit
 
 ## Desktop app
 
+- **Not released for now:** Ticketer is an MVP, and the app took most of a release's time. Only its source is kept: no workflow builds or checks it, and the docs don't offer it. So run `make check-app` after a change to it, or to what it reads. To release it again, take what the commit of TKT-049 removed: its jobs, `desktop.yaml`, `release/app.sh`, the checks for each system, the licences of Rust packages in `licenses.mjs`, and the notes here on signing.
 - The app finds, starts and explains nothing itself. It runs the `ticketer` inside it with `--json` (`daemon status`, `start`, `restart`, and `link`) and never parses text for people. `daemonJSON` in `internal/cli/daemon.go` and `Status` in `src-tauri/src/cli.rs` are the two ends: add fields, don't change them.
 - What differs per system: `tauri.windows.conf.json` and `tauri.linux.conf.json`, `src/menu.rs` (Mac only), `BROWSER` in `main.rs`, `START` in `flow.rs`, and `mac` in `start/start.js`. `windows/hooks.nsh` is what the Windows installer does: it stops the daemon, moves a `ticketer.exe` that is in use out of the way, and runs `ticketer link`. It never touches `~/.ticketer`. Linux is built on Ubuntu 22.04, so that the app runs on that and later.
 - The window shows the start screen or the daemon's own page, never both. `flow::navigation` keeps it on that one origin; other http and https links open in the browser, the rest nowhere.
@@ -254,7 +255,7 @@ make lint-spec          # spectral
 make test               # unit tests        (//go:build unit)
 make test-integration   # integration tests (//go:build integration)
 make test-install       # install.sh, with stand-ins for what it downloads
-make release-dry-run    # the files of a release that this computer can build, in ./dist; publishes nothing
+make release-dry-run    # builds and checks the files of a release, in ./dist; publishes nothing
 ```
 
 In `apps/web`:
@@ -287,7 +288,7 @@ https://martinsimango.github.io/ticketer/ shows the files in `docs/`. The README
 
 - **A new page** needs a line in `apps/docs/src/nav.ts`, or the build fails.
 - **`cli.md` is generated** from the help of the commands. Change the help in `internal/cli` and run `make generate`; a test fails if they differ, or if a new command has no section in `internal/cli/docs_test.go`. On the site each command opens to show its flags (`fold` in `nav.ts`).
-- **`installation.md` stays short**: one card or command for each system.
+- **`installation.md` stays short**: one command or file for each system.
 - **Links** are those that work on GitHub, such as `lua.md#limits` and `../api/spec.yaml`; `src/links.ts` turns them into links for the site. `check.mjs` fails on a broken one.
 - **The guides** `first-automation.md` and `first-plugin.md` are for people who have never done it. `internal/scripting/luaapi/docs_test.go` runs their code step by step, and that of `lua.md` and `lua-api.md`.
 - **Don't name similar apps**, neither here nor in the README: say what Ticketer does, and when it is the wrong choice (`why.md`).
@@ -297,17 +298,17 @@ https://martinsimango.github.io/ticketer/ shows the files in `docs/`. The README
 
 ## Releases
 
-`.github/workflows/release.yaml` runs after CI has passed for a push to `main`. semantic-release picks the next version from the commits since the last tag: `fix` and `perf` raise the last number, and `feat` the middle one. So does `!` or `BREAKING CHANGE` until 1.0.0, by a rule in `.releaserc.yaml`; without that rule it raises the first. If there is none of these, nothing is released. Versions count from the tag `v0.0.0` on the first commit, as in giglink: never delete it, or the next release is 1.0.0. It builds the commit that CI tested, checks the files on macOS and Linux, and publishes last. Windows is built but not tested, by choice: its job in `ci.yaml` is off, and the lists of runners in `desktop.yaml` and `release.yaml` leave it out.
+`.github/workflows/release.yaml` runs after CI has passed for a push to `main`. semantic-release picks the next version from the commits since the last tag: `fix` and `perf` raise the last number, and `feat` the middle one. So does `!` or `BREAKING CHANGE` until 1.0.0, by a rule in `.releaserc.yaml`; without that rule it raises the first. If there is none of these, nothing is released. Versions count from the tag `v0.0.0` on the first commit, as in giglink: never delete it, or the next release is 1.0.0. It builds the commit that CI tested, tries the program on macOS and Linux, and publishes last. Windows is built but not tested, by choice: its job in `ci.yaml` is off, and the list of runners in `release.yaml` leaves it out.
 
 - **One version.** `VERSION` in the Makefile goes into the program, `/health`, the app and the spec: `1.2.3`, without a `v`. No file has it, so a release changes no source, needs no commit, and can't start another. The release notes on GitHub are the changelog.
 - **`info.version`** in `api/spec.yaml` stays `0.0.0`. `api.Versioned` fills it in for `/openapi.yaml` and for the `spec.yaml` of a release.
 - **The names of the files** are part of `install.sh`, README, `docs/installation.md`, `docs/migrate.md` and links to `releases/latest/download/`: don't change them. A new one also goes in `release/check.sh`, `publish.sh` and `plan.mjs`.
 - **Ticketer's licence** is MIT, in `LICENSE`. `release/check.sh` checks that every download has it.
-- **Licences of others:** `release/licenses.mjs` makes `THIRD_PARTY_LICENSES.txt`, for the archives and the app, from what is linked in. It stops a release if something has no licence file or a licence that isn't on its list. Read the licence, then add an exception with its reason, or don't use the package.
-- **Try it** on GitHub: run the workflow by hand, or push a branch `release-dry-run/<name>`. Neither publishes. Each app is built on its own system (`release/app.sh`), then installed and opened there (`check.sh`, `check-linux.sh`; `check-windows.ps1` is there but not run), with pictures in the artifacts `screenshots-...`. `make release-dry-run` builds what this computer can. `make -s release-plan` prints the next version.
+- **Licences of others:** `release/licenses.mjs` makes `THIRD_PARTY_LICENSES.txt`, for the archives, from what is linked in. It stops a release if something has no licence file or a licence that isn't on its list. Read the licence, then add it with a reason, or don't use the package.
+- **Try it** on GitHub: run the workflow by hand, or push a branch `release-dry-run/<name>`. Neither publishes. `make release-dry-run` does the same here, and tries the program for this computer. `make -s release-plan` prints the next version.
 - **If a release fails,** there is no tag, at most a draft. Run the failed jobs again, or push the fix: the next release gets the same version and removes the draft.
 - **In the workflow:** only the job `publish` may write, and it runs nothing but `release/publish.sh`. Pin actions to a commit, and pass values to scripts as environment variables, never with `${{ }}` inside `run`. Use no caches.
-- **Signing:** the app is signed ad hoc, so macOS warns about it. To change that, with a paid Apple developer account, Tauri reads `APPLE_CERTIFICATE` (a Developer ID Application certificate, as base64 of its .p12), `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY`, and for notarisation `APPLE_ID`, `APPLE_PASSWORD` (an app-specific one) and `APPLE_TEAM_ID`. Make them secrets of the job `app` only, remove `signingIdentity` from `tauri.conf.json`, and correct what `docs/installation.md` and README say about the first start.
+- **Signing:** no program has the signature of a developer. That doesn't stop the install script, but macOS and Windows can warn about what a browser downloaded.
 
 ## Commits
 

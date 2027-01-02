@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 560" width="920" height="560" role="img" aria-labelledby="title desc">
   <title id="title">How Ticketer fits together</title>
-  <desc id="desc">The web UI, the desktop app, the terminal UI, the command line and AI agents all talk to one daemon on this computer. The daemon keeps the tickets in a SQLite file, runs rules and plugins, and calls webhooks.</desc>
+  <desc id="desc">The web UI, the terminal UI, the command line and AI agents all talk to one daemon on this computer. The daemon keeps the tickets in a SQLite file, runs rules and plugins, and calls webhooks.</desc>
   <style>
     svg { --bg: #ffffff; --card: #fafafa; --edge: #d4d4d4; --ink: #262626; --soft: #525252; --line: #737373; --main: #2563eb; --part: #1d4ed8; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
     @media (prefers-color-scheme: dark) {
@@ -35,15 +35,12 @@
   <rect class="box" x="20" y="56" width="212" height="84" rx="12"/>
   <text x="36" y="92" class="title">Web UI</text>
   <text x="36" y="117" class="soft">in your browser</text>
-  <rect class="box" x="20" y="156" width="212" height="84" rx="12"/>
-  <text x="36" y="192" class="title">Desktop app</text>
-  <text x="36" y="217" class="soft">a window for the web UI</text>
-  <rect class="box" x="20" y="256" width="212" height="84" rx="12"/>
-  <text x="36" y="292" class="title">Terminal UI</text>
-  <text x="36" y="317" class="mono">ticketer tui</text>
-  <rect class="box" x="20" y="356" width="212" height="84" rx="12"/>
-  <text x="36" y="392" class="title">Command line</text>
-  <text x="36" y="417" class="mono">ticketer ticket list</text>
+  <rect class="box" x="20" y="189" width="212" height="84" rx="12"/>
+  <text x="36" y="225" class="title">Terminal UI</text>
+  <text x="36" y="250" class="mono">ticketer tui</text>
+  <rect class="box" x="20" y="323" width="212" height="84" rx="12"/>
+  <text x="36" y="359" class="title">Command line</text>
+  <text x="36" y="384" class="mono">ticketer ticket list</text>
   <rect class="box" x="20" y="456" width="212" height="84" rx="12"/>
   <text x="36" y="492" class="title">AI agent</text>
   <text x="36" y="517" class="soft">such as Claude Code</text>
@@ -62,13 +59,10 @@
   <text x="570" y="512" text-anchor="middle" class="small light">computer can reach it</text>
   <path class="line" d="M246 98H472" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
   <text x="357" y="86" text-anchor="middle" class="label">page, HTTP API, live events</text>
-  <path class="line" d="M246 198H472" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-  <text x="357" y="186" text-anchor="middle" class="label">same as the browser</text>
-  <text x="357" y="223" text-anchor="middle" class="small">and can start it</text>
-  <path class="line" d="M246 298H472" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-  <text x="357" y="286" text-anchor="middle" class="label">HTTP API, live events</text>
-  <path class="line" d="M240 398H472" marker-end="url(#arrow)"/>
-  <text x="357" y="386" text-anchor="middle" class="label">HTTP API</text>
+  <path class="line" d="M246 231H472" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="357" y="219" text-anchor="middle" class="label">HTTP API, live events</text>
+  <path class="line" d="M240 365H472" marker-end="url(#arrow)"/>
+  <text x="357" y="353" text-anchor="middle" class="label">HTTP API</text>
   <path class="line" d="M240 498H288" marker-end="url(#arrow)"/>
   <text x="264" y="486" text-anchor="middle" class="label">stdio</text>
   <rect class="box" x="298" y="474" width="118" height="48" rx="10"/>

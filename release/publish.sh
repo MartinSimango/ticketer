@@ -37,7 +37,7 @@ done
 # GitHub answers 404 or 403 here if main has other workflow files than this
 # commit by now. Then nothing is wrong: the release of the newer commit has this.
 gh release create "$tag" --draft --target "$commit" --title "$tag" --notes-file "$notes" -- \
-  Ticketer.dmg Ticketer-setup.exe ticketer-*.deb ticketer-*.rpm ticketer-*.tar.gz ticketer-*.zip spec.yaml checksums.txt
+  ticketer-*.tar.gz ticketer-*.zip spec.yaml checksums.txt
 
 for _ in 1 2 3 4 5; do # the list can lag behind
   id=$(drafts)

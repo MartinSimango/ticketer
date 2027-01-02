@@ -1,7 +1,7 @@
 # The Daemon
 
 The daemon is the part of Ticketer that runs in the background and owns the data. The
-web UI, the desktop app, the command line, the terminal UI and your agents all talk to it,
+web UI, the command line, the terminal UI and your agents all talk to it,
 so they always see the same tickets. It listens on http://127.0.0.1:7331, and only on
 your own computer.
 
@@ -10,8 +10,8 @@ ticketer daemon start
 ticketer daemon status
 ```
 
-`ticketer mcp`, which agents use, starts it if needed, and the desktop app offers to. The other
-commands need it to run. Closing the app leaves it running, so your agents can go on.
+`ticketer mcp`, which agents use, starts it if needed. The other commands need it to run. Closing
+the browser leaves it running, so your agents can go on.
 [CLI Commands](cli.md#daemon) has the rest, such as `restart` and `stop`.
 
 ## Its version
@@ -26,7 +26,7 @@ Daemon:   0.6.0, at http://127.0.0.1:7331 (pid 4242)
 The daemon runs another version than this command. To change that: ticketer daemon restart
 ```
 
-A restart takes a moment, and the web UI, the app and your agents connect again by themselves.
+A restart takes a moment, and the web UI and your agents connect again by themselves.
 In scripts, `ticketer --version` prints only the version of the command, and
 `ticketer version --json` prints both.
 
