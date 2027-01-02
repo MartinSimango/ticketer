@@ -54,12 +54,3 @@ that folder to remove them too.
 
 On Windows, run `ticketer daemon stop` and `ticketer link --remove`, and delete the folder that you
 unpacked.
-
-## If you have the desktop app
-
-There are no new versions of it after 0.16.0. Install the command as above, and then remove the app: it
-has an older `ticketer` inside, and offers to restart the daemon with that one. The command uses the
-same tickets, and `ticketer open` shows the same board in your browser.
-
-If Ticketer [starts at login](daemon.md#start-at-login), run `ticketer daemon install` again, and if
-an agent's settings name the `ticketer` inside the app, [connect it](agents.md) again.
