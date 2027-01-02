@@ -8,8 +8,9 @@ tagFormat: "v${version}"
 plugins:
   - - "@semantic-release/commit-analyzer"
     - preset: conventionalcommits
-      # Before 1.0.0 a breaking change raises the middle number. Remove this rule
-      # when it is time for 1.0.0: the next breaking change then releases it.
+      # Before 1.0.0 a breaking change raises the middle number. When it is
+      # time for 1.0.0, remove this rule and the check in release/plan.mjs: the
+      # next breaking change then releases it.
       releaseRules:
         - breaking: true
           release: minor

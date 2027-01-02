@@ -44,6 +44,8 @@ try {
   );
   if (result) {
     const { version, notes } = result.nextRelease;
+    // Only the user decides when it is time for 1.0.0. Then this goes too.
+    if (!version.startsWith("0.")) throw new Error(`${version} isn't a 0.x version, and only those are released for now`);
     // A trailer after a BREAKING CHANGE counts as part of its text.
     const changes = notes.replace(/^Co-Authored-By: .*\n+/gim, "").trim();
     if (process.argv[2]) writeFileSync(process.argv[2], `${changes}\n${downloads()}`);
