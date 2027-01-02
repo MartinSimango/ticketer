@@ -122,6 +122,7 @@ Let an agent find out what a ticket needs. It reads the code, asks you what is u
 
 | Flag | Description |
 |------|-------------|
+| `--again` | Refine a ticket that was refined already, without asking. |
 | `--discuss` | Open the agent's session in this terminal, to talk about the ticket. |
 
 ### `ticketer ticket delete <ticket>`
@@ -157,6 +158,31 @@ List what agents wait for you to answer or approve: their questions about ticket
 ```bash
 ticketer questions --project WEB
 ```
+
+## Agents
+
+See [Start an Agent from a Ticket](start-agent.md).
+
+### `ticketer agent list`
+
+List the agents that are at work on tickets, or wait for you. With `--all`, also the last one of each other ticket, and how it ended.
+
+| Flag | Description |
+|------|-------------|
+| `--all` | Also those that have ended. |
+| `--project <project>` | Only this project. |
+
+```bash
+ticketer agent list --project WEB
+```
+
+### `ticketer agent stop <ticket>`
+
+Stop the agent that is at work on a ticket. What it changed stays, and so do its session and the place of the ticket.
+
+### `ticketer agent attach <ticket>`
+
+Open the session of a ticket's agent in this terminal, to see what it does or to talk to it. Claude can be joined while it is at work. The others can't: wait until they have ended, or stop them first.
 
 ## Projects
 

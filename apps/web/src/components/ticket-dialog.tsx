@@ -65,6 +65,7 @@ export function TicketDialog({
   agentRun,
   waiting,
   onClose,
+  onStopAgent,
   onCreate,
   onUpdate,
   onDelete,
@@ -76,11 +77,12 @@ export function TicketDialog({
   current?: Ticket;
   columns: Column[];
   sources: Source[];
-  /** The last agent that was started on the ticket, if any. */
+  /** The agent at work on the ticket, or else the last one, if any. */
   agentRun?: AgentRun;
   /** What agents asked and proposed about it. */
   waiting: Waiting;
   onClose: () => void;
+  onStopAgent: (run: AgentRun) => Promise<unknown>;
   onCreate: (fields: TicketFields) => Promise<unknown>;
   onUpdate: (id: string, changes: Partial<TicketFields>) => Promise<unknown>;
   onDelete: (id: string) => Promise<unknown>;
@@ -196,7 +198,9 @@ export function TicketDialog({
         </>
       }
     >
-      {agentRun && !isDeleted && <AgentStatus run={agentRun} />}
+      {agentRun && !isDeleted && (
+        <AgentStatus key={agentRun.id} run={agentRun} onStop={onStopAgent} />
+      )}
       {!isDeleted && (
         <TicketQuestions
           waiting={waiting}

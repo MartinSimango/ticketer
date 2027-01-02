@@ -31,6 +31,8 @@ type ui struct {
 	m *model
 	c *client.Client // someone else's, for the same data
 
+	runs string // the agents, as the API gives them, if the test makes them up
+
 	down   atomic.Bool // the API hangs up
 	broken atomic.Bool // it answers with an error
 	writes []string    // the requests that change something, with their bodies
@@ -51,6 +53,7 @@ func newUI(t *testing.T) *ui {
 		Columns:   service.NewColumnService(s),
 		Sources:   service.NewSourceService(s),
 		Questions: service.NewQuestionService(s),
+		Agents:    service.NewAgentService(s),
 		Tickets:   service.NewTicketService(s),
 		Events:    service.NewEventService(s),
 	}, s).Routes()
@@ -64,6 +67,13 @@ func newUI(t *testing.T) *ui {
 		case u.broken.Load():
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = io.WriteString(w, `{"code":"internal","message":"something went wrong"}`)
+			return
+		case u.runs != "" && r.URL.Path == "/api/v1/agent-runs":
+			_, _ = io.WriteString(w, u.runs)
+			return
+		case u.runs != "" && strings.HasSuffix(r.URL.Path, "/stop"):
+			u.writes = append(u.writes, r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/v1"))
+			_, _ = io.WriteString(w, `{"id":"7","ticket":"WEB-001","agent":"codex","status":"started","state":"stopped","ended_at":"2026-01-02T03:04:05.000Z"}`)
 			return
 		case r.Method != http.MethodGet:
 			body, _ := io.ReadAll(r.Body)

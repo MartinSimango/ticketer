@@ -1,5 +1,6 @@
 -- name: ListTickets :many
-SELECT sqlc.embed(t), c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source
+SELECT sqlc.embed(t), c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source,
+  CAST(EXISTS (SELECT 1 FROM specs a WHERE a.ticket_id = t.id AND a.status = 'approved') AS BOOLEAN) AS refined
 FROM tickets t
 JOIN columns c ON c.id = t.column_id
 LEFT JOIN sources s ON s.id = t.source_id
@@ -15,7 +16,8 @@ WHERE (sqlc.narg(project_id) IS NULL OR t.project_id = sqlc.narg(project_id))
 ORDER BY c.slug, t.position, t.created_at, t.id;
 
 -- name: GetTicket :one
-SELECT sqlc.embed(t), c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source
+SELECT sqlc.embed(t), c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source,
+  CAST(EXISTS (SELECT 1 FROM specs a WHERE a.ticket_id = t.id AND a.status = 'approved') AS BOOLEAN) AS refined
 FROM tickets t
 JOIN columns c ON c.id = t.column_id
 LEFT JOIN sources s ON s.id = t.source_id

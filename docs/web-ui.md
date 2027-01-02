@@ -20,6 +20,10 @@ there is nothing else to start.
 The **⋯** button on a card moves it without dragging: up, down or to another column. It
 works from the keyboard too.
 
+A card shows when an agent is at work on its ticket or needs you, and when the ticket is
+[refined](refine.md). Open the ticket to see how the agent ended, to copy the command that opens its
+session, or to [stop it](start-agent.md#see-what-agents-do-and-stop-them).
+
 The web UI is light or dark like your system. Settings can fix it to one of them, for that
 browser only.
 

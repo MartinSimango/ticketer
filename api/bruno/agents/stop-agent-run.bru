@@ -1,0 +1,15 @@
+meta {
+  name: Stop Agent Run
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/agent-runs/:id/stop
+  body: none
+  auth: none
+}
+
+params:path {
+  id: 1
+}

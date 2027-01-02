@@ -3,6 +3,7 @@ import {
   BookOpen,
   Bug,
   CircleAlert,
+  FileCheck,
   Gauge,
   Layers,
   MessageCircleQuestion,
@@ -67,6 +68,16 @@ export function EffortBadge({ effort }: { effort: Effort }) {
         <Gauge className="size-3.5" />
         {EFFORT_LABELS[effort]}
       </span>
+    </Named>
+  );
+}
+
+/** Says that the user approved a spec for it. */
+export function RefinedIcon({ refined }: { refined: boolean }) {
+  if (!refined) return null;
+  return (
+    <Named name="Refined">
+      <FileCheck aria-hidden className="size-3.5" />
     </Named>
   );
 }

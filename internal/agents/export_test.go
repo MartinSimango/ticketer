@@ -14,6 +14,20 @@ func Settle(t *testing.T) {
 	t.Cleanup(func() { settling, resumeEvery = old, every })
 }
 
+// FollowOften makes changes of agents show at once.
+func FollowOften(t *testing.T) {
+	every, ofClaude := followEvery, claudeEvery
+	followEvery, claudeEvery = 5*time.Millisecond, 0
+	t.Cleanup(func() { followEvery, claudeEvery = every, ofClaude })
+}
+
+// StopGrace shortens how long an agent that is stopped has to end by itself.
+func StopGrace(t *testing.T, d time.Duration) {
+	old := stopGrace
+	stopGrace = d
+	t.Cleanup(func() { stopGrace = old })
+}
+
 // DontWait makes Resume give up at once on a session that hasn't finished.
 func DontWait(t *testing.T) {
 	old := resumeWait

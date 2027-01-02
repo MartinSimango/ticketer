@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,12 +28,20 @@ func refineAPI(t *testing.T, started string) *string {
 			_, _ = io.WriteString(w, runs)
 		case r.URL.Path == "/api/v1/questions":
 			_, _ = io.WriteString(w, waiting)
+		case strings.HasPrefix(r.URL.Path, "/api/v1/tickets/"):
+			_, _ = io.WriteString(w, `{"id":"WEB-001","refined":`+strconv.FormatBool(strings.Contains(started, "again"))+`}`)
 		case started == "":
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = io.WriteString(w, `{"code":"not_found","message":"Action not found: refine.start"}`)
 		default:
 			assert.Equal(t, "/api/v1/actions/refine.start/run", r.URL.Path)
 			runs = "[" + started + "]"
+			b, _ := io.ReadAll(r.Body)
+			if strings.Contains(started, "again") {
+				assert.JSONEq(t, `{"ticket":"WEB-001","config":{"again":true}}`, string(b))
+			} else {
+				assert.JSONEq(t, `{"ticket":"WEB-001"}`, string(b))
+			}
 			_, _ = io.WriteString(w, `{"action":"refine.start","plugin":"refine","ticket":"WEB-001","result":{}}`)
 		}
 	}))
@@ -79,4 +89,23 @@ func TestRefine(t *testing.T) {
 	assert.Contains(t, out, "Codex is refining WEB-001")
 	assert.NotContains(t, out, "Claude")
 	assert.Equal(t, "opened codex th1\n", refine("--discuss").out)
+}
+
+// A ticket that was refined already is only refined again if the user says so.
+func TestRefine_Again(t *testing.T) {
+	old := startWait
+	startWait = 0
+	t.Cleanup(func() { startWait = old })
+	const run = `{"id":"1","ticket":"WEB-001","agent":"codex","purpose":"refine","status":"started","session":"again"}`
+	refineAPI(t, run)
+	r := onTerminal("n\n", "ticket", "refine", "WEB-001")
+	assert.Equal(t, exitError, r.code)
+	assert.Contains(t, r.errOut, "WEB-001 was refined already, and you approved its spec. Refine it again? [y/N]")
+	assert.Contains(t, r.errOut, "nothing was started")
+	assert.Contains(t, onTerminal("y\n", "ticket", "refine", "WEB-001").out, "Codex is refining WEB-001")
+
+	refineAPI(t, run)
+	r = onTerminal("", "ticket", "refine", "WEB-001", "--again")
+	assert.Contains(t, r.out, "Codex is refining WEB-001")
+	assert.NotContains(t, r.errOut, "already")
 }

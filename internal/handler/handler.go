@@ -24,6 +24,7 @@ type Services struct {
 	Columns     *service.ColumnService
 	Sources     *service.SourceService
 	Agents      *service.AgentService
+	Starter     AgentStopper
 	Questions   *service.QuestionService
 	Tickets     *service.TicketService
 	Settings    *service.SettingsService
@@ -35,6 +36,11 @@ type Services struct {
 	Actions     *service.ActionService
 	// Instance is the running daemon, for /health.
 	Instance daemon.Instance
+}
+
+// AgentStopper stops agents that were started on tickets.
+type AgentStopper interface {
+	StopAgent(ctx context.Context, id string) (*api.AgentRun, error)
 }
 
 // Pinger reports whether the database answers.

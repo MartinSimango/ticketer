@@ -128,8 +128,13 @@ func (s *Starter) spawn(ctx context.Context, d *detached, program string, c call
 	if err := cmd.Start(); err != nil {
 		return "", tell("can't run %s: %w", d.name, err)
 	}
+	s.waitFor(c.task.id)
 	ended := make(chan error, 1)
-	go func() { ended <- cmd.Wait() }() // or it stays as a zombie
+	go func() { // or it stays as a zombie
+		failure := cmd.Wait()
+		s.exited(c.task.id, failure)
+		ended <- failure
+	}()
 
 	start, err := processStart(cmd.Process.Pid)
 	if err == nil {
@@ -187,24 +192,29 @@ func (s *Starter) over(ctx context.Context, d *detached, c call, out, errs *os.F
 	if failure == nil && session != "" {
 		return session, nil
 	}
-	said := contents(errs)
-	if c.resume && d.gone != nil && d.gone.MatchString(said+contents(out)) {
+	if c.resume && d.gone != nil && d.gone.MatchString(contents(errs)+contents(out)) {
 		return "", errGone
 	}
-	if strings.TrimSpace(said) == "" {
-		said = lastLine(contents(out))
+	return "", tell("%s says: %s", d.name, said(contents(errs), contents(out), failure))
+}
+
+// said is what an agent wrote last, to say why it ended.
+func said(errs, out string, failure error) string {
+	text := errs
+	if strings.TrimSpace(text) == "" {
+		text = lastLine(out)
 	}
-	said = strings.Join(strings.Fields(safetext.Line(said)), " ")
-	if said == "" {
-		said = "it ended without saying which session it started"
+	text = strings.Join(strings.Fields(safetext.Line(text)), " ")
+	if text == "" {
+		text = "it ended without saying which session it started"
 		if failure != nil {
-			said = "it ended with " + failure.Error()
+			text = "it ended with " + failure.Error()
 		}
 	}
-	if r := []rune(said); len(r) > maxError { // the end says more than the start
-		said = "…" + string(r[len(r)-maxError:])
+	if r := []rune(text); len(r) > maxError { // the end says more than the start
+		text = "…" + string(r[len(r)-maxError:])
 	}
-	return "", tell("%s says: %s", d.name, said)
+	return text
 }
 
 func lastLine(s string) string {

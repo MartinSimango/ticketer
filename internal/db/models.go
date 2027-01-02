@@ -24,6 +24,8 @@ type AgentRun struct {
 	Agent          string
 	Pid            int64
 	ProcessStart   string
+	State          string
+	EndedAt        string
 }
 
 type AutomationRun struct {

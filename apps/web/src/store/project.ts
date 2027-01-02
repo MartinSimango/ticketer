@@ -13,7 +13,7 @@ export interface ProjectData {
   /** By name. */
   sources: Source[];
   tickets: Ticket[];
-  /** The last start of an agent, for each ticket that had one. */
+  /** What the API tells about agents, newest first. agentOf picks that of a ticket. */
   agentRuns: AgentRun[];
 }
 
@@ -100,6 +100,17 @@ export class ProjectStore extends ServerStore<ProjectData> {
     } catch (err) {
       this.reportSaveError(`Couldn't move ${id}. ${errorMessage(err)}`);
     }
+  }
+
+  /** Stops an agent. What it changed stays. */
+  stopAgent(id: string) {
+    return this.write(
+      () => request("post", "/api/v1/agent-runs/{id}/stop", { path: { id } }),
+      (data, stopped) => ({
+        ...data,
+        agentRuns: data.agentRuns.map((r) => (r.id === id ? stopped : r)),
+      })
+    );
   }
 
   createColumn(name: string) {

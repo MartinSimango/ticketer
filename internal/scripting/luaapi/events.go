@@ -25,6 +25,8 @@ var eventPermissions = map[api.EventType]string{
 	api.ColumnDeleted:     scripting.ProjectsRead,
 	api.AgentStarted:      scripting.TicketsRead,
 	api.AgentFailed:       scripting.TicketsRead,
+	api.AgentChanged:      scripting.TicketsRead,
+	api.AgentEnded:        scripting.TicketsRead,
 	api.QuestionsAsked:    scripting.TicketsRead,
 	api.QuestionsAnswered: scripting.TicketsRead,
 	api.SpecProposed:      scripting.TicketsRead,

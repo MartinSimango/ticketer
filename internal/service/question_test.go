@@ -156,6 +156,7 @@ func TestQuestionService_Spec(t *testing.T) {
 	list, err := history.List(ctx, service.EventFilter{Type: api.QuestionsAnswered})
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
+	assert.False(t, unchanged.Refined, "a rejected spec doesn't count")
 
 	third, err := questions.Propose(agent, id, "Third")
 	require.NoError(t, err)
@@ -167,6 +168,10 @@ func TestQuestionService_Spec(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "My idea\n\n## Spec\n\nThird", approved.Description)
 	assert.Equal(t, "todo", approved.Status)
+	assert.True(t, approved.Refined)
+	all, err := f.tickets.List(ctx, service.TicketFilter{})
+	require.NoError(t, err)
+	assert.True(t, all[0].Refined)
 	list, err = history.List(ctx, service.EventFilter{})
 	require.NoError(t, err)
 	var types []api.EventType

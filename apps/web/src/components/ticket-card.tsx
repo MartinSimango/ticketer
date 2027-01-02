@@ -2,11 +2,14 @@ import * as React from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { ArrowDown, ArrowUp, Ellipsis } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import { AgentBadge } from "@/components/agent-status";
+import { useProject } from "@/components/project-layout";
 import {
   Assignee,
   LabelBadge,
   EffortBadge,
   PriorityIcon,
+  RefinedIcon,
   TypeIcon,
   WaitingIcon,
 } from "@/components/ticket-badges";
@@ -20,6 +23,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { agentOf } from "@/lib/agents";
 import { springMomentum } from "@/lib/motion";
 import type { Column, Ticket } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -46,6 +50,7 @@ export function TicketCard({
   draggable?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
+  const { agentRuns } = useProject();
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: ticket.id, disabled: !draggable });
 
@@ -102,6 +107,8 @@ export function TicketCard({
         <span className="tabular-nums">{ticket.id}</span>
         <PriorityIcon priority={ticket.priority} />
         <EffortBadge effort={ticket.effort} />
+        <RefinedIcon refined={ticket.refined} />
+        <AgentBadge run={agentOf(agentRuns, ticket.id)} />
         <WaitingIcon ticket={ticket.id} />
         {ticket.assignee && (
           <Assignee name={ticket.assignee} className="ml-auto" />

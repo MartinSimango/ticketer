@@ -288,14 +288,14 @@ func (s *QuestionService) Approve(ctx context.Context, ticket string, in api.Spe
 		if before := strings.TrimRight(t.Description, "\n "); before != "" {
 			text = before + "\n\n## Spec\n\n" + text
 		}
+		if err := q.SetSpecStatus(ctx, db.SetSpecStatusParams{ID: spec.ID, Status: "approved"}); err != nil {
+			return err
+		}
 		row, before, err := getTicket(ctx, q, t.Id)
 		if err != nil {
 			return err
 		}
 		if out, err = updateFields(ctx, q, p.Key, row.Ticket, before, api.TicketUpdate{Description: &text}); err != nil {
-			return err
-		}
-		if err := q.SetSpecStatus(ctx, db.SetSpecStatusParams{ID: spec.ID, Status: "approved"}); err != nil {
 			return err
 		}
 		columns, err := q.ListColumns(ctx, p.ID)

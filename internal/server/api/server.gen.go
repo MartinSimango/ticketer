@@ -36,6 +36,17 @@ const (
 	AgentRunStarting AgentRunStatus = "starting"
 )
 
+// Defines values for AgentState.
+const (
+	AgentBroken   AgentState = "failed"
+	AgentFinished AgentState = "finished"
+	AgentStarting AgentState = "starting"
+	AgentStopped  AgentState = "stopped"
+	AgentUnknown  AgentState = "unknown"
+	AgentWaiting  AgentState = "waiting"
+	AgentWorking  AgentState = "working"
+)
+
 // Defines values for AutomationRunStatus.
 const (
 	RunCancelled AutomationRunStatus = "cancelled"
@@ -47,6 +58,8 @@ const (
 
 // Defines values for EventType.
 const (
+	AgentChanged      EventType = "agent.changed"
+	AgentEnded        EventType = "agent.ended"
 	AgentFailed       EventType = "agent.failed"
 	AgentStarted      EventType = "agent.started"
 	ColumnCreated     EventType = "column.created"
@@ -155,7 +168,7 @@ type ActionRun struct {
 	Ticket string `json:"ticket"`
 }
 
-// AgentEventData Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders
+// AgentEventData Data of agent.*. Why it failed is in the list of agents only, since that can name folders
 type AgentEventData struct {
 	// Agent The coding agent
 	Agent  AgentKind `json:"agent"`
@@ -165,6 +178,9 @@ type AgentEventData struct {
 	// Purpose What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
 	Purpose   AgentPurpose `json:"purpose"`
 	StartedBy string       `json:"started_by"`
+
+	// State What it does now, or how it ended. Only in agent.changed and agent.ended
+	State *AgentState `json:"state,omitempty"`
 
 	// Ticket The ticket's id
 	Ticket string `json:"ticket"`
@@ -190,7 +206,10 @@ type AgentRun struct {
 	// Effort How hard the model is to think. Empty for the user's own setting
 	Effort string `json:"effort"`
 
-	// Error Why it wasn't started, or empty
+	// EndedAt When it was seen that the agent had ended or couldn't be started, as a timestamp, or empty
+	EndedAt string `json:"ended_at"`
+
+	// Error Why it wasn't started or ended with an error, or empty
 	Error string `json:"error"`
 
 	// Folder Where it was started. Empty if that isn't known
@@ -209,13 +228,46 @@ type AgentRun struct {
 	// StartedBy The origin of the start, as in events
 	StartedBy string `json:"started_by"`
 
-	// Status Whether it could be started. What the agent does after that isn't known here
+	// State What an agent does, as far as Ticketer can tell. It is looked at every few seconds.
+	//
+	// - `starting`: it is being started
+	// - `working`: it is at work
+	// - `waiting`: it needs the user, to answer a question, to approve a spec,
+	//   or for something in its session
+	//
+	// - `finished`: its turn is over. That doesn't say that the work is done
+	// - `stopped`: somebody stopped it
+	// - `failed`: it couldn't be started, or ended with an error
+	// - `unknown`: nobody can tell. If ended_at is set, it has ended, but
+	//   Ticketer wasn't there to see how
+	State AgentState `json:"state"`
+
+	// Status Whether it could be started. What the agent does after that is its state
 	Status AgentRunStatus `json:"status"`
 	Ticket string         `json:"ticket"`
 }
 
-// AgentRunStatus Whether it could be started. What the agent does after that isn't known here
+// AgentRunStatus Whether it could be started. What the agent does after that is its state
 type AgentRunStatus string
+
+// AgentState What an agent does, as far as Ticketer can tell. It is looked at every few seconds.
+//
+//   - `starting`: it is being started
+//
+//   - `working`: it is at work
+//
+//   - `waiting`: it needs the user, to answer a question, to approve a spec,
+//     or for something in its session
+//
+//   - `finished`: its turn is over. That doesn't say that the work is done
+//
+//   - `stopped`: somebody stopped it
+//
+//   - `failed`: it couldn't be started, or ended with an error
+//
+//   - `unknown`: nobody can tell. If ended_at is set, it has ended, but
+//     Ticketer wasn't there to see how
+type AgentState string
 
 // Answer defines model for Answer.
 type Answer struct {
@@ -285,6 +337,12 @@ type AutomationRule struct {
 	//
 	// - `agent.started`: a plugin had an agent started on a ticket
 	// - `agent.failed`: it couldn't be started
+	// - `agent.changed`: an agent at work now needs the user in its session, or
+	//   goes on after that; state says which
+	//
+	// - `agent.ended`: an agent that was started isn't at work any more, and
+	//   state says how it ended
+	//
 	// - `questions.asked`: an agent asked something about a ticket
 	// - `questions.answered`: the user answered the last open question of a
 	//   ticket, or said what is wrong with a spec while none was open
@@ -344,6 +402,12 @@ type AutomationRun struct {
 	//
 	// - `agent.started`: a plugin had an agent started on a ticket
 	// - `agent.failed`: it couldn't be started
+	// - `agent.changed`: an agent at work now needs the user in its session, or
+	//   goes on after that; state says which
+	//
+	// - `agent.ended`: an agent that was started isn't at work any more, and
+	//   state says how it ended
+	//
 	// - `questions.asked`: an agent asked something about a ticket
 	// - `questions.answered`: the user answered the last open question of a
 	//   ticket, or said what is wrong with a spec while none was open
@@ -438,7 +502,7 @@ type Error struct {
 
 // Event Something that changed. Events may be delivered more than once, so consumers should skip ids they have seen.
 type Event struct {
-	// Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, AgentEventData for agent.started and agent.failed, or QuestionEventData for questions.* and spec.*. Everything is as it was right after the change, or right before it for deletions.
+	// Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, AgentEventData for agent.*, or QuestionEventData for questions.* and spec.*. Everything is as it was right after the change, or right before it for deletions.
 	Data Event_Data `json:"data"`
 
 	// Depth 0 for a change by a person or agent. A change made in response to an event has that event's depth plus one, so loops can be stopped
@@ -481,6 +545,12 @@ type Event struct {
 	//
 	// - `agent.started`: a plugin had an agent started on a ticket
 	// - `agent.failed`: it couldn't be started
+	// - `agent.changed`: an agent at work now needs the user in its session, or
+	//   goes on after that; state says which
+	//
+	// - `agent.ended`: an agent that was started isn't at work any more, and
+	//   state says how it ended
+	//
 	// - `questions.asked`: an agent asked something about a ticket
 	// - `questions.answered`: the user answered the last open question of a
 	//   ticket, or said what is wrong with a spec while none was open
@@ -494,7 +564,7 @@ type Event struct {
 	Version int `json:"version"`
 }
 
-// Event_Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, AgentEventData for agent.started and agent.failed, or QuestionEventData for questions.* and spec.*. Everything is as it was right after the change, or right before it for deletions.
+// Event_Data Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, AgentEventData for agent.*, or QuestionEventData for questions.* and spec.*. Everything is as it was right after the change, or right before it for deletions.
 type Event_Data struct {
 	union json.RawMessage
 }
@@ -530,6 +600,12 @@ type Event_Data struct {
 //   - `agent.started`: a plugin had an agent started on a ticket
 //
 //   - `agent.failed`: it couldn't be started
+//
+//   - `agent.changed`: an agent at work now needs the user in its session, or
+//     goes on after that; state says which
+//
+//   - `agent.ended`: an agent that was started isn't at work any more, and
+//     state says how it ended
 //
 //   - `questions.asked`: an agent asked something about a ticket
 //
@@ -849,6 +925,9 @@ type Ticket struct {
 	Priority  TicketPriority `json:"priority"`
 	ProjectId string         `json:"project_id"`
 
+	// Refined Whether the user approved a spec that an agent proposed for it
+	Refined bool `json:"refined"`
+
 	// Source Slug of the project's source that it is about, or empty. If the project has one source, that one is meant
 	Source string `json:"source"`
 
@@ -1145,6 +1224,9 @@ type ListAgentRunsParams struct {
 
 	// Ticket Only for this ticket
 	Ticket *string `form:"ticket,omitempty" json:"ticket,omitempty"`
+
+	// Active Only those that are starting, working or waiting for the user
+	Active *bool `form:"active,omitempty" json:"active,omitempty"`
 }
 
 // ListAutomationRunsParams defines parameters for ListAutomationRuns.
@@ -1599,6 +1681,9 @@ type ServerInterface interface {
 	// List which agents were started on tickets
 	// (GET /api/v1/agent-runs)
 	ListAgentRuns(w http.ResponseWriter, r *http.Request, params ListAgentRunsParams)
+	// Stop an agent
+	// (POST /api/v1/agent-runs/{id}/stop)
+	StopAgentRun(w http.ResponseWriter, r *http.Request, id string)
 	// List what automations did
 	// (GET /api/v1/automation-runs)
 	ListAutomationRuns(w http.ResponseWriter, r *http.Request, params ListAutomationRunsParams)
@@ -1832,8 +1917,41 @@ func (siw *ServerInterfaceWrapper) ListAgentRuns(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "active", r.URL.Query(), &params.Active)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAgentRuns(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopAgentRun operation middleware
+func (siw *ServerInterfaceWrapper) StopAgentRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopAgentRun(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3357,6 +3475,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/actions", wrapper.ListActions)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/actions/{action}/run", wrapper.RunAction)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/agent-runs", wrapper.ListAgentRuns)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/agent-runs/{id}/stop", wrapper.StopAgentRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/automation-runs", wrapper.ListAutomationRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/automations", wrapper.ListAutomations)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/automations/reload", wrapper.ReloadAutomations)

@@ -69,6 +69,7 @@ end)
 | `column.updated` | `column`, `previous` |
 | `column.reordered` | `columns` |
 | `agent.started`, `agent.failed` | `ticket` (only its id), `started_by`, `agent`, `purpose` (`work` or `refine`), `model`, `effort` |
+| `agent.changed`, `agent.ended` | The same, and `state`: `waiting` if it needs the user in its session or `working` if it goes on, and for an agent that ended `finished`, `stopped`, `failed` or `unknown` |
 | `questions.asked`, `questions.answered`, `spec.proposed`, `spec.approved` | `ticket` (only its id), `asked_by` |
 
 Besides `data`, an event has `id`, `type`, `timestamp`, `project` (its key),
@@ -332,7 +333,7 @@ end)
   [source](sources.md) of the ticket's project, and you can't choose what it is
   told.
 - It returns at once, with `id` and `ticket`. Whether the start worked comes later, as
-  an event `agent.started` or `agent.failed`. Why it failed is on the ticket, for the
+  an event `agent.started` or `agent.failed`, and that it ended as `agent.ended`. Why it failed is on the ticket, for the
   user.
 - An agent can't start another one, also not by running your plugin's action over MCP.
 - It is refused while an agent is at work on the ticket, or three are on others.

@@ -23,7 +23,7 @@ var Types = []api.EventType{
 	api.TicketCreated, api.TicketUpdated, api.TicketMoved, api.TicketDeleted,
 	api.ProjectCreated, api.ProjectUpdated, api.ProjectDeleted,
 	api.ColumnCreated, api.ColumnUpdated, api.ColumnReordered, api.ColumnDeleted,
-	api.AgentStarted, api.AgentFailed,
+	api.AgentStarted, api.AgentFailed, api.AgentChanged, api.AgentEnded,
 	api.QuestionsAsked, api.QuestionsAnswered, api.SpecProposed, api.SpecApproved,
 }
 

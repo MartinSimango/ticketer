@@ -182,7 +182,14 @@ type Starter struct {
 	store *storage.Store
 	opts  Options
 	queue chan job
-	began map[string]time.Time // when sessions were started, for settling; only do uses it
+	began map[string]time.Time // when sessions were started, for settling; only the loop of Start uses it
+	asked time.Time            // when Claude was last asked about its sessions; the same
+
+	// changing is held while an agent is stopped or a new state is saved.
+	changing sync.Mutex
+	exitsMu  sync.Mutex
+	own      map[int64]bool  // the runs whose process this daemon waits for
+	exits    map[int64]error // how processes ended, by run
 
 	stopping chan struct{}
 	stopped  chan struct{}
@@ -215,7 +222,7 @@ func check(ctx context.Context) error {
 
 // NewStarter builds a Starter. Nothing is started before Start.
 func NewStarter(store *storage.Store, opts Options) *Starter {
-	return &Starter{store: store, opts: opts, queue: make(chan job, maxWaiting), began: map[string]time.Time{}, stopping: make(chan struct{}), stopped: make(chan struct{})}
+	return &Starter{store: store, opts: opts, queue: make(chan job, maxWaiting), began: map[string]time.Time{}, own: map[int64]bool{}, exits: map[int64]error{}, stopping: make(chan struct{}), stopped: make(chan struct{})}
 }
 
 // Start begins to work until Stop. First it gives up what the last daemon didn't
@@ -233,8 +240,15 @@ func (s *Starter) Start(ctx context.Context) error {
 		s.finish(events.WithOrigin(ctx, run.StartedBy, 1), run, "", "", tell(
 			"Ticketer ended while it was starting %s. %s; if not, move the ticket away and back", agentkind.Title(run.Agent), where))
 	}
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	go func() {
+		<-s.stopping
+		cancel()
+	}()
 	go func() {
 		defer close(s.stopped)
+		tick := time.NewTicker(followEvery)
+		defer tick.Stop()
 		for {
 			select {
 			case <-s.stopping:
@@ -246,6 +260,8 @@ func (s *Starter) Start(ctx context.Context) error {
 				return
 			case j := <-s.queue:
 				s.do(j)
+			case <-tick.C:
+				s.follow(ctx)
 			}
 		}
 	}()
@@ -346,7 +362,7 @@ func (s *Starter) request(ctx context.Context, cause Cause, r Request, session, 
 			run.Status = string(api.AgentRunFailed)
 		}
 	}
-	return new(service.ToAgentRun(run)), nil
+	return new(service.ToAgentRun(run, false)), nil
 }
 
 func (s *Starter) do(j job) {
@@ -390,6 +406,9 @@ func (s *Starter) start(ctx context.Context, j job) (folder, session string, err
 		return folder, "", err
 	}
 	if err := s.mayStart(ctx, name, ticket.Id, j.session); err != nil {
+		return folder, "", err
+	}
+	if err := s.endOthers(ctx, ticket.Id); err != nil {
 		return folder, "", err
 	}
 	if j.Refine && j.session == "" {
@@ -584,26 +603,17 @@ func stillAtWork(kind, session, folder string) error {
 // finish saves how a start went, and tells others. The event has no folder and
 // no error, which can hold one: events go to webhooks.
 func (s *Starter) finish(ctx context.Context, run db.AgentRun, folder, session string, failure error) {
-	status, typ, message := api.AgentRunStarted, api.AgentStarted, ""
+	status, state, typ, message, ended := api.AgentRunStarted, api.AgentWorking, api.AgentStarted, "", ""
 	if failure != nil {
-		status, typ, message = api.AgentRunFailed, api.AgentFailed, s.explain(run, failure)
+		status, state, typ, message, ended = api.AgentRunFailed, api.AgentBroken, api.AgentFailed, s.explain(run, failure), storage.Now()
+		s.exit(run.ID)
 	}
 	err := s.store.Tx(ctx, func(q *storage.Queries) error {
-		n, err := q.FinishAgentRun(ctx, db.FinishAgentRunParams{ID: run.ID, Status: string(status), Folder: folder, Session: session, Error: message})
+		n, err := q.FinishAgentRun(ctx, db.FinishAgentRunParams{ID: run.ID, Status: string(status), State: string(state), EndedAt: ended, Folder: folder, Session: session, Error: message})
 		if err != nil || n == 0 { // the ticket is gone, and the run with it
 			return err
 		}
-		ticket, err := q.GetTicket(ctx, run.TicketID)
-		if err != nil {
-			return err
-		}
-		p, err := q.GetProject(ctx, ticket.Ticket.ProjectID)
-		if err != nil {
-			return err
-		}
-		return events.Record(ctx, q, typ, p.Key, run.TicketID, api.AgentEventData{
-			Ticket: run.TicketID, StartedBy: run.StartedBy, Agent: api.AgentKind(run.Agent), Purpose: api.AgentPurpose(run.Purpose), Model: run.Model, Effort: run.Effort,
-		})
+		return s.record(ctx, q, typ, run, nil)
 	})
 	log := slog.With("run", run.ID, "ticket", run.TicketID, "by", run.StartedBy)
 	switch {
@@ -614,6 +624,21 @@ func (s *Starter) finish(ctx context.Context, run db.AgentRun, folder, session s
 	default:
 		log.Info("started an agent", "session", session)
 	}
+}
+
+// record writes an event about a run. state is for those that have one.
+func (s *Starter) record(ctx context.Context, q *storage.Queries, typ api.EventType, run db.AgentRun, state *api.AgentState) error {
+	ticket, err := q.GetTicket(ctx, run.TicketID)
+	if err != nil {
+		return err
+	}
+	p, err := q.GetProject(ctx, ticket.Ticket.ProjectID)
+	if err != nil {
+		return err
+	}
+	return events.Record(ctx, q, typ, p.Key, run.TicketID, api.AgentEventData{
+		Ticket: run.TicketID, StartedBy: run.StartedBy, Agent: api.AgentKind(run.Agent), Purpose: api.AgentPurpose(run.Purpose), Model: run.Model, Effort: run.Effort, State: state,
+	})
 }
 
 // explain is the error for the user. Internal ones are only logged.

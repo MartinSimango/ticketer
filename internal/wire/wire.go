@@ -61,6 +61,7 @@ func Wire(cfg config.Config, store *storage.Store, instance daemon.Instance) *Ap
 	starter := agents.NewStarter(store, agents.Options{
 		Tickets: svc.Tickets, Sources: svc.Sources, Columns: svc.Columns, Questions: svc.Questions, DataDir: cfg.DataDir, Programs: cfg.Agents,
 	})
+	svc.Starter = starter
 	actions := &scripting.Actions{}
 	lua := luaapi.New(luaapi.Services{
 		Projects: svc.Projects, Columns: svc.Columns, Tickets: svc.Tickets, Events: dispatcher, Actions: actions, Agents: starter,

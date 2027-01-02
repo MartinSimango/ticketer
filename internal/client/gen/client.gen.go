@@ -101,6 +101,9 @@ type ClientInterface interface {
 	// ListAgentRuns request
 	ListAgentRuns(ctx context.Context, params *ListAgentRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// StopAgentRun request
+	StopAgentRun(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAutomationRuns request
 	ListAutomationRuns(ctx context.Context, params *ListAutomationRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -334,6 +337,18 @@ func (c *Client) RunAction(ctx context.Context, action string, body RunActionJSO
 
 func (c *Client) ListAgentRuns(ctx context.Context, params *ListAgentRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAgentRunsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) StopAgentRun(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopAgentRunRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1324,10 +1339,60 @@ func NewListAgentRunsRequest(server string, params *ListAgentRunsParams) (*http.
 
 		}
 
+		if params.Active != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "active", runtime.ParamLocationQuery, *params.Active); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStopAgentRunRequest generates requests for StopAgentRun
+func NewStopAgentRunRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/agent-runs/%s/stop", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -3737,6 +3802,9 @@ type ClientWithResponsesInterface interface {
 	// ListAgentRunsWithResponse request
 	ListAgentRunsWithResponse(ctx context.Context, params *ListAgentRunsParams, reqEditors ...RequestEditorFn) (*ListAgentRunsResponse, error)
 
+	// StopAgentRunWithResponse request
+	StopAgentRunWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*StopAgentRunResponse, error)
+
 	// ListAutomationRunsWithResponse request
 	ListAutomationRunsWithResponse(ctx context.Context, params *ListAutomationRunsParams, reqEditors ...RequestEditorFn) (*ListAutomationRunsResponse, error)
 
@@ -4000,6 +4068,31 @@ func (r ListAgentRunsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ListAgentRunsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type StopAgentRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AgentRun
+	JSON404      *NotFound
+	JSON409      *Conflict
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r StopAgentRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StopAgentRunResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -5315,6 +5408,15 @@ func (c *ClientWithResponses) ListAgentRunsWithResponse(ctx context.Context, par
 	return ParseListAgentRunsResponse(rsp)
 }
 
+// StopAgentRunWithResponse request returning *StopAgentRunResponse
+func (c *ClientWithResponses) StopAgentRunWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*StopAgentRunResponse, error) {
+	rsp, err := c.StopAgentRun(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStopAgentRunResponse(rsp)
+}
+
 // ListAutomationRunsWithResponse request returning *ListAutomationRunsResponse
 func (c *ClientWithResponses) ListAutomationRunsWithResponse(ctx context.Context, params *ListAutomationRunsParams, reqEditors ...RequestEditorFn) (*ListAutomationRunsResponse, error) {
 	rsp, err := c.ListAutomationRuns(ctx, params, reqEditors...)
@@ -6056,6 +6158,53 @@ func ParseListAgentRunsResponse(rsp *http.Response) (*ListAgentRunsResponse, err
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStopAgentRunResponse parses an HTTP response from a StopAgentRunWithResponse call
+func ParseStopAgentRunResponse(rsp *http.Response) (*StopAgentRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StopAgentRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentRun
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

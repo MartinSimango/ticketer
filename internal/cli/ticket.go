@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MartinSimango/ticketer/internal/agentkind"
+	"github.com/MartinSimango/ticketer/internal/client"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 )
 
@@ -216,27 +217,38 @@ func (a *app) showTicket(cmd *cobra.Command, args []string) error {
 	if t.Effort == api.EffortNone {
 		effort = ""
 	}
+	refined := ""
+	if t.Refined {
+		refined = "yes, with a spec that you approved"
+	}
 	return a.details(t.Description,
 		[2]string{"ID", t.Id}, [2]string{"Title", t.Title}, [2]string{"Status", t.Status},
 		[2]string{"Priority", string(t.Priority)}, [2]string{"Effort", effort}, [2]string{"Type", string(t.Type)},
-		[2]string{"Source", t.Source}, [2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")}, [2]string{"Agent", agentText(runs)}, [2]string{"Waiting", waitingText(t.Id, waiting)},
+		[2]string{"Source", t.Source}, [2]string{"Assignee", t.Assignee}, [2]string{"Labels", strings.Join(t.Labels, ", ")}, [2]string{"Refined", refined}, [2]string{"Agent", agentText(runs)}, [2]string{"Waiting", waitingText(t.Id, waiting)},
 		[2]string{"Created", localTime(t.CreatedAt)}, [2]string{"Updated", localTime(t.UpdatedAt)})
 }
 
 // agentText says which agent was started on a ticket, and how to see it.
 func agentText(runs []api.AgentRun) string {
-	if len(runs) == 0 {
-		return ""
+	var r api.AgentRun
+	for _, r = range client.CurrentRuns(runs) { // they are all of one ticket
 	}
-	r := runs[0]
 	switch r.Status {
+	case "":
+		return ""
 	case api.AgentRunStarted:
-		how := strings.Join(slices.DeleteFunc([]string{agentkind.Title(string(r.Agent)), r.Model, r.Effort}, func(s string) bool { return s == "" }), " ")
 		did := "started"
 		if r.Purpose == api.AgentRefine {
 			did = "started to refine it"
 		}
+		how := strings.Join(slices.DeleteFunc([]string{agentkind.Title(string(r.Agent)), r.Model, r.Effort}, func(s string) bool { return s == "" }), " ")
 		text := fmt.Sprintf("%s, %s %s", how, did, localTime(r.CreatedAt))
+		if r.State != "" && (r.State != api.AgentUnknown || r.EndedAt != "") { // a daemon from before 0.15.0 doesn't say
+			text += ", " + agentState(r)
+		}
+		if r.Error != "" {
+			text += ": " + r.Error
+		}
 		if r.Command == "" {
 			return text
 		}

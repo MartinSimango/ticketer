@@ -118,6 +118,36 @@ func TestMigrations_KeepTickets(t *testing.T) {
 	assert.Equal(t, "Old", title)
 }
 
+// Of runs from before their state was kept, only what is known is said.
+func TestMigrations_StateOfOlderRuns(t *testing.T) {
+	conn, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "m.db"))
+	require.NoError(t, err)
+	defer conn.Close()
+	m, err := storage.NewMigrator(conn)
+	require.NoError(t, err)
+	_, err = m.UpTo(t.Context(), 10) // 0.14.0
+	require.NoError(t, err)
+	_, err = conn.Exec(`INSERT INTO projects (id, key, name, created_at) VALUES ('PROJ-1', 'WEB', 'Web', 'now');
+		INSERT INTO columns (project_id, slug, name, position) VALUES ('PROJ-1', 'todo', 'Todo', 0);
+		INSERT INTO tickets (id, project_id, number, column_id, title, type, priority, position, created_at, updated_at)
+			SELECT 'WEB-001', 'PROJ-1', 1, id, 'Old', 'bug', 'high', 0, 'now', 'now' FROM columns;
+		INSERT INTO agent_runs (ticket_id, started_by, status, model, effort, agent, pid, created_at) VALUES
+			('WEB-001', 'plugin:a', 'started', '', '', 'claude', 0, 'now'), ('WEB-001', 'plugin:a', 'started', '', '', 'codex', 7, 'now'),
+			('WEB-001', 'plugin:a', 'failed', '', '', 'codex', 0, 'now')`)
+	require.NoError(t, err)
+
+	_, err = m.Up(t.Context())
+	require.NoError(t, err)
+	var states string
+	require.NoError(t, conn.QueryRow("SELECT group_concat(state) FROM (SELECT state FROM agent_runs ORDER BY id)").Scan(&states))
+	assert.Equal(t, "unknown,working,failed", states)
+	_, err = m.DownTo(t.Context(), 10)
+	require.NoError(t, err)
+	var runs int
+	require.NoError(t, conn.QueryRow("SELECT COUNT(*) FROM agent_runs").Scan(&runs))
+	assert.Equal(t, 3, runs)
+}
+
 func TestForeignKeysAreEnforced(t *testing.T) {
 	s := testsupport.NewStore(t)
 	for i, key := range []string{"AAA", "BBB"} {

@@ -49,6 +49,14 @@ you the spec. In the web UI, all of that is under [Questions](questions.md).
 
 The spec goes below your own text. Moving the ticket to In Progress stays up to you.
 
+While it reads, the ticket shows that it is being refined. `ticketer agent list` shows all agents
+at work, and `ticketer agent stop WEB-001` ends one; see
+[Start an Agent](start-agent.md#see-what-agents-do-and-stop-them).
+
+A ticket whose spec you approved is marked as **refined**. To refine it once more, you have to say
+so: `ticketer ticket refine` asks first, or takes `--again`. The action `refine.start` refuses it
+without `again = true`.
+
 To talk it through instead, open the agent's session with `ticketer ticket refine WEB-001 --discuss`.
 
 ## Refine new tickets by themselves

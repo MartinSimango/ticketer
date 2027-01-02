@@ -276,9 +276,13 @@ func (m *model) pageLines() []string {
 	if t.Effort == api.EffortNone {
 		effort = ""
 	}
+	refined := ""
+	if t.Refined {
+		refined = "yes"
+	}
 	for _, f := range [][2]string{
 		{"Status", m.column(slug).Name}, {"Type", string(t.Type)}, {"Priority", string(t.Priority)}, {"Effort", effort}, {"Source", m.source(t.Source)}, {"Assignee", t.Assignee},
-		{"Labels", strings.Join(t.Labels, ", ")}, {"Created", localTime(t.CreatedAt)}, {"Updated", localTime(t.UpdatedAt)},
+		{"Labels", strings.Join(t.Labels, ", ")}, {"Refined", refined}, {"Agent", m.agentText(t.Id)}, {"Created", localTime(t.CreatedAt)}, {"Updated", localTime(t.UpdatedAt)},
 	} {
 		if f[1] != "" {
 			add(plain, fmt.Sprintf("%-9s %s", f[0], strings.Join(strings.Fields(f[1]), " ")))
@@ -311,6 +315,7 @@ var help = [][2]string{
 	{"e", "Edit the ticket"},
 	{"/", "Search the tickets, on the board and in the backlog"},
 	{"n", "Create a ticket in this column"},
+	{"s", "Stop the agent that is at work on the ticket; asks first"},
 	{"d", "Delete the ticket; asks first"},
 	{"b", "Switch between the board and the backlog"},
 	{"p", "Switch project"},

@@ -304,11 +304,31 @@ export interface paths {
         };
         /**
          * List which agents were started on tickets
-         * @description The last start of an agent for each ticket that had one, newest first. Plugins start them; there is no request for it.
+         * @description The last start of an agent for each ticket that had one, and any earlier one that is still at work or ended after that start, newest first. Plugins start them; there is no request for it.
          */
         get: operations["list-agent-runs"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-runs/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop an agent
+         * @description Ends what the agent does now, and gives the event agent.ended. Its session and the changes that it made stay, and the ticket stays where it is. It is a conflict if the agent is still being started or isn't at work any more. Agents can't do this over MCP.
+         */
+        post: operations["stop-agent-run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1182,10 +1202,11 @@ export interface components {
             agent: components["schemas"]["AgentKind"];
             purpose: components["schemas"]["AgentPurpose"];
             /**
-             * @description Whether it could be started. What the agent does after that isn't known here
+             * @description Whether it could be started. What the agent does after that is its state
              * @enum {string}
              */
             status: "starting" | "started" | "failed";
+            state: components["schemas"]["AgentState"];
             /**
              * @description Empty for the user's own setting
              * @example opus
@@ -1211,16 +1232,37 @@ export interface components {
              * @example claude attach 7c5dcf5d
              */
             command: string;
-            /** @description Why it wasn't started, or empty */
+            /** @description Why it wasn't started or ended with an error, or empty */
             error: string;
             created_at: components["schemas"]["Timestamp"];
+            /**
+             * @description When it was seen that the agent had ended or couldn't be started, as a timestamp, or empty
+             * @example
+             */
+            ended_at: string;
         };
+        /**
+         * @description What an agent does, as far as Ticketer can tell. It is looked at every few seconds.
+         *
+         *     - `starting`: it is being started
+         *     - `working`: it is at work
+         *     - `waiting`: it needs the user, to answer a question, to approve a spec,
+         *       or for something in its session
+         *
+         *     - `finished`: its turn is over. That doesn't say that the work is done
+         *     - `stopped`: somebody stopped it
+         *     - `failed`: it couldn't be started, or ended with an error
+         *     - `unknown`: nobody can tell. If ended_at is set, it has ended, but
+         *       Ticketer wasn't there to see how
+         * @enum {string}
+         */
+        AgentState: "starting" | "working" | "waiting" | "finished" | "stopped" | "failed" | "unknown";
         /**
          * @description What an agent was started for. To work on the ticket, or to refine it, which is to ask what is unclear and propose a spec
          * @enum {string}
          */
         AgentPurpose: "work" | "refine";
-        /** @description Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders */
+        /** @description Data of agent.*. Why it failed is in the list of agents only, since that can name folders */
         AgentEventData: {
             /** @description The ticket's id */
             ticket: string;
@@ -1229,6 +1271,8 @@ export interface components {
             purpose: components["schemas"]["AgentPurpose"];
             model: string;
             effort: string;
+            /** @description What it does now, or how it ended. Only in agent.changed and agent.ended */
+            state?: components["schemas"]["AgentState"];
         };
         /** @enum {string} */
         TicketType: "story" | "task" | "bug" | "epic";
@@ -1263,6 +1307,8 @@ export interface components {
             labels: string[];
             /** @description Order within the column. Not always consecutive */
             position: number;
+            /** @description Whether the user approved a spec that an agent proposed for it */
+            refined: boolean;
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
         };
@@ -1356,6 +1402,12 @@ export interface components {
          *
          *     - `agent.started`: a plugin had an agent started on a ticket
          *     - `agent.failed`: it couldn't be started
+         *     - `agent.changed`: an agent at work now needs the user in its session, or
+         *       goes on after that; state says which
+         *
+         *     - `agent.ended`: an agent that was started isn't at work any more, and
+         *       state says how it ended
+         *
          *     - `questions.asked`: an agent asked something about a ticket
          *     - `questions.answered`: the user answered the last open question of a
          *       ticket, or said what is wrong with a spec while none was open
@@ -1365,7 +1417,7 @@ export interface components {
          *       what that changed
          * @enum {string}
          */
-        EventType: "ticket.created" | "ticket.updated" | "ticket.moved" | "ticket.deleted" | "project.created" | "project.updated" | "project.deleted" | "column.created" | "column.updated" | "column.reordered" | "column.deleted" | "agent.started" | "agent.failed" | "questions.asked" | "questions.answered" | "spec.proposed" | "spec.approved";
+        EventType: "ticket.created" | "ticket.updated" | "ticket.moved" | "ticket.deleted" | "project.created" | "project.updated" | "project.deleted" | "column.created" | "column.updated" | "column.reordered" | "column.deleted" | "agent.started" | "agent.failed" | "agent.changed" | "agent.ended" | "questions.asked" | "questions.answered" | "spec.proposed" | "spec.approved";
         /** @description Something that changed. Events may be delivered more than once, so consumers should skip ids they have seen. */
         Event: {
             /**
@@ -1400,7 +1452,7 @@ export interface components {
              * @example 0
              */
             depth: number;
-            /** @description Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, AgentEventData for agent.started and agent.failed, or QuestionEventData for questions.* and spec.*. Everything is as it was right after the change, or right before it for deletions. */
+            /** @description Depends on type: TicketEventData for ticket.created and ticket.deleted, TicketUpdatedData, TicketMovedData, ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData, ColumnEventData for column.created and column.deleted, ColumnUpdatedData, ColumnsReorderedData, AgentEventData for agent.*, or QuestionEventData for questions.* and spec.*. Everything is as it was right after the change, or right before it for deletions. */
             data: components["schemas"]["TicketEventData"] | components["schemas"]["TicketUpdatedData"] | components["schemas"]["TicketMovedData"] | components["schemas"]["ProjectCreatedData"] | components["schemas"]["ProjectUpdatedData"] | components["schemas"]["ProjectDeletedData"] | components["schemas"]["ColumnEventData"] | components["schemas"]["ColumnUpdatedData"] | components["schemas"]["ColumnsReorderedData"] | components["schemas"]["AgentEventData"] | components["schemas"]["QuestionEventData"];
         };
         /** @description Data of ticket.created and ticket.deleted */
@@ -2458,6 +2510,8 @@ export interface operations {
                 project?: string;
                 /** @description Only for this ticket */
                 ticket?: string;
+                /** @description Only those that are starting, working or waiting for the user */
+                active?: boolean;
             };
             header?: never;
             path?: never;
@@ -2475,6 +2529,32 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    "stop-agent-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the start */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent was stopped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["Error"];
         };
     };

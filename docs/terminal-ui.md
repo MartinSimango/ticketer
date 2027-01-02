@@ -21,12 +21,16 @@ terminal of 80 by 24 is plenty, and 16 by 6 is the least. `NO_COLOR` works.
 | `e`                              | Edit the ticket                                          |
 | `/`                              | Search the tickets                                       |
 | `n`                              | Create a ticket in this column                           |
+| `s`                              | Stop the agent that is at work on the ticket (confirms with `y`/`n`) |
 | `d`                              | Delete the ticket (confirms with `y`/`n`)                |
 | `b`                              | Switch between the board and the backlog, which has the columns kept off the board |
 | `p`                              | Switch project                                           |
 | `r`                              | Refresh                                                  |
 | `?`                              | Help                                                     |
 | `q` or `Ctrl+C`                  | Quit; pending changes are saved first                    |
+
+A card says if an agent works on its ticket, with `▶ works` or `▶ refines`, or
+waits for you, with `? asks you`. The open ticket names the agent.
 
 ## An open ticket
 

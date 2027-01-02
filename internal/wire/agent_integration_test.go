@@ -34,6 +34,7 @@ func TestStartAgent_InTheDaemon(t *testing.T) {
 	called := filepath.Join(dir, "called")
 	claude := filepath.Join(dir, "claude")
 	require.NoError(t, os.WriteFile(claude, []byte(`#!/bin/sh
+[ "$1" = stop ] && exit
 [ "$1" = agents ] && { echo '[{"id":"ab12","state":"working"}]'; exit; }
 echo "$PWD $*" >> "`+called+`"
 sleep 5 & # as the background service does, it keeps what it inherited
@@ -76,7 +77,7 @@ echo "  claude attach ab12   open in this terminal"
 		require.Eventually(t, func() bool {
 			runs, err := c.ListAgentRuns(ctx, api.ListAgentRunsParams{Project: new("WEB")})
 			require.NoError(t, err)
-			if len(runs) == 1 {
+			if len(runs) > 0 {
 				run = runs[0]
 			}
 			return run.Status == status
@@ -97,6 +98,17 @@ echo "  claude attach ab12   open in this terminal"
 	move("todo")
 	move("in_progress")
 	assert.Contains(t, last(api.AgentRunFailed).Error, "still at work on this ticket")
+
+	// The one at work shows all the same, and only the user can stop it.
+	working, err := c.ListAgentRuns(ctx, api.ListAgentRunsParams{Project: new("WEB"), Active: new(true)})
+	require.NoError(t, err)
+	require.Len(t, working, 1)
+	assert.Equal(t, run.Id, working[0].Id)
+	stopped, err := c.StopAgentRun(ctx, run.Id)
+	require.NoError(t, err)
+	assert.Equal(t, api.AgentStopped, stopped.State)
+	_, err = c.StopAgentRun(ctx, run.Id)
+	assert.ErrorContains(t, err, "isn't at work on WEB-001 any more")
 
 	// Refining costs the user money too: an agent can't start it with the plugin's
 	// action, and the user can.

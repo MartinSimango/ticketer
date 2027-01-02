@@ -538,8 +538,9 @@ paths:
       tags: [agents]
       summary: List which agents were started on tickets
       description: >
-        The last start of an agent for each ticket that had one, newest first.
-        Plugins start them; there is no request for it.
+        The last start of an agent for each ticket that had one, and any earlier
+        one that is still at work or ended after that start, newest first. Plugins start them; there is no
+        request for it.
       parameters:
         - name: project
           in: query
@@ -553,6 +554,12 @@ paths:
           description: Only for this ticket
           schema:
             type: string
+        - name: active
+          in: query
+          required: false
+          description: Only those that are starting, working or waiting for the user
+          schema:
+            type: boolean
       responses:
         "200":
           description: The starts
@@ -564,6 +571,37 @@ paths:
                   $ref: "#/components/schemas/AgentRun"
         "404":
           $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/v1/agent-runs/{id}/stop:
+    post:
+      operationId: stop-agent-run
+      tags: [agents]
+      summary: Stop an agent
+      description: >
+        Ends what the agent does now, and gives the event agent.ended. Its
+        session and the changes that it made stay, and the ticket stays where it
+        is. It is a conflict if the agent is still being started or isn't at work
+        any more. Agents can't do this over MCP.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the start
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The agent was stopped
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         default:
           $ref: "#/components/responses/Error"
 
@@ -2038,7 +2076,7 @@ components:
 
     AgentRun:
       type: object
-      required: [id, ticket, started_by, agent, purpose, status, model, effort, folder, session, command, error, created_at]
+      required: [id, ticket, started_by, agent, purpose, status, state, model, effort, folder, session, command, error, created_at, ended_at]
       properties:
         id:
           type: string
@@ -2056,9 +2094,11 @@ components:
           $ref: "#/components/schemas/AgentPurpose"
         status:
           type: string
-          description: Whether it could be started. What the agent does after that isn't known here
+          description: Whether it could be started. What the agent does after that is its state
           enum: [starting, started, failed]
           x-enum-varnames: [AgentRunStarting, AgentRunStarted, AgentRunFailed]
+        state:
+          $ref: "#/components/schemas/AgentState"
         model:
           type: string
           description: Empty for the user's own setting
@@ -2081,9 +2121,38 @@ components:
           example: claude attach 7c5dcf5d
         error:
           type: string
-          description: Why it wasn't started, or empty
+          description: Why it wasn't started or ended with an error, or empty
         created_at:
           $ref: "#/components/schemas/Timestamp"
+        ended_at:
+          type: string
+          description: When it was seen that the agent had ended or couldn't be started, as a timestamp, or empty
+          example: ""
+
+    AgentState:
+      type: string
+      description: >
+        What an agent does, as far as Ticketer can tell. It is looked at every
+        few seconds.
+
+
+        - `starting`: it is being started
+
+        - `working`: it is at work
+
+        - `waiting`: it needs the user, to answer a question, to approve a spec,
+          or for something in its session
+
+        - `finished`: its turn is over. That doesn't say that the work is done
+
+        - `stopped`: somebody stopped it
+
+        - `failed`: it couldn't be started, or ended with an error
+
+        - `unknown`: nobody can tell. If ended_at is set, it has ended, but
+          Ticketer wasn't there to see how
+      enum: [starting, working, waiting, finished, stopped, failed, unknown]
+      x-enum-varnames: [AgentStarting, AgentWorking, AgentWaiting, AgentFinished, AgentStopped, AgentBroken, AgentUnknown]
 
     AgentPurpose:
       type: string
@@ -2093,7 +2162,7 @@ components:
 
     AgentEventData:
       type: object
-      description: Data of agent.started and agent.failed. Why it failed is in the list of agents only, since that can name folders
+      description: Data of agent.*. Why it failed is in the list of agents only, since that can name folders
       required: [ticket, started_by, agent, purpose, model, effort]
       properties:
         ticket:
@@ -2109,6 +2178,10 @@ components:
           type: string
         effort:
           type: string
+        state:
+          description: What it does now, or how it ended. Only in agent.changed and agent.ended
+          allOf:
+            - $ref: "#/components/schemas/AgentState"
 
     TicketType:
       type: string
@@ -2126,7 +2199,7 @@ components:
 
     Ticket:
       type: object
-      required: [id, project_id, title, description, type, status, priority, effort, source, assignee, labels, position, created_at, updated_at]
+      required: [id, project_id, title, description, type, status, priority, effort, source, assignee, labels, position, refined, created_at, updated_at]
       properties:
         id:
           type: string
@@ -2161,6 +2234,9 @@ components:
         position:
           type: integer
           description: Order within the column. Not always consecutive
+        refined:
+          type: boolean
+          description: Whether the user approved a spec that an agent proposed for it
         created_at:
           $ref: "#/components/schemas/Timestamp"
         updated_at:
@@ -2324,6 +2400,12 @@ components:
 
         - `agent.failed`: it couldn't be started
 
+        - `agent.changed`: an agent at work now needs the user in its session, or
+          goes on after that; state says which
+
+        - `agent.ended`: an agent that was started isn't at work any more, and
+          state says how it ended
+
         - `questions.asked`: an agent asked something about a ticket
 
         - `questions.answered`: the user answered the last open question of a
@@ -2347,6 +2429,8 @@ components:
         - column.deleted
         - agent.started
         - agent.failed
+        - agent.changed
+        - agent.ended
         - questions.asked
         - questions.answered
         - spec.proposed
@@ -2400,7 +2484,7 @@ components:
             ProjectCreatedData, ProjectUpdatedData, ProjectDeletedData,
             ColumnEventData for column.created and column.deleted,
             ColumnUpdatedData, ColumnsReorderedData, AgentEventData for
-            agent.started and agent.failed, or QuestionEventData for
+            agent.*, or QuestionEventData for
             questions.* and spec.*. Everything is as it was
             right after the change, or right before it for deletions.
           anyOf:

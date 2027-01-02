@@ -260,6 +260,14 @@ func TestRefinePlugin(t *testing.T) {
 		_, err = action.Run(t.Context(), *ticket, nil)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"plugin:refine event= {Ticket:WEB-001 Agent:codex Model:sonnet Effort: PermissionMode: Worktree:false Refine:true Graphify:true}"}, f.agents.taken())
+		refined := *ticket
+		refined.Refined = true
+		_, err = action.Run(t.Context(), refined, nil)
+		assert.ErrorContains(t, err, "was refined already")
+		assert.Empty(t, f.agents.taken())
+		_, err = action.Run(t.Context(), refined, map[string]any{"again": true})
+		require.NoError(t, err)
+		assert.Len(t, f.agents.taken(), 1)
 		_, err = action.Run(t.Context(), *other, nil)
 		assert.ErrorContains(t, err, "doesn't name OTHER")
 		f.agents.fail = service.NewError(service.CodeConflict, "no", nil)

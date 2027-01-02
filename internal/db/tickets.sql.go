@@ -134,7 +134,8 @@ func (q *Queries) DeleteTicketLabels(ctx context.Context, ticketID string) error
 }
 
 const getTicket = `-- name: GetTicket :one
-SELECT t.id, t.project_id, t.number, t.column_id, t.title, t.description, t.type, t.priority, t.assignee, t.position, t.created_at, t.updated_at, t.effort, t.source_id, c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source
+SELECT t.id, t.project_id, t.number, t.column_id, t.title, t.description, t.type, t.priority, t.assignee, t.position, t.created_at, t.updated_at, t.effort, t.source_id, c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source,
+  CAST(EXISTS (SELECT 1 FROM specs a WHERE a.ticket_id = t.id AND a.status = 'approved') AS BOOLEAN) AS refined
 FROM tickets t
 JOIN columns c ON c.id = t.column_id
 LEFT JOIN sources s ON s.id = t.source_id
@@ -142,9 +143,10 @@ WHERE t.id = ?
 `
 
 type GetTicketRow struct {
-	Ticket Ticket
-	Status string
-	Source string
+	Ticket  Ticket
+	Status  string
+	Source  string
+	Refined bool
 }
 
 func (q *Queries) GetTicket(ctx context.Context, id string) (GetTicketRow, error) {
@@ -167,6 +169,7 @@ func (q *Queries) GetTicket(ctx context.Context, id string) (GetTicketRow, error
 		&i.Ticket.SourceID,
 		&i.Status,
 		&i.Source,
+		&i.Refined,
 	)
 	return i, err
 }
@@ -267,7 +270,8 @@ func (q *Queries) ListTicketLabels(ctx context.Context, ticketID string) ([]stri
 }
 
 const listTickets = `-- name: ListTickets :many
-SELECT t.id, t.project_id, t.number, t.column_id, t.title, t.description, t.type, t.priority, t.assignee, t.position, t.created_at, t.updated_at, t.effort, t.source_id, c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source
+SELECT t.id, t.project_id, t.number, t.column_id, t.title, t.description, t.type, t.priority, t.assignee, t.position, t.created_at, t.updated_at, t.effort, t.source_id, c.slug AS status, CAST(COALESCE(s.slug, '') AS TEXT) AS source,
+  CAST(EXISTS (SELECT 1 FROM specs a WHERE a.ticket_id = t.id AND a.status = 'approved') AS BOOLEAN) AS refined
 FROM tickets t
 JOIN columns c ON c.id = t.column_id
 LEFT JOIN sources s ON s.id = t.source_id
@@ -291,9 +295,10 @@ type ListTicketsParams struct {
 }
 
 type ListTicketsRow struct {
-	Ticket Ticket
-	Status string
-	Source string
+	Ticket  Ticket
+	Status  string
+	Source  string
+	Refined bool
 }
 
 func (q *Queries) ListTickets(ctx context.Context, arg ListTicketsParams) ([]ListTicketsRow, error) {
@@ -327,6 +332,7 @@ func (q *Queries) ListTickets(ctx context.Context, arg ListTicketsParams) ([]Lis
 			&i.Ticket.SourceID,
 			&i.Status,
 			&i.Source,
+			&i.Refined,
 		); err != nil {
 			return nil, err
 		}

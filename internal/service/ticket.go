@@ -57,7 +57,7 @@ func (s *TicketService) List(ctx context.Context, f TicketFilter) ([]api.Ticket,
 		}
 		out = make([]api.Ticket, len(rows))
 		for i, r := range rows {
-			out[i] = toTicket(r.Ticket, r.Status, r.Source, labels[r.Ticket.ID])
+			out[i] = toTicket(r.Ticket, r.Status, r.Source, r.Refined, labels[r.Ticket.ID])
 		}
 		return nil
 	})
@@ -388,7 +388,7 @@ func getTicket(ctx context.Context, q *storage.Queries, id string) (db.GetTicket
 	if err != nil {
 		return row, nil, err
 	}
-	t := toTicket(row.Ticket, row.Status, row.Source, labels)
+	t := toTicket(row.Ticket, row.Status, row.Source, row.Refined, labels)
 	return row, &t, nil
 }
 
@@ -430,14 +430,14 @@ func NormalizeLabels(labels []string) []string {
 	return out
 }
 
-func toTicket(t db.Ticket, status, source string, labels []string) api.Ticket {
+func toTicket(t db.Ticket, status, source string, refined bool, labels []string) api.Ticket {
 	if labels == nil {
 		labels = []string{} // [] in JSON, not null
 	}
 	return api.Ticket{
 		Id: t.ID, ProjectId: t.ProjectID, Title: t.Title, Description: t.Description,
 		Type: api.TicketType(t.Type), Status: status, Priority: api.TicketPriority(t.Priority), Effort: api.TicketEffort(t.Effort),
-		Source: source, Assignee: t.Assignee, Labels: labels, Position: int(t.Position),
+		Source: source, Assignee: t.Assignee, Labels: labels, Position: int(t.Position), Refined: refined,
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 }

@@ -1,6 +1,7 @@
 import { ArrowUp, Inbox, Plus } from "lucide-react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
+import { agentOf } from "@/lib/agents";
 import { springSnappy } from "@/lib/motion";
 import { countOf, inColumn } from "@/lib/tickets";
 import { NothingHere } from "./message";
@@ -11,7 +12,7 @@ import { useTicketDialog } from "./use-ticket-dialog";
 
 /** The columns that aren't on the board, usually just Backlog. */
 export function Backlog() {
-  const { store, project, columns, tickets } = useProject();
+  const { store, project, columns, tickets, agentRuns } = useProject();
   const { openNew, openEdit, dialog } = useTicketDialog();
   const reduceMotion = useReducedMotion();
 
@@ -60,6 +61,7 @@ export function Backlog() {
                       className={ticketRow}
                     >
                       <TicketSummary
+                        agentRun={agentOf(agentRuns, t.id)}
                         ticket={t}
                         title={
                           <button

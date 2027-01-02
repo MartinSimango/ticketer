@@ -116,12 +116,12 @@ func (f *fixture) request(event string, r agents.Request) *api.AgentRun {
 func (f *fixture) last(ticket string) (out api.AgentRun) {
 	f.Helper()
 	require.Eventually(f, func() bool {
-		runs, err := f.runs.List(f.Context(), "", ticket)
+		runs, err := f.runs.List(f.Context(), "", ticket, false)
 		require.NoError(f, err)
-		if len(runs) == 1 {
+		if len(runs) > 0 { // those after the first are earlier ones, still at work
 			out = runs[0]
 		}
-		return len(runs) == 1 && out.Status != api.AgentRunStarting
+		return len(runs) > 0 && out.Status != api.AgentRunStarting
 	}, 20*time.Second, 5*time.Millisecond)
 	return out
 }
@@ -149,7 +149,7 @@ func TestStarter(t *testing.T) {
 	assert.NotEmpty(t, run.CreatedAt)
 	run.CreatedAt = ""
 	assert.Equal(t, api.AgentRun{
-		Id: "1", Agent: api.AgentClaude, Command: "claude attach s1", Ticket: "WEB-001", StartedBy: "plugin:x", Purpose: api.AgentWork, Status: api.AgentRunStarted, Model: "opus", Effort: "high", Folder: f.code, Session: "s1",
+		Id: "1", Agent: api.AgentClaude, Command: "claude attach s1", Ticket: "WEB-001", StartedBy: "plugin:x", Purpose: api.AgentWork, Status: api.AgentRunStarted, State: api.AgentWorking, Model: "opus", Effort: "high", Folder: f.code, Session: "s1",
 	}, run)
 
 	b, err := os.ReadFile(filepath.Join(f.bin, "call1"))
@@ -359,12 +359,12 @@ func TestStarter_Request(t *testing.T) {
 	deep := events.WithOrigin(t.Context(), "plugin:x", events.MaxDepth+1)
 	_, err := f.starter.Request(deep, agents.Cause{Origin: "plugin:x"}, agents.Request{Agent: "claude", Ticket: "WEB-001"})
 	assert.ErrorIs(t, err, events.ErrTooDeep)
-	runs, err := f.runs.List(t.Context(), "WEB", "")
+	runs, err := f.runs.List(t.Context(), "WEB", "", false)
 	require.NoError(t, err)
 	assert.Equal(t, []api.AgentRun{}, runs)
-	_, err = f.runs.List(t.Context(), "NOPE", "")
+	_, err = f.runs.List(t.Context(), "NOPE", "", false)
 	assert.ErrorContains(t, err, "not found")
-	_, err = f.runs.List(t.Context(), "", "WEB-999")
+	_, err = f.runs.List(t.Context(), "", "WEB-999", false)
 	assert.ErrorContains(t, err, "not found")
 }
 

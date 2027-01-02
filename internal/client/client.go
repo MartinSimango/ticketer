@@ -211,10 +211,17 @@ func (c *Client) DeleteSource(ctx context.Context, project, slug string) error {
 	return c.deleted(res, err)
 }
 
-// ListAgentRuns returns the last start of an agent for each ticket.
+// ListAgentRuns returns the last start of an agent for each ticket, and those
+// still at work.
 func (c *Client) ListAgentRuns(ctx context.Context, params api.ListAgentRunsParams) ([]api.AgentRun, error) {
 	res, err := c.gen.ListAgentRuns(ctx, &params)
 	return decode[[]api.AgentRun](c, res, err)
+}
+
+// StopAgentRun stops an agent.
+func (c *Client) StopAgentRun(ctx context.Context, id string) (api.AgentRun, error) {
+	res, err := c.gen.StopAgentRun(ctx, id)
+	return decode[api.AgentRun](c, res, err)
 }
 
 // ListQuestions returns what agents wait for the user to answer or approve.

@@ -36,5 +36,5 @@ what has to be true when it is finished, and nothing is left to ask you.
 A project is given by its key (`WEB`) or id (`PROJ-1`). Types are `story`, `task`,
 `bug` and `epic`; priorities are `low`, `medium`, `high` and `urgent`; efforts are
 `none`, `low`, `medium` and `high`; a status is the slug of one of the project's
-columns. A ticket says its effort and its source only if it has one. `summary` leaves the descriptions out,
+columns. A ticket says its effort and its source only if it has one, and `refined` only if its spec was approved. `summary` leaves the descriptions out,
 for big projects.

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"github.com/MartinSimango/ticketer/internal/agentkind"
@@ -19,9 +20,11 @@ type AgentService struct {
 // NewAgentService builds an AgentService.
 func NewAgentService(store *storage.Store) *AgentService { return &AgentService{store: store} }
 
-// List returns the last start of an agent for each ticket that had one, newest
-// first. project is a key or id, and ticket an id; "" is for all.
-func (s *AgentService) List(ctx context.Context, project, ticket string) ([]api.AgentRun, error) {
+// List returns the last start of an agent for each ticket that had one, and
+// earlier ones that are still at work, newest first. project is a key or id, and
+// ticket an id; "" is for all. With active, those that have ended are left out,
+// unless they wait for the user.
+func (s *AgentService) List(ctx context.Context, project, ticket string, active bool) ([]api.AgentRun, error) {
 	out := []api.AgentRun{}
 	err := s.store.ReadTx(ctx, func(q *storage.Queries) error {
 		projectID, err := optionalProject(ctx, q, project)
@@ -37,17 +40,26 @@ func (s *AgentService) List(ctx context.Context, project, ticket string) ([]api.
 		}
 		rows, err := q.ListLastAgentRuns(ctx, db.ListLastAgentRunsParams{ProjectID: projectID, TicketID: optional(ticket)})
 		for _, row := range rows {
-			out = append(out, ToAgentRun(row))
+			run := ToAgentRun(row.AgentRun, row.Asks)
+			if !active || slices.Contains([]api.AgentState{api.AgentStarting, api.AgentWorking, api.AgentWaiting}, run.State) {
+				out = append(out, run)
+			}
 		}
 		return err
 	})
 	return out, err
 }
 
-// ToAgentRun is a stored run as the API shows it.
-func ToAgentRun(r db.AgentRun) api.AgentRun {
+// ToAgentRun is a stored run as the API shows it. asks says that there is
+// something about the ticket that waits for the user since the run started. An
+// agent that asks ends its turn, so that isn't known from the agent itself.
+func ToAgentRun(r db.AgentRun, asks bool) api.AgentRun {
+	state := api.AgentState(r.State)
+	if asks && r.EndedAt != "" && (state == api.AgentFinished || state == api.AgentUnknown) {
+		state = api.AgentWaiting
+	}
 	return api.AgentRun{
-		Id: strconv.FormatInt(r.ID, 10), Ticket: r.TicketID, Agent: api.AgentKind(r.Agent), Command: openCommand(r), StartedBy: r.StartedBy, Purpose: api.AgentPurpose(r.Purpose), Status: api.AgentRunStatus(r.Status),
+		Id: strconv.FormatInt(r.ID, 10), Ticket: r.TicketID, Agent: api.AgentKind(r.Agent), Command: openCommand(r), StartedBy: r.StartedBy, Purpose: api.AgentPurpose(r.Purpose), Status: api.AgentRunStatus(r.Status), State: state, EndedAt: r.EndedAt,
 		Model: r.Model, Effort: r.Effort, Folder: r.Folder, Session: r.Session, Error: r.Error, CreatedAt: r.CreatedAt,
 	}
 }

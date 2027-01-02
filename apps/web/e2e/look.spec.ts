@@ -76,7 +76,7 @@ async function withAgent(page: Page, run: object) {
     const { id } = (await (await page.request.get("/api/v1/tickets?q=urgent+one")).json())
       .find((t: { id: string }) => page.url().endsWith(`/${t.id.replace(/-\d+$/, "")}`));
     await route.fulfill({
-      json: [{ ticket: id, agent: "claude", model: "opus", effort: "high", created_at: "2026-05-01T10:00:00.000Z", ...run }],
+      json: [{ ticket: id, agent: "claude", model: "opus", effort: "high", created_at: "2026-05-01T10:00:00.000Z", ended_at: "", ...run }],
     });
   });
   await page.reload();
@@ -92,8 +92,9 @@ const screens: [name: string, open: (p: Page, project: TestProject) => unknown][
     ["the filter", (p) => p.getByRole("button", { name: "Filter" }).click()],
     ["groups", (p) => p.getByRole("button", { name: "Group by label" }).click()],
     ["a ticket", (p) => card(p, "Urgent one").click()],
-    ["a ticket with an agent", (p) => withAgent(p, { status: "started", session: "ab12cd34", command: "claude attach ab12cd34" })],
-    ["a ticket without the agent it should have", (p) => withAgent(p, { status: "failed", error: "No folder" })],
+    ["a ticket with an agent", (p) => withAgent(p, { status: "started", state: "working", session: "ab12cd34", command: "claude attach ab12cd34", error: "" })],
+    ["a ticket with an agent that waits", (p) => withAgent(p, { status: "started", state: "waiting", session: "ab12cd34", command: "claude attach ab12cd34", error: "" })],
+    ["a ticket without the agent it should have", (p) => withAgent(p, { status: "failed", state: "failed", error: "No folder" })],
     ["a ticket with questions", async (p) => {
       await p.getByRole("link", { name: "Backlog" }).click();
       await p.getByRole("button", { name: "Urgent later" }).click();

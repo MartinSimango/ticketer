@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os/exec"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -34,6 +33,7 @@ func (a *app) refineCommand() *cobra.Command {
 		RunE:              a.refineTicket,
 	}
 	cmd.Flags().Bool("discuss", false, "open the agent's session in this terminal, to talk about the ticket")
+	cmd.Flags().Bool("again", false, "refine a ticket that was refined already, without asking")
 	return cmd
 }
 
@@ -69,8 +69,27 @@ func (a *app) refineTicket(cmd *cobra.Command, args []string) error {
 		return a.answerQuestions(cmd, args)
 	}
 
+	t, err := c.GetTicket(ctx, ticket)
+	if err != nil {
+		return err
+	}
+	again, _ := cmd.Flags().GetBool("again")
+	if t.Refined && !again {
+		if !a.interactive {
+			return &usageError{t.Id + " was refined already. Use --again to refine it once more"}
+		}
+		if !a.agrees(t.Id + " was refined already, and you approved its spec. Refine it again?") {
+			return errors.New("nothing was started")
+		}
+		again = true
+	}
+	action := api.ActionRun{Ticket: ticket}
+	if again {
+		action.Config = &map[string]any{"again": true}
+	}
+
 	var refused *client.Error
-	if _, err := c.RunAction(ctx, refineAction, api.ActionRun{Ticket: ticket}); errors.As(err, &refused) && refused.Code == "not_found" {
+	if _, err := c.RunAction(ctx, refineAction, action); errors.As(err, &refused) && refused.Code == "not_found" {
 		return errors.New(`the plugin refine isn't running. "ticketer plugin enable refine" enables it, and "ticketer plugin list" shows what is wrong with it`)
 	} else if err != nil {
 		return err
@@ -92,14 +111,8 @@ func (a *app) refineTicket(cmd *cobra.Command, args []string) error {
 
 // discuss opens the session that refines a ticket.
 func (a *app) discuss(cmd *cobra.Command, ticket string, run api.AgentRun) error {
-	if !a.interactive {
-		return &usageError{"there is no terminal to open the agent in"}
-	}
 	if run.Purpose != api.AgentRefine || run.Command == "" {
 		return fmt.Errorf(`no agent refines %[1]s. "ticketer ticket refine %[1]s" starts one`, ticket)
 	}
-	// The daemon built it, with the folder and the session quoted.
-	session := exec.CommandContext(cmd.Context(), "sh", "-c", run.Command) //nolint:gosec
-	session.Stdin, session.Stdout, session.Stderr = a.in, a.out, a.errOut
-	return session.Run()
+	return a.attach(cmd, run)
 }

@@ -197,6 +197,8 @@ func (m *model) ticketKey(k string) tea.Cmd {
 		return m.moveBy(t, 1)
 	case "enter", "e":
 		return m.editTicket(t)
+	case "s":
+		return m.stopAgent(t)
 	case "d":
 		ctx, c := m.ctx, m.api
 		m.ask = &question{
@@ -327,6 +329,10 @@ func (m *model) card(t api.Ticket, selected bool, width int) []string {
 	if selected {
 		title, id, mark = m.style.selected, m.style.accent, "›"
 	}
+	agent := m.agentMark(t.Id)
+	if agent != "" {
+		agent += " · "
+	}
 	rest, effort := "", ""
 	if t.Effort != "" && t.Effort != api.EffortNone {
 		effort = "effort " + string(t.Effort)
@@ -338,6 +344,6 @@ func (m *model) card(t api.Ticket, selected bool, width int) []string {
 	}
 	return []string{
 		title.Render(m.line(width, span{mark + glyph + " " + t.Title, m.style.plain})),
-		m.line(width, span{"   " + t.Id + " ", id}, span{string(t.Priority), m.style.priority[t.Priority]}, span{rest, m.style.muted}),
+		m.line(width, span{"   " + t.Id + " ", id}, span{agent, m.style.accent}, span{string(t.Priority), m.style.priority[t.Priority]}, span{rest, m.style.muted}),
 	}
 }

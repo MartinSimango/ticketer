@@ -1,4 +1,5 @@
 import * as React from "react";
+import { agentOf } from "@/lib/agents";
 import { TicketDialog, type TicketFields } from "@/components/ticket-dialog";
 import { aboutTicket, useQuestions } from "@/components/use-waiting";
 import type { Ticket } from "@/lib/types";
@@ -30,9 +31,10 @@ export function useTicketDialog() {
       current={deleted ? undefined : tickets.find((t) => t.id === id)}
       columns={columns}
       sources={sources}
-      agentRun={agentRuns.find((r) => r.ticket === id)}
+      agentRun={id ? agentOf(agentRuns, id) : undefined}
       waiting={waiting}
       onClose={() => setOpen(false)}
+      onStopAgent={(run) => store.stopAgent(run.id)}
       onCreate={(fields) => store.createTicket(fields)}
       onUpdate={(id, changes) => store.updateTicket(id, changes)}
       onDelete={(id) => store.deleteTicket(id)}

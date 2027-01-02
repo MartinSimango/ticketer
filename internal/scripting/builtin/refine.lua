@@ -25,10 +25,14 @@ for _, key in ipairs(config.projects) do
   projects[string.upper(key)] = true
 end
 
-ticketer.action.register("refine.start", function(ticket)
+ticketer.action.register("refine.start", function(ticket, how)
   local project = string.match(ticket.id, "^(.+)%-%d+$")
   if not projects[project] then
     return nil, "config.lua doesn't name " .. project .. " among the projects of refine"
+  end
+  -- It costs money, so once is enough unless somebody says otherwise.
+  if ticket.refined and not (how and how.again == true) then
+    return nil, ticket.id .. " was refined already. To refine it once more, run refine.start with again = true"
   end
   return ticketer.agent.start{
     ticket = ticket.id,

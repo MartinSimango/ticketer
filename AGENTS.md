@@ -174,6 +174,8 @@ Every change writes its event in the same transaction, so there is never one wit
 - **The prompt has the ticket's id, not its text:** other users of the computer can see a program's arguments.
 - **An agent that refines only reads.** `claude.refine` starts it with `--restricted`, `dontAsk` and an allow-list, so the user's own settings don't count. The list may only get what changes nothing or waits for the user. Before you add to it, try it with the real Claude, also for a session that goes on. `docs/refine.md` says what users get.
 - **Claude has one background service for all sessions,** with the environment of whoever started it. So what an agent's MCP server needs, such as `TICKETER_DATA_DIR`, goes in its `env`, or the agent can end up in another Ticketer.
+- **What an agent does** is `state`, which `follow.go` keeps: `Starter` looks at those at work, and saves and tells what changed. `waiting` for answers isn't stored: it follows from the open questions. Never guess: what the daemon didn't see is `unknown`.
+- **Only a person stops an agent,** so `StopAgent` isn't in `mcp.Services`. A process is only ended if its start time matches too.
 - **An agent never starts another.** The MCP server marks its requests with `agents.AskedByAgent`, and `Starter` refuses those, also when they come through a plugin's action.
 - A session that waits for the user can look unfinished to Claude for good. `status` `idle` says that its turn is over.
 - **Resume without options.** `claude --bg --resume` keeps what a session was started with; with any option it starts a copy. For an id it doesn't know it starts an empty session, so `resume` looks for it first. Tried with 2.1.358.

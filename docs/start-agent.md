@@ -38,6 +38,28 @@ It works on macOS and Linux, with [the agent that you choose](#choose-an-agent).
 Now drag a ticket to In Progress. Open it again, or run `ticketer ticket show WEB-001`, to see
 what was started, or why nothing was.
 
+## See what agents do, and stop them
+
+A ticket shows when an agent is at work on it, or needs you: on its card in the web UI and in
+the [terminal](terminal-ui.md), and in full when you open it. For all of them:
+
+```bash
+ticketer agent list            # those at work, and those that wait for you
+ticketer agent list --all      # also how the last one of each ticket ended
+ticketer agent stop WEB-001    # end it; what it changed stays, and so does its session
+ticketer agent attach WEB-001  # open its session in this terminal
+```
+
+You can also stop an agent in the ticket itself, or with `s` in the terminal UI. Agents can't
+stop each other over MCP.
+
+- **Only Claude can be joined while it works.** The others would get two programs writing to one
+  session, so `attach` waits for you to stop them or for their end.
+- Ticketer looks every few seconds, and every 15 seconds for Claude.
+- "Finished" means that the agent's turn is over, not that the work is good.
+- If an agent ends while Ticketer isn't running, you see that it ended, but not how.
+- Once its turn is over, Ticketer doesn't follow what you do in its session.
+
 ## Choose an agent
 
 `agent` names it, for all tickets or for those of one effort. Each effort can have a model too:
@@ -89,7 +111,8 @@ The ticket shows the command that opens the session, such as `codex resume <id>`
 agent has finished before you use it.
 
 An agent counts as started a few seconds after it runs. If it fails later, such as with a model
-that your account doesn't have, its file in `~/.ticketer/agents/` says why.
+that your account doesn't have, the ticket shows its last words, and its file in
+`~/.ticketer/agents/` has all of them.
 
 With `worktree` on, Ticketer makes the worktrees of all but Claude itself, in `~/.ticketer/worktrees/WEB-001`, on the
 branch `ticketer/WEB-001`, from what your source has checked out. Codex gets Git's `objects`,

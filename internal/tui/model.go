@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/MartinSimango/ticketer/internal/agentkind"
 	"github.com/MartinSimango/ticketer/internal/client"
 	"github.com/MartinSimango/ticketer/internal/server/api"
 )
@@ -41,6 +42,7 @@ type model struct {
 	columns  []api.Column
 	sources  []api.Source
 	tickets  []api.Ticket
+	agents   map[string]api.AgentRun // by ticket: see client.CurrentRuns
 	loaded   bool
 	// Moves without an answer yet. They show already.
 	moves []move
@@ -94,6 +96,7 @@ type (
 		columns  []api.Column
 		sources  []api.Source
 		tickets  []api.Ticket
+		agents   []api.AgentRun
 		err      error
 	}
 	moved struct {
@@ -102,6 +105,10 @@ type (
 	}
 	deleted struct {
 		id  string
+		err error
+	}
+	stopped struct {
+		run api.AgentRun
 		err error
 	}
 	saved struct {
@@ -248,6 +255,12 @@ func load(ctx context.Context, c *client.Client, wanted string) loaded {
 	if out.err != nil {
 		return out
 	}
+	if out.agents, out.err = c.ListAgentRuns(ctx, api.ListAgentRunsParams{Project: &out.project.Key}); errors.As(out.err, &failed) && failed.Status == http.StatusNotFound {
+		out.err = nil // the same for one from before 0.10.0
+	}
+	if out.err != nil {
+		return out
+	}
 	out.tickets, out.err = c.ListTickets(ctx, api.ListTicketsParams{Project: &out.project.Key})
 	return out
 }
@@ -281,6 +294,12 @@ func (m *model) answered(a answer) tea.Cmd {
 			m.screen = m.details.from
 		}
 		m.say("Deleted " + msg.id)
+	case stopped:
+		if msg.err != nil {
+			return m.refused("Not stopped. ", msg.err)
+		}
+		m.agents[msg.run.Ticket] = msg.run
+		m.say("Stopped " + agentkind.Title(string(msg.run.Agent)) + " on " + msg.run.Ticket)
 	case saved:
 		if msg.err != nil {
 			m.leaving = false
@@ -329,6 +348,7 @@ func (m *model) show(l loaded) {
 	}
 	selected := m.cursor().ticket
 	m.projects, m.project, m.columns, m.sources, m.tickets = l.projects, l.project, l.columns, l.sources, l.tickets
+	m.agents = client.CurrentRuns(l.agents)
 	m.wanted, m.loaded = l.project.Key, true
 	m.arrange()
 	m.details.refresh(m.tickets)
